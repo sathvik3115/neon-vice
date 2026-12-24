@@ -1,0 +1,9 @@
+node_modules/
+dist/
+
+# Map GLBs are too large for git — served via GitHub Release assets
+public/maps/
+
+# Env
+.env
+.env.local

@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"/>
+<title>Neon Vice</title>
+<style>
+/* ---- Reset & base ---- */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:'Segoe UI',system-ui,sans-serif;color:#fff}
+
+/* ---- Canvas ---- */
+#game-canvas{display:block;width:100vw;height:100vh}
+
+/* ---- Loading screen ---- */
+#loading-screen{
+  position:fixed;inset:0;background:#0a0a1a;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:200;gap:24px;
+}
+#loading-screen h1{
+  font-size:clamp(2rem,6vw,4rem);font-weight:900;letter-spacing:0.08em;
+  background:linear-gradient(135deg,#ff6b35,#f7c59f,#ff006e);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  text-transform:uppercase;
+}
+#loading-screen p{color:#aaa;font-size:1rem}
+#loading-bar{width:min(400px,80vw);height:6px;background:#222;border-radius:3px;overflow:hidden}
+#loading-bar-inner{height:100%;width:0%;background:linear-gradient(90deg,#ff006e,#ff6b35);transition:width .3s}
+#loading-text{color:#ff6b35;font-size:.85rem;min-height:1.2em}
+
+/* ---- Lobby ---- */
+#lobby{
+  position:fixed;inset:0;background:linear-gradient(160deg,#0d0d1a 0%,#1a0a0a 100%);
+  display:none;flex-direction:column;align-items:center;justify-content:center;
+  z-index:100;gap:0;
+}
+.lobby-inner{
+  background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);
+  border-radius:16px;padding:40px 48px;width:min(480px,92vw);
+  display:flex;flex-direction:column;gap:16px;
+  box-shadow:0 0 60px rgba(255,0,110,0.15);
+}
+.lobby-title{
+  font-size:clamp(2rem,8vw,3.2rem);font-weight:900;text-transform:uppercase;
+  letter-spacing:0.1em;text-align:center;
+  background:linear-gradient(135deg,#ff6b35,#ff006e,#f7c59f);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  margin-bottom:8px;
+}
+.lobby-sub{text-align:center;color:#888;font-size:.9rem;margin-bottom:8px}
+#input-name,#input-code{
+  width:100%;padding:12px 16px;background:rgba(255,255,255,0.07);
+  border:1px solid rgba(255,255,255,0.15);border-radius:8px;color:#fff;
+  font-size:1rem;outline:none;transition:border-color .2s;
+}
+#input-name:focus,#input-code:focus{border-color:#ff6b35}
+#input-name::placeholder,#input-code::placeholder{color:#555}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap}
+.btn{
+  flex:1;padding:12px 20px;border:none;border-radius:8px;cursor:pointer;
+  font-size:.95rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  transition:transform .1s,box-shadow .2s;
+}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:linear-gradient(135deg,#ff006e,#ff6b35);color:#fff;box-shadow:0 4px 20px rgba(255,0,110,.4)}
+.btn-secondary{background:rgba(255,255,255,0.1);color:#ccc;border:1px solid rgba(255,255,255,.15)}
+.btn-solo{background:linear-gradient(135deg,#2ecc71,#1abc9c);color:#fff;width:100%;margin-top:4px}
+.btn-start,.btn-mission-sel{display:none}
+#mission-select{
+  display:none;width:100%;padding:10px 14px;background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.15);border-radius:8px;color:#fff;font-size:.9rem;outline:none;
+}
+#mission-select option{background:#1a0a1a}
+.lobby-status{
+  text-align:center;font-size:.85rem;padding:8px 12px;border-radius:6px;min-height:2em;
+}
+.lobby-status.ok{color:#2ecc71;background:rgba(46,204,113,.1)}
+.lobby-status.warn{color:#f39c12;background:rgba(243,156,18,.1)}
+.lobby-status.error{color:#e74c3c;background:rgba(231,76,60,.1)}
+.lobby-status.info{color:#3498db;background:rgba(52,152,219,.1)}
+#lobby-code{
+  display:none;text-align:center;font-size:1.1rem;font-weight:700;
+  letter-spacing:.15em;color:#ff6b35;background:rgba(255,107,53,.1);
+  padding:10px;border-radius:8px;cursor:pointer;user-select:all;
+}
+#lobby-code::before{content:'Room Code: ';color:#888;font-weight:400;letter-spacing:0}
+#player-list{list-style:none;color:#aaa;font-size:.85rem;max-height:120px;overflow-y:auto;
+  border-top:1px solid rgba(255,255,255,.08);padding-top:12px;margin-top:4px;
+}
+#player-list li{padding:4px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+
+/* ---- HUD ---- */
+#hud{position:fixed;inset:0;pointer-events:none;display:none;z-index:50}
+
+/* Crosshair */
+#crosshair{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:20px;height:20px;
+}
+#crosshair::before,#crosshair::after{
+  content:'';position:absolute;background:#fff;opacity:.85;border-radius:1px;
+}
+#crosshair::before{width:2px;height:100%;left:50%;transform:translateX(-50%)}
+#crosshair::after {width:100%;height:2px;top:50%;transform:translateY(-50%)}
+
+/* Health bar */
+#hud-health{
+  position:absolute;bottom:28px;left:24px;
+  display:flex;align-items:center;gap:10px;
+}
+#hud-hp-track{width:160px;height:8px;background:rgba(255,255,255,.15);border-radius:4px;overflow:hidden}
+#hud-hp-bar{height:100%;width:100%;background:#2ecc71;border-radius:4px;transition:width .15s,background .3s}
+#hud-hp{font-size:1rem;font-weight:700;min-width:36px;text-align:right;text-shadow:0 0 8px rgba(255,255,255,.4)}
+
+/* Ammo */
+#hud-ammo-block{
+  position:absolute;bottom:28px;right:200px;
+  font-size:1.1rem;font-weight:700;text-align:right;text-shadow:0 0 10px rgba(255,100,50,.5);
+}
+#hud-ammo-block span{font-size:.7rem;color:#aaa;display:block;text-align:right}
+
+/* Mission text */
+#hud-mission{
+  position:absolute;top:20px;left:50%;transform:translateX(-50%);
+  background:rgba(0,0,0,.55);border:1px solid rgba(255,107,53,.3);
+  padding:10px 20px;border-radius:8px;font-size:1rem;font-weight:600;
+  color:#f7c59f;letter-spacing:.03em;text-align:center;max-width:420px;
+  display:none;backdrop-filter:blur(4px);
+}
+
+/* Vehicle hint */
+#hud-vehicle-hint{
+  position:absolute;bottom:100px;left:50%;transform:translateX(-50%);
+  background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.2);
+  padding:8px 18px;border-radius:20px;font-size:.85rem;color:#ccc;display:none;
+}
+
+/* Notification */
+#hud-notif{
+  position:absolute;top:70px;left:50%;transform:translateX(-50%);
+  font-size:1rem;font-weight:600;color:#fff;text-shadow:0 0 10px rgba(255,100,50,.8);
+  opacity:0;transition:opacity .4s;pointer-events:none;
+}
+
+/* Kill feed */
+#hud-killfeed{
+  position:absolute;top:20px;right:220px;
+  display:flex;flex-direction:column;gap:4px;align-items:flex-end;
+}
+.killfeed-item{
+  background:rgba(0,0,0,.55);padding:4px 10px;border-radius:4px;
+  font-size:.8rem;transition:opacity .5s;
+}
+
+/* Chat */
+#hud-chat{position:absolute;bottom:60px;left:24px;width:280px}
+#hud-chat-log{
+  max-height:120px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;
+  margin-bottom:6px;
+}
+.chat-line{font-size:.8rem;color:#ccc;background:rgba(0,0,0,.4);padding:3px 8px;border-radius:4px}
+#chat-input{
+  width:100%;padding:7px 10px;background:rgba(0,0,0,.55);
+  border:1px solid rgba(255,255,255,.2);border-radius:6px;color:#fff;font-size:.85rem;outline:none;
+  pointer-events:all;display:none;
+}
+#chat-input:focus{display:block;border-color:#ff6b35}
+
+/* Minimap */
+#minimap{
+  position:absolute;bottom:16px;right:16px;
+  width:180px;height:180px;border-radius:50%;
+  box-shadow:0 0 0 2px rgba(255,255,255,.15),0 4px 20px rgba(0,0,0,.5);
+}
+
+/* Player count */
+#hud-players{
+  position:absolute;top:20px;right:220px;
+  font-size:.8rem;color:#aaa;text-align:right;
+}
+
+/* ---- Touch overlay ---- */
+#touch-overlay{
+  position:fixed;inset:0;z-index:60;display:none;pointer-events:all;
+  touch-action:none;
+}
+#move-stick{
+  position:absolute;width:80px;height:80px;border-radius:50%;
+  border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);
+  display:none;pointer-events:none;
+}
+#move-stick-inner{
+  position:absolute;width:40px;height:40px;border-radius:50%;
+  background:rgba(255,255,255,.3);pointer-events:none;
+}
+.touch-btn{
+  position:absolute;width:52px;height:52px;border-radius:50%;border:none;
+  font-size:.7rem;font-weight:700;cursor:pointer;pointer-events:all;
+  display:flex;align-items:center;justify-content:center;text-transform:uppercase;
+}
+#btn-fire{
+  right:24px;bottom:140px;
+  background:rgba(231,76,60,.7);color:#fff;
+}
+#btn-action{
+  right:90px;bottom:100px;
+  background:rgba(52,152,219,.7);color:#fff;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:rgba(255,255,255,.05)}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:2px}
+</style>
+</head>
+<body>
+
+<!-- 3D Canvas -->
+<canvas id="game-canvas"></canvas>
+
+<!-- Loading Screen -->
+<div id="loading-screen">
+  <h1>Neon Vice</h1>
+  <p>Open-world action — Miami, 1986</p>
+  <div id="loading-bar"><div id="loading-bar-inner"></div></div>
+  <div id="loading-text">Initialising…</div>
+</div>
+
+<!-- Lobby -->
+<div id="lobby">
+  <div class="lobby-inner">
+    <div class="lobby-title">Neon Vice</div>
+    <div class="lobby-sub">Open-world action · Miami, 1986 · Up to 10 players</div>
+
+    <input id="input-name" type="text" placeholder="Your name" maxlength="20" autocomplete="off"/>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btn-host">Host Game</button>
+      <button class="btn btn-secondary" id="btn-join">Join Game</button>
+    </div>
+
+    <input id="input-code" type="text" placeholder="Room code (to join)" maxlength="40" autocomplete="off"/>
+
+    <button class="btn btn-solo" id="btn-solo">▶ Solo / Quick Start</button>
+
+    <div id="lobby-code"></div>
+
+    <select id="mission-select"></select>
+    <div class="btn-row">
+      <button class="btn btn-primary btn-start" id="btn-start">Start Mission</button>
+    </div>
+
+    <div id="lobby-status" class="lobby-status"></div>
+
+    <ul id="player-list"></ul>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+
+  <!-- Crosshair -->
+  <div id="crosshair"></div>
+
+  <!-- Health -->
+  <div id="hud-health">
+    <div id="hud-hp-track"><div id="hud-hp-bar"></div></div>
+    <div id="hud-hp">100</div>
+  </div>
+
+  <!-- Ammo -->
+  <div id="hud-ammo-block">
+    <div id="hud-ammo">60</div>
+    <span>AMMO</span>
+  </div>
+
+  <!-- Mission objective -->
+  <div id="hud-mission"></div>
+
+  <!-- Vehicle hint -->
+  <div id="hud-vehicle-hint">[E] Enter Vehicle</div>
+
+  <!-- Notification -->
+  <div id="hud-notif"></div>
+
+  <!-- Kill feed -->
+  <div id="hud-killfeed"></div>
+
+  <!-- Chat -->
+  <div id="hud-chat" style="pointer-events:all">
+    <div id="hud-chat-log"></div>
+    <input id="chat-input" type="text" placeholder="[Enter] to chat…" maxlength="120" autocomplete="off"/>
+  </div>
+
+  <!-- Minimap -->
+  <canvas id="minimap" width="180" height="180"></canvas>
+
+  <!-- Player count -->
+  <div id="hud-players"></div>
+
+</div>
+
+<!-- Touch controls -->
+<div id="touch-overlay">
+  <div id="move-stick"><div id="move-stick-inner"></div></div>
+  <button class="touch-btn" id="btn-fire">FIRE</button>
+  <button class="touch-btn" id="btn-action">E</button>
+</div>
+
+<!-- Chat input focus show/hide -->
+<script>
+  document.getElementById('chat-input')?.addEventListener('focus', function() {
+    this.style.display = 'block'
+  })
+  document.getElementById('chat-input')?.addEventListener('blur', function() {
+    this.style.display = ''
+  })
+</script>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
