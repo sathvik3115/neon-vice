@@ -7,9 +7,8 @@ THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree
 THREE.Mesh.prototype.raycast = acceleratedRaycast
 
-// Dev: served from public/maps/ (symlinks). Prod: GitHub Release assets.
-const RELEASE_BASE = 'https://github.com/sathvik3115/neon-vice/releases/download/v0.1.0'
-const mapUrl = (n) => import.meta.env.DEV ? `/maps/bolum${n}.glb` : `${RELEASE_BASE}/bolum${n}.glb`
+// Always served from /maps/ — dev uses symlinks in public/maps/, prod uses Vercel rewrites
+const mapUrl = (n) => `/maps/bolum${n}.glb`
 
 const CHUNKS = [
   { id: 1, url: mapUrl(1), label: 'Viceport / Escobar' },

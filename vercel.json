@@ -1,5 +1,13 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "framework": null
+  "framework": null,
+  "rewrites": [
+    { "source": "/maps/bolum1.glb", "destination": "https://github.com/sathvik3115/neon-vice/releases/download/v0.1.0/bolum1.glb" },
+    { "source": "/maps/bolum2.glb", "destination": "https://github.com/sathvik3115/neon-vice/releases/download/v0.1.0/bolum2.glb" },
+    { "source": "/maps/bolum3.glb", "destination": "https://github.com/sathvik3115/neon-vice/releases/download/v0.1.0/bolum3.glb" },
+    { "source": "/maps/bolum4.glb", "destination": "https://github.com/sathvik3115/neon-vice/releases/download/v0.1.0/bolum4.glb" },
+    { "source": "/maps/bolum5.glb", "destination": "https://github.com/sathvik3115/neon-vice/releases/download/v0.1.0/bolum5.glb" },
+    { "source": "/maps/bolum6.glb", "destination": "https://github.com/sathvik3115/neon-vice/releases/download/v0.1.0/bolum6.glb" }
+  ]
 }
