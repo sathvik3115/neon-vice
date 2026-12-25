@@ -75,6 +75,9 @@ ui.on('quitToMenu', () => {
   // back to the room when there is one, otherwise the main menu
   if (net && net.open && game.state !== 'menu') { game.stopMatch(); input.exitLock(); net.backToLobby(); ui.showScreen('lobby') } else { leaveNet(); game.toMenu() }
 })
+ui.on('returnToLobby', () => {
+  if (net && net.open) { game.stopMatch(); input.exitLock(); net.backToLobby(); ui.showScreen('lobby') } else { leaveNet(); game.toMenu() }
+})
 ui.on('resume', () => { ui.showScreen('game'); input.requestLock() })
 ui.on('respawn', () => game.respawn())
 ui.on('chat', ({ text }) => { if (net) net.chat(text); else ui.hud.chat(ui.playerName(), text, game.player?.team || 1) })

@@ -83,13 +83,13 @@ export class Actor {
       _v.set(seat[0], seat[1] - SEAT.hipHeight, seat[2])
       v.root.position.copy(_v).applyQuaternion(car.quat).add(car.pos)
       v.root.quaternion.copy(car.quat)
-      v.setState({ inVehicle: this.seat === 0 ? 'driver' : 'passenger', steer: this.seat === 0 ? car.steer : 0, speed: 0, strafe: 0, grounded: true, aiming: false, weapon: null, dead: !this.alive })
+      v.setState({ inVehicle: this.seat === 0 ? 'driver' : 'passenger', steer: this.seat === 0 ? -car.steer : 0, speed: 0, strafe: 0, grounded: true, aiming: false, weapon: null, dead: !this.alive })
     } else {
       v.root.position.copy(this.pos)
       v.root.rotation.set(0, this.yaw, 0)
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw)
       const fwd = this.vel.x * s + this.vel.z * c
-      const side = -(this.vel.x * c - this.vel.z * s)
+      const side = this.vel.x * c - this.vel.z * s
       v.setState({
         inVehicle: null, speed: fwd, strafe: side, grounded: this.grounded, vy: this.vel.y, crouch: this.crouch,
         aiming: this.aiming, aimPitch: this.aimPitch, weapon: this.weapon, dead: !this.alive, emote: this.emote,

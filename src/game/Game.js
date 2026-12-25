@@ -505,7 +505,7 @@ export class Game {
         }
       }
       if (input.pressed.has('map')) ui.bigMap.toggle()
-      if (input.pressed.has('chat') && !ui.hud.chatOpen) { ui.hud.openChat?.(); this.input.exitLock() }
+      if (input.pressed.has('chat') && this.net) { if (!ui.hud.chatOpen) ui.hud.openChat?.(); this.input.exitLock() }
       if (input.scores) ui.scoreboard.set(this.scoreRows()), ui.scoreboard.show(); else if (this._scores) ui.scoreboard.hide()
       this._scores = input.scores
       const active = this.state === 'playing' && !paused && !ui.bigMap.isOpen && !ui.hud.chatOpen

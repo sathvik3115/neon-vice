@@ -266,7 +266,7 @@ export class NPCs {
       if (!ai.vis) return
     } else this._face(a, yawTo, dt, 9)
     a.aiming = ai.vis && dist < cfg.max * 1.6
-    a.aimPitch = ai.vis ? Math.atan2((tgt.pos.y + 1.2) - (a.pos.y + 1.4), Math.max(1, dist)) * -1 : 0
+    a.aimPitch = ai.vis ? Math.atan2((tgt.pos.y + 1.2) - (a.pos.y + 1.4), Math.max(1, dist)) : 0
     // movement
     ai.strafeT -= dt
     if (ai.strafeT <= 0) { ai.strafeT = 0.8 + Math.random() * 1.8; ai.strafe = Math.random() < 0.3 ? 0 : Math.random() < 0.5 ? 1 : -1 }
