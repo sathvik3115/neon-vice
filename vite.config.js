@@ -12,6 +12,8 @@ export default defineConfig({
   build: {
     target: 'esnext',
     chunkSizeWarningLimit: 2000,
+    // fonts travel inside the stylesheet: fewer late requests to the site's own host
+    assetsInlineLimit: 24000,
     rollupOptions: { output: { manualChunks: { three: ['three'], peerjs: ['peerjs'] } } },
   },
   optimizeDeps: { exclude: ['three-mesh-bvh'] },

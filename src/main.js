@@ -3,27 +3,19 @@ import { Input } from './core/Input.js'
 import { Game, MISSIONS, MODES } from './game/Game.js'
 import { Net } from './game/Net.js'
 import { CHARACTERS } from './chars/presets.js'
+import { CharacterPreview } from './chars/Preview.js'
+import * as audioMod from './audio/Audio.js'
 
-// the 3D preview is optional: the menu works without it while it is being built
-const previewMods = import.meta.glob('./chars/Preview.js')
-
+// Kept in the first download on purpose: some networks stall later requests to the site's own host.
 function makePreview(canvas) {
-  let impl = null, look = null, size = null, running = false, dead = false
-  const load = previewMods['./chars/Preview.js']
-  load?.().then((m) => {
-    if (dead) return
-    impl = new m.CharacterPreview(canvas)
-    if (size) impl.setSize(size[0], size[1])
-    if (look) impl.setLook(look)
-    if (running) impl.start()
-  }).catch((e) => console.warn('[preview]', e))
+  const impl = new CharacterPreview(canvas)
   const find = (id) => (CHARACTERS.find(c => c.id === id) || CHARACTERS[0]).look
   return {
-    setLook(id) { look = find(id); impl?.setLook(look) },
-    setSize(w, h) { size = [w, h]; impl?.setSize(w, h) },
-    start() { running = true; impl?.start() },
-    stop() { running = false; impl?.stop() },
-    dispose() { dead = true; impl?.dispose(); impl = null },
+    setLook(id) { impl.setLook(find(id)) },
+    setSize(w, h) { impl.setSize(w, h) },
+    start() { impl.start() },
+    stop() { impl.stop() },
+    dispose() { impl.dispose() },
   }
 }
 
@@ -71,7 +63,7 @@ async function boot() {
     if (q.has('god')) game.debug.god = true
     if (q.has('pos')) { const [x, z] = q.get('pos').split(',').map(Number); game.local.teleport(x, (game.nav.heightAt(x, z) ?? 5) + 1.5, z, 0) }
   }
-  import('./audio/Audio.js').then((m) => { game.audio = m.createAudio ? m.createAudio() : new m.Audio(); game.applySettings() }).catch(() => {})
+  try { game.audio = audioMod.createAudio(); game.applySettings() } catch (e) { console.warn('[audio]', e) }
 }
 
 ui.on('solo', ({ name, missionId, character }) => {
