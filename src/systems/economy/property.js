@@ -17,6 +17,10 @@ export class Property {
 
   start() {
     this.own.clear(); this.list = []; this.t = 0; this.warned = 0; this.built = false
+    this.viewing = null; this.after = null
+    // a viewing ends at the door: outside again, the offer is put once more
+    this.offs = [this.game.events.on('interiorLeft', ({ id }) => { const p = this.viewing; if (!p || p.id !== id) return; this.viewing = null; if (!this.own.has(p.id)) this.after = { p, at: this.game.time + 0.9 } })]
+    this.viewItem = this.game.interact.add({ pos: () => (this.viewing ? this.game.player?.pos : null), radius: 2, priority: -0.5, label: () => t('eco.prop.viewDecide', { name: this.viewing?.name || '' }), canUse: () => !!this.viewing && !this.game.interiors?.busy && !this.eco.menu.isOpen, onUse: () => { const p = this.viewing; if (p) this.eco.menu.open(() => this.decide(p)) } })
     this.blips = (l) => {
       for (const p of this.list) if (this.own.has(p.id) && !(p.id in HOME)) l.push({ x: p.at[0], z: p.at[2], kind: 'property', label: t(this.due(p.id) >= 1 ? 'eco.prop.blipDue' : 'eco.prop.blip', { name: p.name, n: this.due(p.id) }) })
     }
@@ -49,6 +53,40 @@ export class Property {
     return true
   }
 
+  // ---- a look inside before buying ------------------------------------------------------------------------------------
+  canView(p) { return !!p && !this.own.has(p.id) && !!this.game.interiors?.byId.get(p.id) }
+  async view(p) {
+    const g = this.game, I = g.interiors, hud = g.ui.hud
+    if (!this.canView(p) || this.viewing || I.busy || I.current) return false
+    if (g.player.wanted) { hud.notify(t('eco.prop.viewHot'), 'warn'); return false }
+    if (g.player.vehicle) { hud.notify(t('eco.prop.viewFoot'), 'warn'); return false }
+    if (this.eco.closed(p.id)) { hud.notify(t('eco.shut.knock'), 'warn'); return false }
+    this.eco.menu.close()
+    this.viewing = p; this.after = null
+    if (!(await I.enter(p.id))) { if (this.viewing === p) this.viewing = null; hud.notify(t('eco.prop.viewFail'), 'warn'); return false }
+    hud.banner(t('eco.prop.viewing', { name: p.name }), t('eco.prop.viewHint', { n: p.price }), 'mission')
+    g.events.emit('propertyViewed', { id: p.id, type: p.type })
+    return true
+  }
+  what(p) { return t(p.home ? 'eco.prop.homeInfo' : p.type === 'garage' ? 'eco.prop.garageInfo' : 'eco.prop.bizInfo', { n: p.income, slots: this.eco.garage.SLOTS }) }
+  // inside, during a viewing: buy on the spot, look further, or leave
+  decide(p) {
+    const M = this.eco.menu
+    return { title: p.name, subtitle: t('eco.prop.viewTitle', { zone: p.zone }), items: [
+      { icon: p.home ? 'safehouse' : 'property', label: t(p.type === 'garage' ? 'eco.prop.buyThis' : 'eco.prop.buy'), detail: this.what(p), price: p.price, fn: () => { if (this.buy(p.id)) { this.viewing = null; M.close() } } },
+      { icon: 'view', label: t('eco.prop.viewOn'), detail: t('eco.prop.viewOnInfo'), fn: () => M.close() },
+      { icon: 'door', label: t('eco.prop.viewEnd'), fn: () => { M.close(); this.game.interiors.exit() } },
+    ] }
+  }
+  // outside again without having bought
+  offer(p) {
+    const M = this.eco.menu
+    return { title: p.name, subtitle: t('eco.prop.viewDone'), items: [
+      { icon: p.home ? 'safehouse' : 'property', label: t(p.type === 'garage' ? 'eco.prop.buyThis' : 'eco.prop.buy'), detail: this.what(p), price: p.price, fn: () => { if (this.buy(p.id)) M.close() } },
+      { icon: 'back', label: t('eco.prop.notNow'), fn: () => M.close() },
+    ] }
+  }
+
   sell(id) {
     const p = this.get(id)
     if (!p || !this.own.has(id)) return
@@ -78,7 +116,11 @@ export class Property {
 
   page(p) {
     const own = this.own.has(p.id), items = []
-    if (!own) items.push({ icon: p.home ? 'safehouse' : 'property', label: t('eco.prop.buy'), detail: t(p.home ? 'eco.prop.homeInfo' : p.type === 'garage' ? 'eco.prop.garageInfo' : 'eco.prop.bizInfo', { n: p.income, slots: this.eco.garage.SLOTS }), price: p.price, fn: () => { if (this.buy(p.id)) this.eco.menu.close() } })
+    if (!own) {
+      items.push({ icon: p.home ? 'safehouse' : 'property', label: t('eco.prop.buy'), detail: this.what(p), price: p.price, fn: () => { if (this.buy(p.id)) this.eco.menu.close() } })
+      // only where there is an inside to see
+      if (this.canView(p)) items.push({ icon: 'view', label: t('eco.prop.view'), detail: t('eco.prop.viewInfo'), fn: () => { this.view(p) } })
+    }
     else {
       if (p.income) items.push({ icon: 'cash', label: t('eco.prop.collect', { n: this.due(p.id) }), detail: t('eco.prop.rate', { n: p.income }), disabled: this.due(p.id) < 1, fn: () => this.collect(p.id) })
       items.push({ icon: 'minus', label: t('eco.prop.sell', { n: tidy(p.price * 0.6) }), detail: t('eco.prop.sellInfo'), fn: () => this.eco.menu.push(() => this.sure(p)) })
@@ -122,6 +164,9 @@ export class Property {
   update(dt) {
     const g = this.game, a = g.player
     if (!this.built) this._build()
+    // the viewing is over when the player is no longer in that place (died, was thrown out, the match moved them)
+    if (this.viewing && !g.interiors?.busy && g.interiors?.current?.id !== this.viewing.id) this.viewing = null
+    if (this.after && g.time >= this.after.at) { const { p } = this.after; this.after = null; if (a.alive && !a.vehicle && !g.interiors?.current && !this.eco.menu.isOpen && !this.own.has(p.id) && !g.story?.cinema?.active) this.eco.menu.open(() => this.offer(p)) }
     if ((this.t -= dt) <= 0) {
       this.t = 0.3
       const near = []
@@ -155,6 +200,8 @@ export class Property {
   stop() {
     this.game.blipSources.delete(this.blips)
     for (const i of this.items.splice(0)) i.remove()
+    for (const f of this.offs || []) f(); this.offs = null
+    this.viewItem?.remove(); this.viewItem = null; this.viewing = null; this.after = null
     for (const m of this.pool.splice(0)) m.removeFromParent()
     if (this.kit) { for (const k of this.kit) k.dispose(); this.kit = null }
   }
