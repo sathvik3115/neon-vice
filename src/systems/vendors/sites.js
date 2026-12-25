@@ -17,7 +17,7 @@ function stand(g, x, z, prom) {
     for (let d = 1; d <= 5; d++) { k = g.baseAt(x - dx * d, z - dz * d); if (!walk(k)) { back = d; break } }
     if (back > 4 || back < 2 || !(prom ? k === G.sand || k === G.grass : g.isRoad(k))) continue
     const cx = x + dx * (2.4 - back), cz = z + dz * (2.4 - back), front = deep(g, cx, cz, dx, dz)
-    if (front < 3 || deep(g, cx, cz, dz, dx) < 4 || deep(g, cx, cz, -dz, -dx) < 3) continue
+    if (front < 4 || deep(g, cx, cz, dz, dx) < 4 || deep(g, cx, cz, -dz, -dx) < 3) continue
     let flat = true
     for (const [a, b] of [[2, 0], [-2, 0], [0, 2], [0, -1]]) { const q = g.nav.heightAt(cx + dz * a + dx * b, cz + dx * a + dz * b); if (q === null || Math.abs(q - h) > 0.35) flat = false }
     if (flat) return { x: cx, z: cz, yaw: Math.atan2(dx, dz), room: front }

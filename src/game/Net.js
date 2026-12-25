@@ -10,7 +10,9 @@ import { packMove, applyMove } from './move/netState.js'
 const PREFIX = 'neonvice-'
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const MAX_PLAYERS = 10
-const RELAY = new Set(['ps', 'vs', 'shot', 'died', 'respawn', 'enter', 'exit', 'chat', 'vexp', 'vsp', 'vrm'])
+const RELAY = new Set(['ps', 'vs', 'shot', 'died', 'respawn', 'enter', 'exit', 'chat', 'vexp', 'vsp', 'vrm', 'vc'])
+// voice: only the host decides who is in the room and on which side; a guest that sends one of these is ignored
+const HOST_ONLY = new Set(['full', 'lobby', 'start', 'tolobby', 'joined', 'left', 'end'])
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3()
 const r2 = (n) => Math.round(n * 100) / 100
 
@@ -33,6 +35,7 @@ export class Net {
     this.lobby = { code: '', mode: 'coop', missionId: 'freeroam', players: [] }
     this.inMatch = false
     this.roster = {}
+    this.voice = null // voice: set by main.js
     this._ps = 0; this._vs = 0; this._ns = 0
   }
 
@@ -44,8 +47,12 @@ export class Net {
       peer.on('error', (e) => {
         clearTimeout(timer)
         if (!this.open) reject(new Error(e.type === 'unavailable-id' ? 'Room code already in use, try again' : e.type === 'peer-unavailable' ? 'Room not found' : 'Network error: ' + e.type))
-        else if (e.type === 'peer-unavailable') this._closed('Room not found')
+        else if (e.type === 'peer-unavailable') { // voice: a player who has just left cannot be called; that must not close the room
+          const who = /peer (\S+)$/.exec(e.message || '')?.[1]
+          if (who && who !== this.host_?.peer) this.voice?.missed(who); else this._closed('Room not found')
+        }
       })
+      peer.on('call', (c) => { if (this.voice) this.voice.incoming(c); else c.close() }) // voice
       peer.on('disconnected', () => { try { peer.reconnect() } catch { /* ignored */ } })
     })
   }
@@ -93,6 +100,7 @@ export class Net {
   }
 
   close() {
+    this.voice?.dispose() // voice
     this.open = false
     this.onClosed = null
     try { this.peer?.destroy() } catch { /* ignored */ }
@@ -102,6 +110,7 @@ export class Net {
 
   _closed(reason) {
     if (!this.open) return
+    this.voice?.dispose() // voice
     this.open = false
     const cb = this.onClosed
     try { this.peer?.destroy() } catch { /* ignored */ }
@@ -118,7 +127,7 @@ export class Net {
 
   broadcast(m) {
     if (!this.open) return
-    if (this.isHost) { m.from = this.id; for (const c of this.conns.values()) c.send(m) } else { m.r = 1; this.host_?.send(m) }
+    if (this.isHost) { m.from = this.id; if (m.t === 'end') this.voice?.match(false)/* voice: results are for everybody */; for (const c of this.conns.values()) c.send(m) } else { m.r = 1; this.host_?.send(m) }
   }
 
   // nv-peds: PeerJS refuses a JSON message over 16 kB and the host then drops the guest, so the welcome travels in parts
@@ -139,6 +148,7 @@ export class Net {
     if (m.t === 'part') { this._part(from, m); return }
     if (this.isHost) {
       m.from = from
+      if (HOST_ONLY.has(m.t)) return // voice
       if (m.to && m.to !== this.id) { this.conns.get(m.to)?.send(m); return }
       if (m.r || RELAY.has(m.t)) for (const [id, c] of this.conns) if (id !== from) c.send(m)
     }
@@ -151,6 +161,7 @@ export class Net {
     const state = { code: l.code, mode: l.mode, missionId: l.missionId, players: l.players }
     if (this.isHost) for (const c of this.conns.values()) c.send({ t: 'lobby', s: state })
     this.onLobby?.({ ...state, isHost: this.isHost, localId: this.id })
+    this.voice?.sync() // voice
   }
 
   _left(id) {
@@ -204,6 +215,7 @@ export class Net {
     const start = { t: 'start', mode: l.mode, missionId: l.missionId, hour: 9 + Math.random() * 9, roster: this.roster }
     this.inMatch = true
     this._start = start
+    this.voice?.match(l.mode === 'rivals') // voice
     for (const c of this.conns.values()) c.send(start)
     this.onStart?.({ mode: start.mode, missionId: start.missionId, hour: start.hour, team: this.roster[this.id].team, character: this.roster[this.id].ch })
   }
@@ -211,6 +223,7 @@ export class Net {
   backToLobby() {
     this.inMatch = false
     this.game = null
+    if (this.isHost) this.voice?.match(false) // voice: a guest who steps out of a running match still belongs to a team
     if (this.isHost) for (const c of this.conns.values()) c.send({ t: 'tolobby' })
     this._pushLobby()
   }
@@ -315,15 +328,17 @@ export class Net {
           this.conns.get(from)?.send({ ...this._start, roster: this.roster, hour: g?.sky.hour ?? this._start.hour })
           for (const [id, c] of this.conns) if (id !== from) c.send({ t: 'joined', id: from, r: this.roster[from] })
           this._remote(from)
+          this.voice?.sync() // voice: the late player has a team now
         }
         return
       }
-      case 'lobby': this.lobby = { ...this.lobby, ...m.s }; this.onLobby?.({ ...m.s, isHost: false, localId: this.id }); return
+      case 'lobby': this.lobby = { ...this.lobby, ...m.s }; this.onLobby?.({ ...m.s, isHost: false, localId: this.id }); this.voice?.sync()/* voice */; return
       case 'team': if (this.isHost) this._setTeam(from, m.team); return
       case 'char': if (this.isHost) this._setCharacter(from, m.ch); return
-      case 'start': this.roster = m.roster; this.inMatch = true; this.onStart?.({ mode: m.mode, missionId: m.missionId, hour: m.hour, team: m.roster[this.id]?.team || 1, character: m.roster[this.id]?.ch || this.character }); return
-      case 'tolobby': if (g) { g.stopMatch(); g.input.exitLock(); g.ui.showScreen('lobby') } this.inMatch = false; this.game = null; return
-      case 'joined': this.roster[m.id] = m.r; this._remote(m.id); g?.ui.hud.notify(`${m.r.name} joined`, 'info'); return
+      case 'vc': this.voice?.state(from, m); return // voice
+      case 'start': this.roster = m.roster; this.inMatch = true; this.voice?.match(m.mode === 'rivals')/* voice */; this.onStart?.({ mode: m.mode, missionId: m.missionId, hour: m.hour, team: m.roster[this.id]?.team || 1, character: m.roster[this.id]?.ch || this.character }); return
+      case 'tolobby': if (g) { g.stopMatch(); g.input.exitLock(); g.ui.showScreen('lobby') } this.inMatch = false; this.game = null; this.voice?.match(false)/* voice */; return
+      case 'joined': this.roster[m.id] = m.r; this.voice?.sync()/* voice */; this._remote(m.id); g?.ui.hud.notify(`${m.r.name} joined`, 'info'); return
       case 'left': {
         if (!g) return
         const a = g.remotePlayers.get(m.id)
@@ -331,6 +346,7 @@ export class Net {
         return
       }
     }
+    if (m.t === 'end') this.voice?.match(false) // voice
     if (!g || !g.player) return
     switch (m.t) {
       case 'sys': g.systems.get(m.s)?.onNet?.(from, m.m); return

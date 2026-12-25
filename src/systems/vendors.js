@@ -18,7 +18,7 @@ import { News } from './city/news.js'
 const R = Math.random, one = (l) => l[Math.floor(R() * l.length)]
 const NEAR = 112, FAR = 165, QUEUE = 3
 const _p = { x: 0, y: 0, z: 0 }, _hit = {}, V = new Vector3(), P = new Vector3()
-const LINE = [[0.05, 1.05], [0.85, 1.35], [1.75, 1.45]]
+const LINE = [[0.05, 1.05], [0.85, 1.35], [1.75, 1.45]], STEP = 1   // customers come up from this far in front of their place
 
 export default class Vendors {
   static id = 'vendors'
@@ -36,12 +36,13 @@ export default class Vendors {
     this.first = 6
     this.blip = (l) => { if (g.time < this.mapT) for (const s of this.shared) l.push({ x: s.x, z: s.z, kind: 'vendor', label: name(s).replace(/^./, (c) => c.toUpperCase()) }) } // ui: own map icon
     g.blipSources?.add(this.blip)
-    this.offs = [g.events.on('robbed', (e) => { const s = e.npc?.stand; if (s && g.isHost) { s.shut = this.clock + 14; this.leave(s) } }), g.events.on('npcKilled', ({ npc }) => { const s = npc?.stand; if (s && g.isHost) { s.shut = this.clock + 22; s.vendor = null; this._disperse(s); this.changed = true } })]
+    this.offs = [g.events.on('robbed', (e) => { const s = e.npc?.stand; if (s && g.isHost) { s.shut = this.clock + 14; this.leave(s) } }), g.events.on('npcKilled', ({ npc }) => { const s = npc?.stand; if (s && g.isHost) { s.shut = this.clock + 22; s.vendor = null; s.manned = false; this._disperse(s); this.changed = true } })]
   }
   stop() {
     if (!this.on) return
     this.on = false
     for (const f of this.offs) f()
+    for (const s of this.live) this._unclaim(s)
     for (const i of this.items.values()) i.remove()
     this.items.clear(); this.van.stop(); this.news.stop()
     this.game.blipSources?.delete(this.blip)
@@ -95,7 +96,25 @@ export default class Vendors {
     if (!p) return false
     p.keep = true
     s.cart = p
+    this._claim(s)
     return true
+  }
+  // walkers go round the cart, and nobody's bump closes the pavement in front of it
+  _claim(s) {
+    const c = this.game.npcs.crowd, G = c.grid, q = (x, z) => this.at(s, x, z)
+    this._unclaim(s)
+    s.things = [-0.4, 0.4].map(x => ({ ...q(x, 0), r: 0.45, stand: s }))
+    c.things.push(...s.things)
+    s.kept = LINE.flatMap(([x, z]) => [q(x, z), q(x, z + STEP)]).map(p => G.keep(p.x, p.z))
+    s.held = [-0.7, 0, 0.7].map(x => { const p = q(x, 0); return G.hold(p.x, p.z) }); s.grid = G   // it often stands across two squares
+  }
+  _unclaim(s) {
+    const c = this.game.npcs.crowd
+    if (!s.things) return
+    if (c) c.things = c.things.filter(t => t.stand !== s)
+    for (const i of s.kept) if (i >= 0) s.grid.unkeep(i)
+    for (const i of s.held) if (i >= 0) s.grid.release(i)
+    s.things = null
   }
   _staff(s) {
     const g = this.game, c = g.npcs.crowd, q = this.at(s, 0, -0.8), y = floorAt(g, q.x, q.z, s.y)
@@ -110,7 +129,7 @@ export default class Vendors {
     this.changed = true
   }
   _post(s, a, walk) {
-    const c = this.game.npcs.crowd, q = this.at(s, 0, -0.8), base = { x: q.x, z: q.z, yaw: s.yaw, hug: true, acts: [[null, 1e9]] }
+    const c = this.game.npcs.crowd, q = this.at(s, 0, -0.8), base = { x: q.x, z: q.z, yaw: s.yaw, hug: true, free: true, acts: [[null, 1e9]] }
     if (!walk) { start(a, a.ped, 'vend', base); return true }
     if (!c.maySearch()) return false
     const path = c.path(a, a.ped, q.x, q.z)
@@ -121,7 +140,7 @@ export default class Vendors {
   // the vendor goes home on foot like anybody else
   leave(s) {
     const a = s.vendor
-    s.vendor = null
+    s.vendor = null; s.manned = false
     this._disperse(s)
     this.changed = true
     if (!a) return
@@ -131,7 +150,7 @@ export default class Vendors {
   _disperse(s) { for (const a of s.line) if (a.ped?.task?.id === 'queue') drop(a, a.ped); s.line.length = 0; s.serveT = 0 }
   _clear(s) {
     const g = this.game, a = s.vendor
-    this._disperse(s)
+    this._disperse(s); this._unclaim(s)
     if (a) { a.stand = null; if (g.npcs.byId.has(a.id)) g.npcs.remove(a) }
     if (s.cart && !s.cart.gone) g.props?.remove(s.cart)
     s.vendor = s.cart = null; s.live = false
@@ -145,10 +164,10 @@ export default class Vendors {
     const c = this.game.npcs.crowd
     if (!s) { let bd = 36; for (const q of this.live) { if (!q.vendor || !q.open || q.line.length >= QUEUE) continue; const d = Math.hypot(q.x - a.pos.x, q.z - a.pos.z); if (d < bd) { bd = d; s = q } } }
     if (!s || s.line.length >= QUEUE || s.line.includes(a) || p.lead || p.mates || !c.maySearch() || !this.handy(a, s.x, s.z)) return null
-    const q = this._place(s, s.line.length), path = c.path(a, p, q.x, q.z, 900)   // a short walk or none: a long search costs a frame
+    const i = s.line.length, l = LINE[i], w = this.at(s, l[0], l[1] + STEP), path = c.path(a, p, w.x, w.z, 900)   // a short walk or none: a long search costs a frame
     if (!path) return null
     s.line.push(a)
-    return { path, ...q, acts: [[null, 1e9]] }
+    return { path, ...this._place(s, i), i0: i, free: true, goal: { x: w.x, z: w.z, n: 2 }, acts: [[null, 1e9]] }
   }
   // on the same pavement? Looking for a way across the street costs a frame and mostly fails
   handy(a, x, z) {
@@ -159,13 +178,23 @@ export default class Vendors {
   }
   _place(s, i) { const l = LINE[Math.min(i, 2)], q = this.at(s, l[0], l[1]), n = i ? this.at(s, ...LINE[i - 1]) : s; return { x: q.x, z: q.z, yaw: Math.atan2(n.x - q.x, n.z - q.z) } }
 
+  // the order of a queue: who is there first is served first, everybody moves up. place(i): the i-th spot
+  lineUp(l, place) {
+    for (let i = l.length - 1; i >= 0; i--) { const a = l[i], p = a.ped; if (a.alive && p?.task?.id === 'queue' && (p.mode === 'calm' || p.mode === 'dodge')) continue; l.splice(i, 1); if (p?.task?.id === 'queue') drop(a, p) }
+    const away = (a) => a.ped.task.step === 'go' || a.ped.task.step === 'seek' ? 1 : 0
+    l.sort((a, b) => away(a) - away(b))
+    l.forEach((a, i) => {
+      const t0 = a.ped.task
+      if (t0.i0 === i) return
+      if (away(a)) Object.assign(t0, place(i), { i0: i })
+      else start(a, a.ped, 'queue', { ...place(i), i0: i, free: true, acts: [[null, 1e9]] })
+    })
+  }
   _serve(s, dt) {
     const g = this.game, c = g.npcs.crowd, K = KIND[s.kind], v = s.vendor, l = s.line
-    for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (a.alive && a.ped?.mode === 'calm' && a.ped.task?.id === 'queue') continue; l.splice(i, 1); s.moved = true }
-    if (s.moved) { s.moved = false; l.forEach((a, i) => { const t0 = a.ped.task; if (t0.step === 'go' || t0.i0 === i) return; start(a, a.ped, 'queue', { ...this._place(s, i), acts: [[null, 1e9]] }); a.ped.task.i0 = i }) }
-    const a = l[0], here = a && a.ped.task.step === 'act' && Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < 1.9
+    this.lineUp(l, (i) => this._place(s, i))
+    const a = l[0], here = a && a.ped.task.step === 'act'
     if (!here) { s.serveT = 0; if (v.ped.task?.step === 'act') v.emote = s.busy; if ((s.idleT -= dt) <= 0) { s.idleT = 5 + R() * 8; s.busy = R() < 0.25 ? one(['wave', 'text', 'watch']) : null; if (R() < 0.4 && c.nearest(s.x, s.z) < 20) c.say(v, 'cry.' + s.kind) } return }
-    if (a.ped.task.i0 === undefined) a.ped.task.i0 = 0
     s.serveT += dt
     const k = s.serveT / K.serve
     a.gaze = v; v.gaze = a
@@ -174,7 +203,7 @@ export default class Vendors {
     if (k > 0.05 && !s.asked) { s.asked = true; if (R() < 0.6) c.say(a, 'order') }
     if (k < 1) return
     s.serveT = 0; s.asked = false; this.count.served++
-    l.shift(); s.moved = true
+    l.shift()
     v.gaze = null; v.vis.reach?.()
     if (R() < 0.6) c.say(R() < 0.5 ? a : v, 'served')
     const walk = one(K.walk), p = a.ped, path = c.stroll(a, p)
@@ -194,11 +223,11 @@ export default class Vendors {
     const open = this._open(s)
     if (open !== s.open) { s.open = open; this.changed = true; if (open) g.events.emit('vendorOpen', { stand: s }) }
     if (!k) { if (s.wreck <= this.clock && (open || s.shut > this.clock) && (this.first > 0 || d > 60 || !seen()) && !g.vehicles.list.some(v => Math.hypot(v.pos.x - s.x, v.pos.z - s.z) < 4)) this._cart(s); return }
-    if (s.vendor && !g.npcs.byId.has(s.vendor.id)) { s.vendor = null; this.changed = true }
+    if (s.vendor && !g.npcs.byId.has(s.vendor.id)) { s.vendor = null; s.manned = false; this.changed = true }
     if (!open) {
       if (s.vendor && s.vendor.ped?.mode === 'calm') { const v = s.vendor; if (s.vendor.ped.task?.id === 'vend' && (g.weather?.rain ?? 0) > 0.4) c.say(v, 'rain', true); this.leave(s) }
       // the cart is wheeled away when nobody looks
-      if (!s.vendor && s.shut <= this.clock && (d > 70 || !seen())) { g.props.remove(k); s.cart = null }
+      if (!s.vendor && s.shut <= this.clock && (d > 70 || !seen())) { g.props.remove(k); s.cart = null; this._unclaim(s) }
       return
     }
     if (!s.vendor) { if (d < NEAR && (this.first > 0 || d > 55 || !seen()) && g.room('people')) this._staff(s); return }
@@ -212,19 +241,20 @@ export default class Vendors {
     }
     const m = p.task.step === 'act'
     if (m !== s.manned) { s.manned = m; this.changed = true }
-    if (!m) return
+    if (!m) { this.lineUp(s.line, (i) => this._place(s, i)); return }
     this._serve(s, dt)
     if ((s.callT -= dt) <= 0 && s.vendor && s.open) {
       s.callT = 2 + R() * 4
       if (s.line.length >= (g.weather?.rain > 0.3 ? 1 : QUEUE) || d > 80) return
       const l = c.walkers.filter(a => { const q = a.ped; return q && !a.stand && !a.gang && !a.scene && !a.brain && q.mode === 'calm' && q.task?.id === 'stroll' && !q.crossing && !(q.boughtT > g.time) && Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < 38 && Math.abs(a.pos.y - s.y) < 2 && this.handy(a, s.x, s.z) })
       const a = l.length ? one(l) : null, job = a && this.join(a, a.ped, s)
-      if (job) { a.ped.boughtT = g.time + 180; const i = s.line.length - 1; start(a, a.ped, 'queue', job); a.ped.task.i0 = i }
+      if (job) { a.ped.boughtT = g.time + 180; start(a, a.ped, 'queue', job) }
     }
   }
 
   _wrecked(s) {
     const g = this.game, k = s.cart, by = k.by || (g.vehicles.list.find(v => v.driver?.isPlayer && Math.hypot(v.pos.x - s.x, v.pos.z - s.z) < 9)?.driver) || null, b = k.body, v = s.vendor
+    this._unclaim(s)
     s.cart = null; s.wreck = this.clock + 20; s.open = false; this.count.wrecked++
     k.keep = false
     if (!k.gone) for (const q of (k.K.loot || []).slice(0, 4)) g.props.spawn(q, b.x + (R() - 0.5), b.y + 0.5, b.z + (R() - 0.5), { yaw: R() * 6, tint: s.tint, by, vel: { x: (R() - 0.5) * 3, y: 2 + R() * 1.5, z: (R() - 0.5) * 3 } })

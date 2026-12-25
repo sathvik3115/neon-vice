@@ -135,21 +135,20 @@ export class Van {
     this.phase = 'serve'; this.stops++; this.stayT = 24 + R() * 14; this.callT = 1; this.idle = 0
     this.sys.changed = true
   }
-  _place(i) { const p = this.sys.at(this.st, [0, 0.75, 1.6][i], 0.95 + i * 0.12); return { x: p.x, z: p.z, yaw: this.st.yaw + Math.PI - (i ? 0.6 : 0) } }
+  _place(i, out = 0) { const p = this.sys.at(this.st, [0, 0.75, 1.6][i], 0.95 + i * 0.12 + out); return { x: p.x, z: p.z, yaw: this.st.yaw + Math.PI - (i ? 0.6 : 0) } }
   _serve(dt) {
     const g = this.game, c = g.npcs.crowd, l = this.line, K = KIND.ice
-    for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (a.alive && a.ped?.mode === 'calm' && a.ped.task?.id === 'queue') continue; l.splice(i, 1); this.moved = true }
-    if (this.moved) { this.moved = false; l.forEach((a, i) => { if (a.ped.task.step !== 'go') start(a, a.ped, 'queue', { ...this._place(i), acts: [[null, 1e9]] }) }) }
+    this.sys.lineUp(l, (i) => this._place(i))
     const a = l[0]
     if (a && a.ped.task.step === 'act') {
       this.serveT += dt; a.emote = this.serveT < 1.2 ? 'point' : this.serveT < 2.6 ? 'talk' : null
-      if (this.serveT > K.serve) { this.serveT = 0; l.shift(); this.moved = true; this.sys.count.served++; const path = c.stroll(a, a.ped); if (path) start(a, a.ped, 'eat', { path, walk: 'eat', bought: 'ice' }); else drop(a, a.ped); c.say(a, 'served') }
+      if (this.serveT > K.serve) { this.serveT = 0; l.shift(); this.sys.count.served++; const path = c.stroll(a, a.ped); if (path) start(a, a.ped, 'eat', { path, walk: 'eat', bought: 'ice' }); else drop(a, a.ped); c.say(a, 'served') }
     }
     if ((this.callT -= dt) <= 0) {
       this.callT = 1.2
       if (l.length < QUEUE && this.stayT > 6 && c.maySearch()) {
-        const near = c.walkers.filter(n => { const q = n.ped; return q && !n.stand && !n.gang && !n.scene && !n.brain && !q.lead && !q.mates && q.mode === 'calm' && q.task?.id === 'stroll' && !q.crossing && !(q.boughtT > g.time) && Math.hypot(n.pos.x - this.st.x, n.pos.z - this.st.z) < 38 && this.sys.handy(n, this.st.x, this.st.z) }), n = near.length ? one(near) : null, p = n && this._place(l.length), path = p && c.path(n, n.ped, p.x, p.z, 900)
-        if (path) { start(n, n.ped, 'queue', { path, ...p, pace: 1.5, acts: [[null, 1e9]] }); n.ped.boughtT = g.time + 240; l.push(n) }
+        const near = c.walkers.filter(n => { const q = n.ped; return q && !n.stand && !n.gang && !n.scene && !n.brain && !q.lead && !q.mates && q.mode === 'calm' && q.task?.id === 'stroll' && !q.crossing && !(q.boughtT > g.time) && Math.hypot(n.pos.x - this.st.x, n.pos.z - this.st.z) < 38 && this.sys.handy(n, this.st.x, this.st.z) }), n = near.length ? one(near) : null, p = n && this._place(l.length, 0.9), path = p && c.path(n, n.ped, p.x, p.z, 900)
+        if (path) { start(n, n.ped, 'queue', { path, ...this._place(l.length), i0: l.length, free: true, goal: { x: p.x, z: p.z, n: 2 }, pace: 1.5, acts: [[null, 1e9]] }); n.ped.boughtT = g.time + 240; l.push(n) }
       }
     }
   }

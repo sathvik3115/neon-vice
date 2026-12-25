@@ -3,7 +3,7 @@ import { icon } from './icons.js'
 
 const num = (v) => (Number.isFinite(v) ? v : 0)
 
-export function scoreTable(rows, winnerTeam) {
+export function scoreTable(rows, winnerTeam, voice, digits) { // voice: marks next to the names
   const wrap = h('div.score')
   if (!rows.length) {
     wrap.append(h('p.none', { t: 'score.empty' }))
@@ -20,7 +20,7 @@ export function scoreTable(rows, winnerTeam) {
       h('header', null, id ? h('h3', { t: 'team.' + id }) : h('h3', { t: 'score.player' }), h('b', null, kills)),
       h('div.srow.shead', null, h('span', { t: 'score.player' }), h('span', { t: 'score.kills' }), h('span', { t: 'score.deaths' }), h('span', { t: 'score.ratio' }), h('span', { t: 'score.ping' })),
       list.map((r) => h('div.srow' + (r.isLocal ? '.me' : '') + (r.alive === false ? '.dead' : ''), null,
-        h('span.sname', null, r.alive === false && icon('skull'), h('span', null, r.name || '?')),
+        h('span.sname', null, r.alive === false && icon('skull'), h('span', null, r.name || '?'), voice?.view && voice.mark(r.id, r.isLocal, digits)),
         h('span', null, num(r.kills)), h('span', null, num(r.deaths)),
         h('span', null, (num(r.kills) / Math.max(1, num(r.deaths))).toFixed(1)),
         h('span.ping' + (r.ping > 150 ? '.bad' : r.ping > 80 ? '.mid' : ''), null, Number.isFinite(r.ping) ? Math.round(r.ping) : '·')))))
@@ -56,6 +56,6 @@ export class Scoreboard {
     if (!this._dirty && this.body.firstChild) return
     this._dirty = false
     clear(this.body)
-    this.body.append(scoreTable([...this.rows]))
+    this.body.append(scoreTable([...this.rows], 0, this.ui.voice, true) /* voice: */)
   }
 }

@@ -19,6 +19,7 @@ export class TurfMap {
   // called about once a second
   update() {
     const mm = this.game.ui.minimap
+    if (mm?.map) return // ui: the maps draw the turf themselves (src/ui/map/state.js); below is for a map that cannot
     if (!mm?.img || !mm.bounds) return
     if (mm.img !== this.canvas) { this.base = mm.img; this.drawn = -1 }
     if (this.drawn === this.turf.version) return
@@ -47,7 +48,7 @@ export class TurfMap {
 
   legend(open, rep) {
     const el = this.game.ui.bigMap?.el
-    if (!el) return
+    if (!el || this.game.ui.minimap?.map) return // ui: in the panel beside the map
     this.box?.remove(); this.box = null
     if (!open || innerHeight < 430) return
     const b = this.box = document.createElement('div')

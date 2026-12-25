@@ -152,6 +152,9 @@ export function drop(a, p) {
   if (p.crossing) { p.crossing = false; a.ai.onRoad = false }
 }
 
+// pushed off their spot for a moment: whoever queues or sells steps back, anybody else does something new
+export function jolt(a, p) { const t = p.task; if (t?.step !== 'act') return; if (t.id === 'queue' || t.id === 'vend') { t.step = 'dock'; t.dockT = 0; a.fixed = false } else drop(a, p) }
+
 function speak(crowd, a, t) { const s = crowd.game.city?.talk?.mono(a, t); if (s) t.sayT = s; else { t.sayT = 6 + R() * 8; crowd.say(a, t.say) } }
 export function run(crowd, a, p, dt) {
   const t = p.task
@@ -161,7 +164,17 @@ export function run(crowd, a, p, dt) {
     a.emote = r === 'wait' ? (t.walk === 'phone' ? 'phone' : null) : t.walk || null
     if (t.say && p.tier === 0 && (t.sayT -= dt) <= 0) { speak(crowd, a, t) }
     if (r === 'done') { if (t.x !== undefined) { t.step = 'dock'; t.dockT = 0 } else if (t.acts) t.step = 'act'; else finish(crowd, a, p) }
+    else if (r === 'lost' && t.goal && t.goal.n-- > 0) { t.step = 'seek'; halt(a) }
     else if (r === 'lost') { drop(a, p); p.napT = 0.3 + R() * 0.8; p.lost++ }
+    return
+  }
+  // the way is barred: now that this is known, look for another one
+  if (t.step === 'seek') {
+    if (!crowd.maySearch()) return
+    const path = crowd.path(a, p, t.goal.x, t.goal.z, 900)
+    if (!path) { drop(a, p); p.napT = 0.5; return }
+    p.path = path; p.at = 1; p.gate = -1; p.kerbT = p.stuck = p.snag = p.paceT = 0; p.barred = false; p.lastX = a.pos.x; p.lastZ = a.pos.z
+    t.step = 'go'
     return
   }
   if (t.slot?.gone) { drop(a, p); return }
@@ -169,7 +182,7 @@ export function run(crowd, a, p, dt) {
     // the last steps go straight to the spot, then turn the right way round
     t.dockT += dt
     const tx = t.slot && t.sit ? t.slot.fx : t.x, tz = t.slot && t.sit ? t.slot.fz : t.z, d = Math.hypot(tx - a.pos.x, tz - a.pos.z)
-    if (d > 0.14 && t.dockT < 6) { if (!steer(crowd, a, p, tx, tz, Math.min(p.traits.speed, 0.5 + d * 1.6), dt, !!t.slot || d < 0.9) && p.snag > 1.2) { drop(a, p); p.napT = 0.5 } return }
+    if (d > 0.14 && t.dockT < 6) { if (!steer(crowd, a, p, tx, tz, Math.min(p.traits.speed, 0.5 + d * 1.6, d / dt), dt, !!t.slot || !!t.free || d < 0.9) && p.snag > 1.2) { drop(a, p); p.napT = 0.5 } return }
     if (t.dockT >= 6) { drop(a, p); p.napT = 0.5; return }
     halt(a)
     const yaw = t.at ? Math.atan2(t.at.x - a.pos.x, t.at.z - a.pos.z) : t.yaw ?? a.yaw

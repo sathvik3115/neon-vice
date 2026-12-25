@@ -5,20 +5,25 @@ const KEY = 'nv.settings'
 export const QUALITIES = ['auto', 'low', 'medium', 'high']
 export const DIFFICULTIES = ['relaxed', 'normal', 'hard']
 export const DENSITIES = ['low', 'normal', 'high']
-const CHOICES = { quality: QUALITIES, difficulty: DIFFICULTIES, traffic: DENSITIES, pedestrians: DENSITIES, lang: ['en', 'nl'] }
-const FLAGS = ['invertY', 'cameraShake', 'subtitles', 'dynamicMusic']
+const CHOICES = { quality: QUALITIES, difficulty: DIFFICULTIES, traffic: DENSITIES, pedestrians: DENSITIES, lang: ['en', 'nl'],
+  mapStyle: ['atlas', 'aerial'], mapShape: ['round', 'square'], mapSize: ['small', 'normal', 'large'] }
+const FLAGS = ['mapNorth', 'mapFog', 'mapPanel', 'invertY', 'cameraShake', 'subtitles', 'dynamicMusic', 'voicePtt' /* voice: */]
 export const RANGES = {
   sensitivity: [0.2, 3, 0.05],
   fov: [55, 100, 1],
   master: [0, 1, 0.05],
   sfx: [0, 1, 0.05],
   music: [0, 1, 0.05],
+  voice: [0, 1, 0.05], // voice:
 }
 
 const defaults = () => ({
   quality: 'auto', sensitivity: 1, invertY: false, fov: 70,
   master: 0.8, sfx: 0.9, music: 0.6, lang: detectLang(), name: '',
   difficulty: 'normal', traffic: 'normal', pedestrians: 'normal', cameraShake: true, subtitles: true, dynamicMusic: true, character: '',
+  voice: 0.8, voicePtt: false, // voice: whether the microphone is on is never kept
+  mapStyle: 'atlas', mapShape: 'round', mapSize: 'normal', mapNorth: false, mapFog: true, mapPanel: true,
+  mapHide: [], // kinds and layers that are switched off on the map
   looks: {}, // chars: character id -> code of the customised character
 })
 
@@ -28,6 +33,7 @@ function valid(key, v, fallback) {
   if (FLAGS.includes(key)) return !!v
   if (key === 'character') return typeof v === 'string' ? v.slice(0, 40) : fallback
   if (key === 'looks') return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, c]) => typeof c === 'string' && c.length <= 24 && c.startsWith(k + '~')).slice(0, 40)) : fallback
+  if (key === 'mapHide') return Array.isArray(v) ? v.filter((k) => typeof k === 'string' && k.length < 24).slice(0, 60) : fallback
   if (key === 'name') return typeof v === 'string' ? v.slice(0, 16) : fallback
   return v
 }

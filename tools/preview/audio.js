@@ -467,7 +467,7 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
       if (once(t, 1.9)) E('melee', { by: g.player, target: { pos: V(1, 0, 1) }, weapon: 'knife', kind: 'hit' })
       if (once(t, 2)) E('playerDied', { actor: g.player })
       if (once(t, 2.1)) E('busted', { actor: { pos: V(4, 0, 0) } })
-      if (once(t, 2.2)) E('robbed', { npc: { pos: V(3, 0, 0) }, place: 'x' })
+      if (once(t, 2.2)) E('robbed', { npc: { pos: V(3, 0, 0) }, place: 'x', alarm: true })
       if (once(t, 2.3)) E('worldEvent', { id: 'w1', kind: 'busker', at: V(9, 0, 0), phase: 'start' })
       if (once(t, 2.4)) E('worldEvent', { id: 'w2', kind: 'protest', at: V(-9, 0, 0), phase: 'joined' })
       if (once(t, 2.5)) E('interiorEntered', { id: 'b', type: 'bank' })

@@ -57,10 +57,17 @@ export function settingsPanel(ui) {
       group('audio',
         slider('master', 'settings.master', pct),
         slider('sfx', 'settings.sfx', pct),
-        slider('music', 'settings.music', pct), flag('dynamicMusic')),
+        slider('music', 'settings.music', pct), flag('dynamicMusic'),
+        slider('voice', 'settings.voice', pct), flag('voicePtt')), // voice:
       group('general',
         pick('lang', LANGS), flag('subtitles'))),
     h('div.setwide', null,
+      group('map',
+        h('div.settrio', null,
+          choice('mapStyle', ['atlas', 'aerial'], 'map.style.'),
+          choice('mapShape', ['round', 'square'], 'settings.mapShape.'),
+          choice('mapSize', ['small', 'normal', 'large'], 'settings.mapSize.'),
+          flag('mapNorth'), flag('mapFog'))),
       group('game',
         h('div.settrio', null,
           choice('difficulty', DIFFICULTIES, 'settings.difficulty.'),
@@ -139,7 +146,12 @@ export const KEYBOARD_HELP = [
     ['controls.choose', ['@arrows', '@enter']],
     ['controls.backKey', ['@esc']],
     ['controls.map', ['M']],
-    ['controls.waypoint', ['@lmb']],
+    ['controls.mapBig', ['~hold', 'Z']],
+    ['controls.mapMove', ['W', 'A', 'S', 'D']],
+    ['controls.mapZoom', ['@wheel', '+', '-']],
+    ['controls.mapRoute', ['@rmb', 'R']],
+    ['controls.mapNear', ['1-6']],
+    ['controls.mapFind', ['F']],
   ]],
   ['controls.jobs', [
     ['controls.job', ['J']],
@@ -150,6 +162,7 @@ export const KEYBOARD_HELP = [
   ['controls.general', [
     ['controls.scoreboard', ['~hold', '@tab']],
     ['controls.chat', ['T', '@enter']],
+    ['voice.micKey', ['Y']], ['voice.hearKey', ['U']], ['voice.muteKey', ['@tab', '~and', '1-9']], // voice:
     ['controls.skip', ['@space', '@enter']],
     ['controls.pause', ['@esc', 'P']],
   ]],
@@ -173,7 +186,7 @@ const TOUCH_HELP = [
   ['controls.heli', [['controls.climb', 'up', 'hold'], ['controls.descend', 'down', 'hold'], ['controls.tilt', 'gas', 'pedals']]],
   ['controls.phoneMap', [['controls.phone', 'brick', 'tap'], ['controls.bag', 'bag', 'tap'], ['controls.map', 'map', 'map'], ['controls.waypoint', 'pin', 'waypoint']]],
   ['controls.jobs', [['controls.job', 'job', 'tap']]],
-  ['controls.general', [['controls.chat', 'chat', 'tap'], ['controls.pause', 'pause', 'tap']]],
+  ['controls.general', [['controls.chat', 'chat', 'tap'], ['voice.micKey', 'mic', 'tap'], ['voice.hearKey', 'ear', 'tap'], ['voice.muteKey', 'earOff', 'scoreMute'], /* voice: */ ['controls.pause', 'pause', 'tap']]],
 ]
 
 const cap = (k) => (k[0] === '@' ? h('kbd', { t: 'controls.key.' + k.slice(1) }) : k[0] === '~' ? h('em', { t: 'controls.word.' + k.slice(1) }) : h('kbd', null, k))

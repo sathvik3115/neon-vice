@@ -76,7 +76,7 @@ export class Hud {
       type: 'text', maxlength: 120, ph: 'hud.chatPlaceholder', aria: 'hud.chatPlaceholder', autocomplete: 'off', enterkeyhint: 'send',
       on: { keydown: (e) => this._chatKey(e), blur: () => this.closeChat() },
     })
-    this.chatBox = h('div.chat', null, this.chatLog, this.chatIn)
+    this.chatBox = h('div.chat', null, ui.voice.el /* voice: */, this.chatLog, this.chatIn)
 
     this.zflash = h('div.zflash')
     this.wIcon = h('div.wicon')
@@ -242,11 +242,7 @@ export class Hud {
     b.el.classList.toggle('nv-low', pct <= low)
   }
 
-  _gps(m) {
-    const el = this.ui.minimap
-    el.gpsEl.hidden = m === null
-    if (m !== null) el.gps.textContent = m < 1000 ? m + ' m' : (m / 1000).toLocaleString(getLang() === 'nl' ? 'nl-NL' : 'en-GB', { minimumFractionDigits: 1 }) + ' km'
-  }
+  _gps(m) { this.ui.minimap.setGps(m) }
 
   _money(v) { return money(v) }
 

@@ -21,6 +21,7 @@ export class WalkGrid {
     this.gs = new Float32Array(this.n); this.from = new Int32Array(this.n); this.stamp = new Uint32Array(this.n); this.run = 0
     this.heap = new Int32Array(this.n * 4); this.hf = new Float32Array(this.n * 4)
     this.searches = 0
+    this.learnt = []; this.times = new Map(); this.held = new Map(); this.kept = new Map(); this.nextT = 0
   }
 
   // classify and flood-fill the whole city; yields so that it never blocks a frame for long
@@ -76,7 +77,26 @@ export class WalkGrid {
   baseAt(x, z) { const i = this.idx(x, z); return i < 0 ? 0 : this.base[i] & 15 }
   edge(x, z) { const i = this.idx(x, z); return i < 0 || !!(this.c[i] & EDGE) }
   isRoad(k) { return k === G.road || k === G.crossing || k === G.tarmac }
-  block(x, z) { const i = this.idx(x, z); if (i >= 0 && !this.isRoad(this.c[i] & 15)) this.c[i] = 0 }
+  // somebody bumped into something here. It may well be gone in a while (a prop, a car door), so this is forgotten again,
+  // later each time it is found anew; places kept free on purpose (the queue of a stand) are not marked at all
+  block(x, z, now = 0) {
+    const i = this.idx(x, z)
+    if (i < 0 || !this.c[i] || this.isRoad(this.c[i] & 15) || this.kept.has(i)) return
+    const n = (this.times.get(i) || 0) + 1
+    this.times.set(i, n)
+    this.learnt.push({ i, was: this.c[i], until: now + 45 * 3 ** Math.min(n, 5) })
+    this.c[i] = 0
+  }
+  forget(now) {
+    if (!this.learnt.length || now < this.nextT) return
+    this.nextT = now + 2
+    this.learnt = this.learnt.filter(l => { if (l.until > now) return true; if (!this.c[l.i] && this.base[l.i] && !this.held.has(l.i)) this.c[l.i] = l.was; return false })
+  }
+  // a thing that stands in this cell for as long as it is held
+  hold(x, z) { const i = this.idx(x, z); if (i < 0 || this.held.has(i) || !this.c[i]) return -1; this.held.set(i, this.c[i]); this.c[i] = 0; return i }
+  release(i) { if (!this.held.has(i)) return; if (this.base[i]) this.c[i] = this.held.get(i); this.held.delete(i) }
+  keep(x, z) { const i = this.idx(x, z); if (i < 0) return -1; this.kept.set(i, (this.kept.get(i) || 0) + 1); const l = this.learnt.find(l => l.i === i); if (l) l.until = 0; return i }
+  unkeep(i) { const n = this.kept.get(i); if (n > 1) this.kept.set(i, n - 1); else this.kept.delete(i) }
 
   // mark a zebra: a strip across the road where walking is cheap
   stampCrossing(x, z, dx, dz, len, width) {

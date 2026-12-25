@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Atlas</title><body style="margin:0;background:#000"><canvas id="c"></canvas>
+<script type="module">
+import { decode, paint } from '/src/ui/map/atlas.js'
+const q = new URLSearchParams(location.search), A = decode(await (await fetch('/world/atlas.json')).json())
+const px = +(q.get('px') || 1000), c = document.getElementById('c'); c.width = c.height = px
+const [x, z, size] = (q.get('at') || '-1564,-1950,3902').split(',').map(Number)
+const t = performance.now(); paint(c.getContext('2d'), A, x, z, size, px); c.getContext('2d').getImageData(0, 0, 1, 1)
+document.title = 'done ' + (performance.now() - t).toFixed(1)
+</script>

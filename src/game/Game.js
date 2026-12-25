@@ -146,7 +146,7 @@ export class Game {
     this.cam.invertY = !!s.get('invertY')
     // the setting is a horizontal angle at 4:3, as in Vice City; three.js wants the vertical one
     this.cam.baseFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad((s.get('fov') || 70) / 2)) * 0.75))
-    this.audio?.setVolumes?.({ master: s.get('master'), sfx: s.get('sfx'), music: s.get('music') })
+    this.audio?.setVolumes?.({ master: s.get('master'), sfx: s.get('sfx'), music: s.get('music'), voice: s.get('voice') /* voice */ })
   }
 
   _menuSpot(i) { const s = MENU_SPOTS[i % MENU_SPOTS.length]; return [s[0], s[2], s[1]] }
@@ -660,7 +660,7 @@ export class Game {
     this.fx.update(dt)
     const cpu = performance.now() - now
     this.renderer.cpuMs = this.renderer.cpuMs ? this.renderer.cpuMs * 0.9 + cpu * 0.1 : cpu
-    this.renderer.render(this.scene, this.camera, dt)
+    if (!ui.bigMap?.covers) this.renderer.render(this.scene, this.camera, dt) // ui: nothing to see behind the full map
   }
 
   // knocked-down NPCs: follow the ragdoll, then stand up where it came to rest

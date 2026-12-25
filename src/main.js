@@ -2,6 +2,7 @@ import { UI } from './ui/UI.js'
 import { Input } from './core/Input.js'
 import { Game, MISSIONS, MODES } from './game/Game.js'
 import { Net } from './game/Net.js'
+import { Voice } from './game/Voice.js'
 import { CHARACTERS } from './chars/presets.js'
 import { CharacterPreview } from './chars/Preview.js'
 import * as audioMod from './audio/Audio.js'
@@ -45,6 +46,11 @@ function fail(e) {
 function setLobby(state) {
   lobby = state
   ui.setLobby({ ...state, modes: MODES, missions: MISSIONS })
+}
+
+// voice: the group call of the room, closed together with the connection
+function openVoice() {
+  net.voice = new Voice({ net, audio: () => game.audio, ptt: ui.settings.get('voicePtt'), onChange: (v) => ui.setVoice(v), onNote: (key) => ui.voice.note(key) })
 }
 
 function leaveNet() {
@@ -98,6 +104,7 @@ ui.on('host', async ({ name, character }) => {
   ui.setStatus('Creating room', 'info')
   try {
     net = new Net({ name: name || ui.playerName(), character: character || ui.character || null, onLobby: setLobby, onStart: startFromNet, onClosed: netClosed })
+    openVoice() // voice
     await net.host()
     ui.showScreen('lobby')
   } catch (e) { fail(e); leaveNet() }
@@ -109,6 +116,7 @@ ui.on('join', async ({ name, code, character }) => {
   ui.setStatus('Connecting', 'info')
   try {
     net = new Net({ name: name || ui.playerName(), character: character || ui.character || null, onLobby: setLobby, onStart: startFromNet, onClosed: netClosed })
+    openVoice() // voice
     await net.join(code)
     ui.showScreen('lobby')
   } catch (e) { fail(e); leaveNet() }
@@ -130,6 +138,12 @@ ui.on('resume', () => { ui.showScreen('game'); input.requestLock() })
 ui.on('respawn', () => game.respawn())
 ui.on('chat', ({ text }) => { if (net) net.chat(text); else ui.hud.chat(ui.playerName(), text, game.player?.team || 1) })
 ui.on('setting', () => game.applySettings?.())
+// voice
+ui.on('voiceKey', ({ down }) => net?.voice?.key(down))
+ui.on('voiceMic', () => net?.voice?.setMic(!net.voice.want))
+ui.on('voiceHear', () => net?.voice?.setHear(!net.voice.hear))
+ui.on('voiceMute', ({ id }) => net?.voice?.mute(id))
+ui.on('setting', ({ key, value }) => { if (key === 'voicePtt') net?.voice?.setPtt(value) })
 ui.on('mapWaypoint', ({ x, z }) => { game.waypoint = { x, z } })
 
 function startFromNet(o) {

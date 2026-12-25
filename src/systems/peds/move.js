@@ -19,7 +19,7 @@ export function glide(crowd, a, p, dt) {
     const y = floorAt(crowd.game, a.pos.x, a.pos.z, a.pos.y, p.tier)
     if (y === null) {
       // no floor there: back to where there was one, and find another way
-      if (moving) { a.pos.x = p.okX; a.pos.z = p.okZ; crowd.grid.block(a.pos.x + Math.sin(a.yaw) * 1.6, a.pos.z + Math.cos(a.yaw) * 1.6); halt(a); p.path = null; p.snag = 1 }
+      if (moving) { a.pos.x = p.okX; a.pos.z = p.okZ; crowd.grid.block(a.pos.x + Math.sin(a.yaw) * 1.6, a.pos.z + Math.cos(a.yaw) * 1.6, crowd.game.time); halt(a); p.path = null; p.snag = 1 }
     } else { p.floor = y; p.okX = a.pos.x; p.okZ = a.pos.z }
   }
   if (p.floor !== null) a.pos.y += (p.floor - a.pos.y) * Math.min(1, dt * 12)
@@ -63,25 +63,30 @@ export function steer(crowd, a, p, x, z, speed, dt, free = false) {
     if (lat) {
       lat = Math.max(-1.6, Math.min(1.6, lat))
       const nx = dx + dz * lat, nz = dz - dx * lat, n = Math.hypot(nx, nz) || 1
-      const k = crowd.grid.at(a.pos.x + nx / n * 0.9, a.pos.z + nz / n * 0.9)
+      const k = crowd.grid.baseAt(a.pos.x + nx / n * 0.9, a.pos.z + nz / n * 0.9)
       // sidestep, but not into a wall and not off the kerb
       if (k && (!crowd.grid.isRoad(k) || p.crossing || crowd.grid.isRoad(crowd.grid.at(a.pos.x, a.pos.z)))) { dx = nx / n; dz = nz / n }
       else if (Math.abs(lat) > 0.9) speed *= 0.35
     }
   }
   if (!free) {
-    const here = crowd.grid.at(a.pos.x, a.pos.z)
-    if (here && !crowd.grid.at(a.pos.x + dx * (0.35 + speed * dt), a.pos.z + dz * (0.35 + speed * dt))) { halt(a); p.snag += dt; return false }
+    // walls only: what somebody bumped into (grid.block) matters when a way is planned, the ray below finds the thing itself
+    const G = crowd.grid, r = Math.min(0.35 + speed * dt, l)
+    if (G.baseAt(a.pos.x, a.pos.z) && !G.baseAt(a.pos.x + dx * r, a.pos.z + dz * r)) {
+      // round a corner: along it
+      const ax = Math.abs(dx), az = Math.abs(dz), ox = ax > 0.3 && G.baseAt(a.pos.x + Math.sign(dx) * r, a.pos.z), oz = az > 0.3 && G.baseAt(a.pos.x, a.pos.z + Math.sign(dz) * r)
+      if (ox && (!oz || ax > az)) { dx = Math.sign(dx); dz = 0; speed *= Math.max(0.5, ax) } else if (oz) { dz = Math.sign(dz); dx = 0; speed *= Math.max(0.5, az) } else { halt(a); p.snag += dt; return false }
+    }
   }
   p.probeT -= dt
   if (p.probeT <= 0 && p.tier < 2 && !free && crowd.game.world.ready(a.pos.x, a.pos.z, 6)) {
     p.probeT = p.tier ? 0.8 : speed > 3 ? 0.18 : 0.35
     _d.set(dx, 0, dz); _o.set(a.pos.x, a.pos.y + 0.95, a.pos.z)
-    const reach = 0.55 + speed * 0.3
+    const reach = Math.min(0.55 + speed * 0.3, l + 0.3)   // what stands behind the goal is not in the way
     if (crowd.game.world.raycast(_o, _d, reach, _hit)) {
       halt(a)
       p.snag += 0.35
-      if (!p.barred) crowd.grid.block(a.pos.x + dx * (reach + 0.4), a.pos.z + dz * (reach + 0.4))
+      if (!p.barred) crowd.grid.block(a.pos.x + dx * (reach + 0.4), a.pos.z + dz * (reach + 0.4), crowd.game.time)
       p.barred = true
       return false
     }

@@ -8,6 +8,7 @@ import { AIR, Radio, STATIONS, WARM as MUSIC } from './radio.js'
 import { WeatherBed } from './weather.js'
 import { Club, PLACES } from './places.js'
 import { Score } from './score.js'
+import { Comms } from './comms.js'
 import { clamp, gain, filter, panner, Glide, kept } from './dsp.js'
 
 const TRAFFIC = 3, SIRENS = 3
@@ -37,7 +38,7 @@ const HERE = { gain: 1, pan: 0, lp: 19000, d: 0 }
 export class AudioSystem {
   constructor() {
     this.ctx = null; this.mix = null; this.failed = false; this.offline = false
-    this.vol = { master: 0.8, sfx: 0.9, music: 0.6 }
+    this.vol = { master: 0.8, sfx: 0.9, music: 0.6, voice: 0.8 }; this.comms = null; this.away = false
     this.L = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0 }
     this.voices = []; this.last = new Map(); this.variant = new Map(); this.sp = {}
     this.live = false; this.stale = 0; this.unlockAt = 0
@@ -382,7 +383,7 @@ export class AudioSystem {
 
   setVolumes(v) {
     if (!v) return
-    for (const k of ['master', 'sfx', 'music']) if (Number.isFinite(v[k])) this.vol[k] = clamp(v[k], 0, 1)
+    for (const k of ['master', 'sfx', 'music', 'voice']) if (Number.isFinite(v[k])) this.vol[k] = clamp(v[k], 0, 1)
     this.mix?.setVolumes(this.vol)
   }
 
@@ -592,7 +593,8 @@ export class AudioSystem {
   _tick() {
     if (!this.ctx) return
     const hidden = typeof document !== 'undefined' && document.hidden
-    if (hidden) { if (this.ctx.state === 'running') { this.ctx.suspend(); this.slept = true } return }
+    if (hidden && !this.comms) { if (this.ctx.state === 'running') { this.ctx.suspend(); this.slept = true } return }
+    if (hidden !== this.away) { this.away = hidden; this.mix.away(hidden) }
     if (this.slept) { this.slept = false; this.ctx.resume?.()?.catch?.(() => {}) }
     if (this.ctx.state !== 'running') return
     // wire up the world loops while still in the menu
@@ -600,8 +602,12 @@ export class AudioSystem {
     if (this.live && ++this.stale > 16) this.hush()
     if (!this.live && this.loops.size) this._serveLoops(this.ctx.currentTime)
     this.dial.sync()
-    this.sequence(0.5)
+    this.sequence(hidden ? 1.6 : 0.5) // hidden tabs get one tick a second
   }
+
+  // the group call of a room; null until the first gesture has opened the sound
+  openComms() { return this.ctx && this.mix ? (this.comms ||= new Comms(this.ctx, this.mix)) : null }
+  closeComms() { this.comms?.close(); this.comms = null }
 
   sequence(ahead) { this.dial.tick(ahead); this.score?.tick(ahead); this.club?.tick(ahead) }
 
@@ -660,6 +666,8 @@ export function createAudio(quality) {
     // 'scene', 'tension', 'chase', 'finale' or null; and the special day the radio joins in with
     setMood: safe((name) => sys.setMood(name)),
     setDay: safe((id) => sys.setDay(id)),
+    openComms: safe(() => sys.openComms()),
+    closeComms: safe(() => sys.closeComms()),
     clubTime: safe(() => sys.club?.time),
     get environment() { return !sys ? 'street' : sys.under ? 'underwater' : sys.env },
     update: safe((dt, game) => sys.update(dt, game)),

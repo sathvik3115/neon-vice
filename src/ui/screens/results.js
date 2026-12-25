@@ -20,7 +20,7 @@ export class ResultsScreen {
     this.el = h('div.screen.results', { hidden: true },
       h('header.rhead', null, this.title, this.sub, this.win),
       this.stats, this.table,
-      h('footer.rfoot', null, this.menuBtn, this.lobbyBtn))
+      h('footer.rfoot', null, this.menuBtn, ui.voice.bar() /* voice: */, this.lobbyBtn))
   }
 
   refreshButtons() {
@@ -48,6 +48,6 @@ export class ResultsScreen {
     for (const s of o.stats || []) this.stats.append(h('div.rstat', null, h('b', null, s.value), h('span', null, say(s.key, s.label))))
     clear(this.table)
     this.table.hidden = !o.rows?.length
-    if (o.rows?.length) this.table.append(scoreTable([...o.rows], w))
+    if (o.rows?.length) this.table.append(scoreTable([...o.rows], w, this.ui.voice) /* voice: */)
   }
 }

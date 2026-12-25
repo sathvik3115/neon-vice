@@ -43,6 +43,11 @@ export class TouchControls {
     this.phoneBtn = this._shot(mk('tphone', 'brick', 'phone'), 'phone')
 
     this.bagBtn = this._tap(mk('tbag', 'bag', 'bag'), () => ui.bag.open())
+    // voice: microphone and speaker, only in a room
+    this.micBtn = ui.voice.micButton(mk('tmic', 'mic', 'chat'))
+    this.earBtn = ui.voice.hearButton(mk('tear', 'ear', 'chat'), true)
+    this.micBtn.append(icon('micOff')); this.earBtn.append(icon('earOff'))
+    this.micBtn.hidden = this.earBtn.hidden = true
     // somebody to talk to: a kind word or the other sort at once
     this.greetBtn = this._tap(mk('pill.round', 'wave', 'greet'), () => ui.link.say('greet'))
     this.insultBtn = this._tap(mk('pill.round', 'insult', 'insult'), () => ui.link.say('insult'))
@@ -74,7 +79,7 @@ export class TouchControls {
     this.el = h('div.touch', { hidden: true }, this.base,
       h('div.tfoot', null, aim, crouch, jump, reload, swap),
       h('div.tcar', null, gas, brake, hand, horn),
-      fire, h('div.pills', null, h('div.says', null, this.greetBtn, this.insultBtn), this.useBtn, this.enterBtn), Object.values(more), this.sideBox, map, this.scoreBtn, this.chatBtn, this.phoneBtn, this.bagBtn, pause)
+      fire, h('div.pills', null, h('div.says', null, this.greetBtn, this.insultBtn), this.useBtn, this.enterBtn), Object.values(more), this.sideBox, map, this.scoreBtn, this.chatBtn, this.phoneBtn, this.bagBtn, this.micBtn, this.earBtn /* voice: */, pause)
     this.rotateEl = h('div.rotate', { hidden: true }, h('div', null, icon('phone')), h('h2', { t: 'touch.rotate' }), h('p', { t: 'touch.rotateHint' }))
 
     this.el.addEventListener('pointerdown', (e) => this._down(e))
@@ -92,6 +97,8 @@ export class TouchControls {
     this.setSituation({}, true)
     queueMicrotask(() => this.refresh())
   }
+
+  voice(view) { this.micBtn.hidden = this.earBtn.hidden = !view } // voice:
 
   setActive(v) {
     if (this.active === v) return

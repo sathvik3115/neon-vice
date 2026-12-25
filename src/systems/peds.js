@@ -8,7 +8,7 @@ import { G, districtAt, walkGrid } from './peds/grid.js'
 import { OPEN, floorAt } from './peds/move.js'
 import { Speech, lineFor, readTime } from './peds/speech.js'
 import { lineText } from './peds/lines.js'
-import { LOOSE, chatPlan, drop, start } from './peds/tasks.js'
+import { LOOSE, chatPlan, drop, start, jolt } from './peds/tasks.js'
 import { Umbrellas } from './peds/umbrellas.js'
 
 const _v = new THREE.Vector3(), _k = new THREE.Vector3(), _d = new THREE.Vector3(), _hit = {}
@@ -42,6 +42,7 @@ export default class Peds {
     this.fill = 2.5
     this.spawnT = 0.4; this.cullT = 1; this.meetT = 6; this.rowT = 30 + R() * 40; this.leaveT = 25; this.obstT = 0
     this.budget = 0
+    this.things = []        // round obstacles that come and go: { x, z, r, stand }
     this.incidents.length = 0; this.timers.length = 0; this.fast.length = 0; this.walkers.length = 0
     this.was = null; this._players = null
     this.bang = -1
@@ -125,6 +126,7 @@ export default class Peds {
     const near = (o, r) => { const dx = o.x - a.pos.x, dz = o.z - a.pos.z; return dx * dx + dz * dz < r * r }
     const own = a.ped?.task?.slot?.item
     for (const s of this.game.streetlife?.solids || []) if (near(s, 7) && s.item !== own) out.push(s)
+    for (const s of this.things) if (near(s, 7) && s.stand !== a.stand) out.push(s)
     for (const c of this.parked) if (near(c, 9) && c.v !== a.ped?.task?.car) out.push(c)
   }
 
@@ -278,7 +280,7 @@ export default class Peds {
       const side = off >= 0 ? 1 : -1, wx = b.vz / sp * side, wz = -b.vx / sp * side, s = Math.sin(a.yaw), c = Math.cos(a.yaw), l = { x: wx * c - wz * s, z: wx * s + wz * c }
       a.vis.dodge?.(l)
       this.gesture(a, 'd', l)
-      if (!a.sit && this.grid.at(a.pos.x + wx, a.pos.z + wz)) { if (p.task?.step === 'act') drop(a, p); p.jx = wx * 2.6; p.jz = wz * 2.6; p.mode = 'dodge'; p.why = 'dodge'; p.until = now + 0.4 }
+      if (!a.sit && this.grid.at(a.pos.x + wx, a.pos.z + wz)) { jolt(a, p); p.jx = wx * 2.6; p.jz = wz * 2.6; p.mode = 'dodge'; p.why = 'dodge'; p.until = now + 0.4 }
       if (R() < 0.5) this.say(a, 'dodge', true)
       if (by?.isPlayer) { a.gaze = by; p.gazeT = now + 2.5 }
     }
@@ -292,7 +294,7 @@ export default class Peds {
       let side = s >= 0 ? 1 : -1
       if (!this.grid.at(a.pos.x + fz * side * 2, a.pos.z - fx * side * 2)) side = -side
       p.jx = fz * side * 3.6; p.jz = -fx * side * 3.6
-      if (p.task?.step === 'act') drop(a, p)
+      jolt(a, p)
       p.mode = 'dodge'; p.why = 'dodge'; p.until = this.game.time + 0.5
       p.rush = 3
     }
@@ -561,6 +563,7 @@ export default class Peds {
     if (!g.isHost || !this.grid?.ready || !g.player) return
     const t0 = performance.now()
     this._players = g.playerList()
+    this.grid.forget(g.time)
     this.budget = this.fill > 0 ? 2 : g.room('paths', 4) ? 1 : 0
     if (g.roads && this.stamped !== g.roads) { this.stamped = g.roads; for (const c of g.roads.crossings) this.grid.stampCrossing(c.x, c.z, Math.cos(c.yaw), -Math.sin(c.yaw), c.width + 3, 4) }
     this.walkers.length = 0

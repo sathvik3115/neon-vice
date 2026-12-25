@@ -41,6 +41,7 @@ export class LobbyScreen {
         h('section.lobteams', null, this.teams.map((x) => x.el))),
       h('footer.lobfoot', null,
         btn('ghost', 'lobby.leave', () => ui.leaveLobby(), icon('back')),
+        ui.voice.bar(), // voice:
         this.status, this.wait, this.start))
   }
 
@@ -132,6 +133,7 @@ export class LobbyScreen {
           ? h('li.slot' + (p.id === s.localId ? '.me' : ''), null,
             h('i.av', null, (p.name || '?').slice(0, 1).toUpperCase()),
             h('span.pwho', null, h('span.pname', null, p.name || '?'), this._charTag(p)),
+            this.ui.voice.mark(p.id, p.id === s.localId), // voice:
             p.id === s.localId && h('em', { t: 'lobby.you' }),
             p.isHost && h('em.hostb', null, icon('crown'), h('span', { t: 'lobby.host' })))
           : h('li.slot.empty', null, h('i.av'), h('span.pname', { t: 'lobby.open' })))

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { ARCHETYPES, dress, traits } from './archetypes.js'
 import { FACTIONS } from '../gangs/factions.js'
 import { angDiff, escape, faceTo, glide, halt, steer, threat, turn } from './move.js'
-import { chatTick, choose, drop, run, start, tagAlong } from './tasks.js'
+import { chatTick, choose, drop, run, start, tagAlong, jolt } from './tasks.js'
 
 const _d = new THREE.Vector3(), _l = { x: 0, z: 0 }
 const R = Math.random
@@ -167,7 +167,7 @@ const MODES = {
     p.mode = 'calm'
     p.path && (p.gate = p.at, p.rush = 3)
     p.groundT = 0
-    if (p.task?.step === 'act') drop(a, p)
+    jolt(a, p)
     p.over = R() < 0.6 ? 'argue' : null; p.overT = 1.6
     crowd.say(a, p.why)
   },

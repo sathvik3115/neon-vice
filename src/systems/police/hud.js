@@ -17,7 +17,7 @@ export class PoliceHud {
 
   _area(h) {
     if (!h) { this.area?.remove(); this.area = null; return }
-    const a = this.area ||= this.game.ui.minimap.addArea({ x: h.x, z: h.z, r: h.r, colour: ['#4d8dff', '#ff3b4e'] })
+    const a = this.area ||= this.game.ui.minimap.addArea({ x: h.x, z: h.z, r: h.r, colour: ['#4d8dff', '#ff3b4e'], layer: 'police' /* ui: switch on the map */ })
     if (h.x !== this.ax || h.z !== this.az || h.r !== this.ar) a.set({ x: this.ax = h.x, z: this.az = h.z, r: this.ar = h.r })
   }
 

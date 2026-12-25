@@ -27,6 +27,7 @@ import { Places } from './places.js'
 import { News } from './news.js'
 import { Inventory } from './inventory.js'
 import { WeaponWheel } from './wheel.js'
+import { VoiceUI } from './voice.js' // voice:
 import { CharacterScreen } from './screens/character.js'
 import { CharacterPreview } from '../chars/Preview.js' // chars: draws customised characters too
 import { baseId } from '../chars/custom.js'
@@ -53,6 +54,7 @@ export class UI {
     this.menuPanel = new MenuPanel(this)
     this.phone = new Phone(this)
     this._chars = new CharacterScreen(this)
+    this.voice = new VoiceUI(this) // voice: before the screens that show it
     this.minimap = new Minimap(this)
     this.hud = new Hud(this)
     this.touch = new TouchControls(this)
@@ -88,6 +90,7 @@ export class UI {
   connect(game) {
     this.link.connect(game)
     this.places.connect(game)
+    this.minimap.map.connect(game)
     this.news.connect(game)
     this.bag.connect(game)
   }
@@ -131,7 +134,7 @@ export class UI {
     this.menuPanel.close()
     this.phone.close()
     this.bag.close()
-    if (name === 'menu' || name === 'lobby' || name === 'loading') this.places.clear()
+    if (name === 'menu' || name === 'lobby' || name === 'loading') { this.places.clear(); this.minimap.map.clear() }
     if (name !== 'game' && name !== 'pause') { this.hud.resetCinema(); this.hud.setZone(null) }
     if (name === 'game') this.stage.release()
     this.hud.closeChat()
@@ -148,6 +151,9 @@ export class UI {
     this._screens.menu.setStatus(text, kind)
     this._screens.lobby.setStatus(text, kind)
   }
+
+  // voice: what the group call looks like now, null outside a room
+  setVoice(view) { this.voice.set(view) }
 
   setLobby(state) {
     const joined = state && !this.lobby
@@ -262,6 +268,7 @@ export class UI {
       this._screens.lobby.relang()
       if (this.lobby && this.screen === 'lobby') this.emit('lobbySetCharacter', { character: this.character })
     }
+    if (key.startsWith('map') && this.minimap) { this.minimap.look(); this.minimap.map.touch() }
     if (key === 'subtitles' && !value) this.hud.clearSubtitle()
     this.emit('setting', { key, value })
   }

@@ -172,6 +172,16 @@ an existing game or a real company.
 | Sound: buffers made on demand and dropped when unheard (`src/audio/bank.js`), wave 5 and story sounds, music moods `scene`, `tension`, `chase`, `finale` | `src/audio/**`, `src/systems/soundscape/**` | `audio-handover.md` |
 | Interface: inventory (`ui.bag`, key `I`), news and calendar on the phone, map icons for wave 5 places, engine heat bar, results in each player's language | `src/ui/**` | `ui-handover.md` |
 
+### Built after the polish wave
+
+| Thing | Where | Note to read |
+| --- | --- | --- |
+| Loading that survives a cold mirror: `fetchAsset` retries in rounds, `slow.on` notice, build warms the mirror (`nv-warm-mirror`); add every new file loaded at start to that list | `src/core/assets.js`, `src/main.js`, `vite.config.js` | this file |
+| Property viewing: `economy.property.view(p)`, event `propertyViewed` | `src/systems/economy/property.js` | `economy-handover.md` |
+| Group voice: `net.voice` (`src/game/Voice.js`), full mesh of media calls, mic off by default, own team only in rivals, keys Y and U, settings `voice`, `voicePtt`; guests cannot send host-only messages (`HOST_ONLY` in `Net.js`) | `src/game/Voice.js`, `src/audio/comms.js`, `src/ui/voice.js`, `tools/voice.mjs` | `audio-handover.md`, Voice |
+| City map and minimap: Atlas tiles from `public/world/atlas.json` (rebuild with `node tools/map/atlas.mjs`), layers, search, markers, routes; old calls kept (`minimap.addArea` takes `layer`) | `src/ui/map/**`, `tools/map/**` | `ui-handover.md` |
+| Walkers: bumps are forgotten (`grid.block(x, z, now)`, `grid.forget`), `grid.hold/release/keep/unkeep`, `peds.things` for round obstacles, stands need 4 m of pavement | `src/systems/peds/**`, `src/systems/vendors/**` | `peds-handover.md` |
+
 ## Reporting
 
 End with: what works (and how you checked it), what does not, every file you touched, every hook you needed that
