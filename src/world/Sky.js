@@ -317,9 +317,38 @@ export class Sky {
       this._env = this.pmrem.fromScene(this._envScene, 0, 1, 100)
       this.uniforms.uDisc.value = 1
       this.scene.environment = this._env.texture
-      this.scene.environmentIntensity = 0.55
+      this.scene.environmentIntensity = this.indoor ? this.indoor.env : 0.55
       old?.dispose()
     }
+    if (this.indoor) this._inside(focus)
+  }
+
+  // Inside a building the hour and the weather no longer light people: the interiors system fills in what the room
+  // gives them. The sun becomes a soft lamp from above with a small, sharp shadow. null: outside again.
+  // { hemi, ground, sun: Color, hemiI, sunI, env, exposure, frame() }
+  setIndoor(o) {
+    if (!!o !== !!this.indoor) {
+      const c = this.sun.shadow.camera, r = o ? 11 : this.shadowRange
+      c.left = c.bottom = -r; c.right = c.top = r
+      c.updateProjectionMatrix()
+      this.sun.shadow.normalBias = o ? 0.03 : 0.35
+      this.dome.visible = !o
+    }
+    this.indoor = o
+    this.scene.environmentIntensity = o ? o.env : 0.55
+  }
+
+  _inside(focus) {
+    const o = this.indoor, f = this.scene.fog
+    o.frame()
+    this.hemi.color.copy(o.hemi); this.hemi.groundColor.copy(o.ground); this.hemi.intensity = o.hemiI
+    this.sun.color.copy(o.sun); this.sun.intensity = o.sunI
+    this.scene.environmentIntensity = o.env
+    this.renderer.toneMappingExposure = o.exposure
+    f.near = 400; f.far = 900
+    const texel = 22 / (this.sun.shadow.mapSize.x || 1024), x = Math.round(focus.x / texel) * texel, z = Math.round(focus.z / texel) * texel
+    this.sun.target.position.set(x, focus.y, z)
+    this.sun.position.set(x + 34, focus.y + 80, z + 22)
   }
 
   get clock() {

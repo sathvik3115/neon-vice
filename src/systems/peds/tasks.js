@@ -1,5 +1,6 @@
 // What people do when nothing is the matter. A task: go somewhere, take up a position, do something for a while, leave.
 //   { id, go: path | null, x, z, yaw (exact place to stand), emote, sit, dur, slot, acts: [[emote, seconds]...], walk: emote on the way, say }
+import { SEAT_H } from '../../game/NPCs.js'
 import * as THREE from 'three'
 import { ARCHETYPES } from './archetypes.js'
 import { G } from './grid.js'
@@ -177,7 +178,7 @@ export function run(crowd, a, p, dt) {
   // act
   halt(a)
   if (t.crouch) a.crouch = true
-  if (t.sit && t.setT < 1) { t.setT = Math.min(1, t.setT + dt / 0.55); const k = t.setT * t.setT * (3 - 2 * t.setT), y = t.y ?? t.fromY; a.pos.x = t.fromX + (t.x - t.fromX) * k; a.pos.z = t.fromZ + (t.z - t.fromZ) * k; a.pos.y = t.fromY + (y - t.fromY) * k }
+  if (t.sit && t.setT < 1) { t.setT = Math.min(1, t.setT + dt / 0.55); const k = t.setT * t.setT * (3 - 2 * t.setT), y = (t.y ?? t.fromY) + (SEAT_H[t.sit] || 0); a.pos.x = t.fromX + (t.x - t.fromX) * k; a.pos.z = t.fromZ + (t.z - t.fromZ) * k; a.pos.y = t.fromY + (y - t.fromY) * k }
   if (t.at) faceTo(a, t.at, dt, 4)
   else if (t.yaw !== undefined) turn(a, t.yaw + (t.looks ? Math.sin(crowd.game.time * 0.23 + p.phase) * 0.35 : 0), dt, 5)
   if (t.drift) { const s = Math.sin(crowd.game.time * 0.5 + p.phase) > 0 ? 1 : -1; a.vel.x = Math.sin(t.yaw) * t.drift * s; a.vel.z = Math.cos(t.yaw) * t.drift * s }

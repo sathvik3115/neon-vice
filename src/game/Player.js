@@ -31,6 +31,7 @@ export class LocalPlayer {
     this.carrying = null
     this.actor.vis.setGround?.((x, z, y) => this.mover._floor(x, z, y))   // deaths fall as ragdolls
     this.exitLock = 0
+    this.frozen = false      // under arrest: the controls do nothing
     this.mover = new Mover(this)
     this.entry = new Entry(this, this.mover)
     this.overlay = new Overlay(game)
@@ -82,7 +83,7 @@ export class LocalPlayer {
     this.exitLock = Math.max(0, this.exitLock - dt)
     // cutscenes take the controls
     const cut = cam.cinematicActive
-    if (cut) { input.moveX = input.moveY = 0; input.fire = input.aim = input.jump = input.crouch = false; input.pressed.clear() }
+    if (cut || this.frozen) { input.moveX = input.moveY = 0; input.fire = input.aim = input.jump = input.crouch = false; input.pressed.clear() }
     if (!a.alive) this._dead(dt, input)
     else {
       if (input.pressed.has('camera')) cam.cycle(!!a.vehicle)

@@ -386,6 +386,7 @@ export class Net {
       case 'shot': {
         _a.fromArray(m.f); _b.fromArray(m.e)
         g.fx.muzzle(_a); g.fx.tracer(_a, _b)
+        g.vehicles.onShot(_a, _b, WEAPONS[m.w], g.remotePlayers.get(from)) // vehicles: marks, glass, tyres
         g.audio?.play(WEAPONS[m.w]?.sound || 'pistol', { pos: _a, volume: 0.9 })
         g.remotePlayers.get(from)?.playFire()
         if (this.isHost) g.npcs.makeNoise(_a.x, _a.z, g.remotePlayers.get(from))

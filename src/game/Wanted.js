@@ -1,17 +1,17 @@
-import { MASK } from '../world/Nav.js'
+import { STAR_AT, HEAT_MAX, LEVELS, difficulty } from '../systems/police/levels.js'
 
-const STAR_AT = [0, 1, 4, 9, 16, 26]
-const CREW = [0, 2, 3, 4, 5, 6]
-const GUNS = [null, 'pistol', 'pistol', 'smg', 'smg', 'rifle']
+const clampStars = (n) => Math.max(0, Math.min(STAR_AT.length - 1, Math.floor(n)))
 
-// Host-side heat per player: crimes raise stars, police arrive, lying low loses them.
+// Host-side heat per player. Crimes are queued and judged once a frame: they count when an officer saw them or when a
+// witness reports them (src/systems/police.js does the seeing). Lying low loses the stars one by one.
 export class Wanted {
   constructor(game) {
     this.game = game
     this.heat = new Map()
-    this.seenT = new Map()
-    this.spawnT = 0
+    this.track = new Map()
+    this.queue = []
     this.enabled = true
+    this.judge = null   // set by the police system: (crime) => was it seen by the law?
   }
 
   stars(id) {
@@ -21,76 +21,92 @@ export class Wanted {
     return s
   }
 
-  crime(actor, points) {
+  // what the police know about a player: { seenT, known {x, y, z}, car, r, phase 'chase' | 'search', t, disguise }
+  info(id) {
+    let k = this.track.get(id)
+    if (!k) this.track.set(id, k = { seenT: -99, known: { x: 0, y: 0, z: 0 }, car: null, r: 65, phase: 'chase', t: 0, disguise: false, shotT: -99, armedT: 0 })
+    return k
+  }
+
+  // opts: { kind, pos, seen: true when it counts whoever saw it (alarms, ram raids on the police) }
+  crime(actor, points, opts = {}) {
+    if (!this.enabled || !actor?.isPlayer || !this.game.isHost) return
+    this.queue.push({ actor, points, t: this.game.time, x: opts.pos?.x ?? actor.pos.x, y: opts.pos?.y ?? actor.pos.y, z: opts.pos?.z ?? actor.pos.z, kind: opts.kind || null, seen: !!opts.seen, victim: null })
+  }
+
+  // heat that certainly counts; `at` is where the police now believe the player to be
+  add(actor, points, at = actor.pos) {
     if (!this.enabled || !actor?.isPlayer) return
-    const before = this.stars(actor.id)
-    this.heat.set(actor.id, Math.min(30, (this.heat.get(actor.id) || 0) + points))
-    this.seenT.set(actor.id, this.game.time)
+    const before = this.stars(actor.id), k = this.info(actor.id)
+    this.heat.set(actor.id, Math.min(HEAT_MAX, (this.heat.get(actor.id) || 0) + points))
+    if (!before || at === actor.pos) this._sight(k, at, actor)
     this._sync(actor, before)
   }
+
+  _sight(k, at, actor) {
+    k.known.x = at.x; k.known.y = at.y; k.known.z = at.z
+    k.seenT = this.game.time
+    k.t = 0
+    k.disguise = false
+    if (at === actor.pos) k.car = actor.vehicle?.id || null
+  }
+
+  spotted(actor) { this._sight(this.info(actor.id), actor.pos, actor) }
 
   set(actor, stars) {
     const before = this.stars(actor.id)
-    this.heat.set(actor.id, STAR_AT[Math.max(0, Math.min(5, stars))])
-    this.seenT.set(actor.id, this.game.time)
+    this.heat.set(actor.id, STAR_AT[clampStars(stars)])
+    if (stars > 0) this.spotted(actor)
     this._sync(actor, before)
   }
 
-  clear(actor) {
+  // one or more stars off, for bribes and lying low
+  drop(actor, n = 1) {
+    const before = this.stars(actor.id)
+    if (!before) return
+    const to = clampStars(before - n)
+    this.heat.set(actor.id, to ? STAR_AT[to] + 0.4 : 0)
+    this.info(actor.id).t = 0
+    this._sync(actor, before, to ? null : 'lost')
+  }
+
+  clear(actor, why = 'clear') {
     const before = this.stars(actor.id)
     this.heat.set(actor.id, 0)
-    this._sync(actor, before)
+    this.queue = this.queue.filter(c => c.actor !== actor)
+    this._sync(actor, before, why)
   }
 
-  _sync(actor, before) {
+  _sync(actor, before, why = null) {
     const now = this.stars(actor.id)
     actor.wanted = now
-    if (now !== before) this.game.onWantedChanged(actor, now, before)
+    if (now === before) return
+    this.game.onWantedChanged(actor, now, before)
+    if (!now) this.game.events.emit('wantedCleared', { actor, why: why || 'lost' })
   }
 
   update(dt) {
     const g = this.game
     if (!g.isHost) return
+    if (this.queue.length) {
+      for (const c of this.queue.splice(0)) if (c.seen || !this.judge || this.judge(c)) this.add(c.actor, c.points)
+    }
     for (const p of g.playerList()) {
       const stars = this.stars(p.id)
       p.wanted = stars
       if (!stars) continue
-      if (!p.alive) { this.clear(p); continue }
-      // seen by any living officer?
-      let seen = false, cops = 0
-      for (const n of g.npcs.list) {
-        if (n.kind !== 'cop' || !n.alive) continue
-        const d = n.pos.distanceTo(p.pos)
-        if (d < 130) cops++
-        if (n.ai.target === p && n.ai.vis && d < 70) seen = true
-      }
-      if (seen) this.seenT.set(p.id, g.time)
-      const quiet = g.time - (this.seenT.get(p.id) || 0)
-      if (quiet > 14) {
-        const before = stars
-        this.heat.set(p.id, Math.max(0, (this.heat.get(p.id) || 0) - dt * (1.2 + stars * 0.5)))
-        this._sync(p, before)
-      }
-      this.spawnT -= dt
-      if (cops < CREW[stars] && this.spawnT <= 0) {
-        this.spawnT = 2.2
-        const k = p.vehicle ? 1.5 : 1
-        const c = g.nav.findNear(p.pos.x, p.pos.z, 42 * k, 75 * k, MASK.pave | MASK.road, Math.random, 20)
-        if (c && c.y > 0.1) {
-          const cop = g.npcs.spawn('cop', c.x, c.y, c.z, { weapon: GUNS[stars], aggressive: true, hp: 100 + stars * 12, acc: 0.75 + stars * 0.07, leash: 1e6 })
-          cop.ai.state = 'combat'
-          cop.ai.seen = g.time
-          cop.ai.lastSeen.copy(p.pos)
-          if (stars >= 2 && g.carsReady && Math.random() < 0.45) {
-            const spot = g.vehicles.parkingSpot(c.x, c.z)
-            if (spot && !g.vehicles.list.some(v => Math.hypot(v.pos.x - spot.x, v.pos.z - spot.z) < 8)) {
-              const car = g.vehicles.spawn('police', spot.x, spot.y, spot.z, spot.yaw)
-              car.sirenOn = true
-              g.net?.sendVehicleSpawn(car)
-            }
-          }
-        }
-      }
+      if (!p.alive) { this.clear(p, 'dead'); continue }
+      const k = this.info(p.id), L = LEVELS[stars]
+      k.r = L.radius
+      if (g.time - k.seenT < 2.5) { k.phase = 'chase'; k.t = 0; continue }
+      k.phase = 'search'
+      // out of sight in another car than the one they are looking for
+      if (!k.disguise && (p.vehicle?.id || null) !== k.car && p.vehicle) k.disguise = true
+      const out = Math.hypot(p.pos.x - k.known.x, p.pos.z - k.known.z) > k.r
+      k.t += dt * (out ? 1 : 0.4) * (k.disguise ? 1.5 : 1)
+      if (k.t > L.hide * difficulty(g).hide) this.drop(p)
     }
   }
+
+  reset() { this.heat.clear(); this.track.clear(); this.queue.length = 0 }
 }

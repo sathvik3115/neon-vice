@@ -19,7 +19,8 @@ const COMBAT = {
 // What a guest needs to see of somebody's activity, packed into one number (order matters: add at the end only)
 const EMOTES = [null, 'talk', 'wave', 'handsup', 'cower', 'phone', 'text', 'photo', 'smoke', 'drink', 'eat', 'lean', 'dance', 'argue', 'point', 'clap', 'shrug', 'read', 'watch', 'sweep', 'hail']
 const SITS = [null, 'bench', 'chair', 'ground', 'stool', 'lie']
-const SEAT_H = { bench: 0.5, chair: 0.5, stool: 0.78 }
+// height of the seat surface; the rig's origin is on it while seated
+export const SEAT_H = { bench: 0.5, chair: 0.5, stool: 0.78 }
 const _x = new THREE.Vector3(1, 0, 0), _flat = new THREE.Quaternion().setFromAxisAngle(_x, -Math.PI / 2)
 const _g = {}, _fwd = new THREE.Vector3()
 const lookFor = (kind, seed) => ARCHETYPES[kind] ? dress(kind, seed) : randomLook(seed, kind)
@@ -116,6 +117,15 @@ export class NPCs {
 
   // gunfire and crashes that civilians and guards react to
   makeNoise(x, z, by) { this.noise.t = this.game.time; this.noise.x = x; this.noise.z = z; this.noise.by = by; this.game.events.emit('noise', { x, z, by }) }
+
+  // something clattered: guards on their post go and have a look
+  heard(x, z, r) {
+    for (const a of this.list) {
+      const ai = a.ai
+      if (a.kind === 'ped' || !a.alive || ai?.state !== 'guard' || ai.aggressive || (a.pos.x - x) ** 2 + (a.pos.z - z) ** 2 > r * r) continue
+      if (!ai.look || this.game.time > ai.look.until - 6) ai.look = { x, z, until: this.game.time + 9 }
+    }
+  }
 
   hostileTo(npc, p) {
     if (!p.alive) return false
@@ -229,6 +239,12 @@ export class NPCs {
         if (ai.aggressive || this._sees(a, tgt) || (heard && dist < 60)) { ai.state = 'combat'; ai.target = tgt; ai.seen = g.time; ai.lastSeen.copy(tgt.pos); this._alertGroup(a) }
       }
       if (ai.t <= 0) ai.t = 0.5 + Math.random() * 0.4
+      if (ai.look && g.time < ai.look.until) {
+        const lx = ai.look.x - a.pos.x, lz = ai.look.z - a.pos.z, ld = Math.hypot(lx, lz)
+        this._face(a, Math.atan2(lx, lz), dt)
+        if (ld > 2.4 && g.time > ai.look.until - 8.2 && Math.hypot(ai.look.x - ai.home.x, ai.look.z - ai.home.z) < 22) this._move(a, lx / ld, lz / ld, 2, dt)
+        return
+      }
       // drift back to post
       const hd = Math.hypot(ai.home.x - a.pos.x, ai.home.z - a.pos.z)
       if (hd > 2.5) { const h = hd > 14 ? this._approach(a, ai.home.x, ai.home.z, 2.6, dt) : Math.atan2(ai.home.x - a.pos.x, ai.home.z - a.pos.z); this._face(a, h, dt); if (hd <= 14) this._move(a, Math.sin(h), Math.cos(h), 2.2, dt) }

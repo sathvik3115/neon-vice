@@ -250,6 +250,25 @@ export default class Peds {
     for (const a of this.walkers) { const p = a.ped; if (p?.mode === 'calm' && !a.gaze && (a.pos.x - x) ** 2 + (a.pos.z - z) ** 2 < r * r * 4) { a.gaze = { pos: { x, y: a.pos.y - 0.6, z } }; p.gazeT = this.game.time + 1.5 + R() * 2 } }
   }
 
+  // something comes flying: those in its way duck aside
+  flyer(b, by) {
+    const now = this.game.time, sp = Math.hypot(b.vx, b.vz)
+    for (const a of this.walkers) {
+      const p = a.ped
+      if (!p || p.mode !== 'calm' || a.downT || now < (p.duckT || 0)) continue
+      const dx = a.pos.x - b.x, dz = a.pos.z - b.z, along = (dx * b.vx + dz * b.vz) / sp, off = (dx * b.vz - dz * b.vx) / sp
+      if (along < 0 || along > sp * 0.55 + 0.6 || Math.abs(off) > 1.5 || Math.abs(b.y - a.pos.y - 1) > 2.2) continue
+      p.duckT = now + 2.5
+      if (R() < 0.2) continue
+      const side = off >= 0 ? 1 : -1, wx = b.vz / sp * side, wz = -b.vx / sp * side, s = Math.sin(a.yaw), c = Math.cos(a.yaw), l = { x: wx * c - wz * s, z: wx * s + wz * c }
+      a.vis.dodge?.(l)
+      this.gesture(a, 'd', l)
+      if (!a.sit && this.grid.at(a.pos.x + wx, a.pos.z + wz)) { if (p.task?.step === 'act') drop(a, p); p.jx = wx * 2.6; p.jz = wz * 2.6; p.mode = 'dodge'; p.why = 'dodge'; p.until = now + 0.4 }
+      if (R() < 0.5) this.say(a, 'dodge', true)
+      if (by?.isPlayer) { a.gaze = by; p.gazeT = now + 2.5 }
+    }
+  }
+
   horn(v) {
     const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw)
     for (const a of this.walkers) {
@@ -332,8 +351,10 @@ export default class Peds {
     }
   }
 
-  hurt({ npc, by, weapon, died }) {
+  hurt({ npc, by, weapon, died, amount }) {
     if (!by || died) return
+    // a can or a cardboard box is an insult, not an attack
+    if (weapon === 'object' && npc.kind === 'ped' && npc.ped && amount < 9) { npc.ai.fleeT = 0; bump(this, npc, npc.ped, by, 3); this.say(npc, 'thrown', true); return }
     const p = npc.kind === 'ped' ? npc.ped : null, now = this.game.time
     if (by.isPlayer) for (const a of this.walkers) if (a.ped?.mode === 'fight' && a !== npc && npc.ped?.foe === a) remember(a.ped, by, 0).grateful = now + 300
     if (p) {

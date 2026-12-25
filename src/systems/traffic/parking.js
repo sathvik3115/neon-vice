@@ -48,6 +48,9 @@ export class Parking {
     const along = k(1) * (b.kind === 2 ? 0.5 : 1), fx = Math.sin(b.yaw), fz = Math.cos(b.yaw)
     const back = b.kind !== 2 && hash(b.id * 17 + this.salt) < 0.06 ? Math.PI : 0
     const v = g.vehicles.spawn(id, b.x + fx * along - fz * k(2) * 0.18, b.y, b.z + fz * along + fx * k(2) * 0.18, b.yaw + k(3) * 0.09 + back)
+    // some owners lock up
+    v.locked = v.kind === 'car' && hash(b.id * 41 + this.salt) < 0.18
+    v.fuel = 0.12 + 0.88 * hash(b.id * 43 + this.salt)
     v.bay = b
     this.held.set(b.id, v)
     g.net?.sendVehicleSpawn(v)

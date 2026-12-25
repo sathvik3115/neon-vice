@@ -26,7 +26,7 @@ export function resolveCapsule(world, pos, radius, height, base = 0) {
       intersectsBounds: (b) => b.intersectsBox(_box),
       intersectsTriangle: (tri) => {
         const dist = tri.closestPointToSegment(_seg, _tp, _cp)
-        if (dist >= radius) return
+        if (!(dist < radius)) return
         const depth = radius - dist
         if (dist > 1e-5) _d.subVectors(_cp, _tp).multiplyScalar(1 / dist)
         else { tri.getNormal(_d); if (_d.y < 0) _d.negate() }
@@ -62,7 +62,7 @@ export function resolveSphere(world, center, radius) {
         tri.closestPointToPoint(_sphere.center, _tp)
         _d.subVectors(_sphere.center, _tp)
         const dist = _d.length()
-        if (dist >= radius) return
+        if (!(dist < radius)) return
         if (dist > 1e-5) _d.multiplyScalar(1 / dist)
         else { tri.getNormal(_d) }
         _sphere.center.addScaledVector(_d, radius - dist)

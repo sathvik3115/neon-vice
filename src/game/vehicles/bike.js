@@ -1,0 +1,53 @@
+// Motorcycles: they lean into bends, lift the front wheel, throw their rider and fall over.
+import * as THREE from 'three'
+import { SEAT, RIDE } from '../../chars/Humanoid.js'
+
+const _q = new THREE.Quaternion(), _x = new THREE.Vector3(1, 0, 0), _z = new THREE.Vector3(0, 0, 1)
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
+
+export function init(v) { v.lean = -0.2; v.wheelie = 0; v.fallen = 0; v.poses = new Map() }
+
+// wanted lean (radians, + right) and lifted front wheel; multiplies the ground orientation in `q`
+export function pose(v, dt, q, throttle = 0) {
+  const ridden = !!v.driver || !!v.ai || v.aiCar, sp = v.speed
+  let to = v.fallen ? v.fallen * 1.34 : ridden ? clamp(-Math.atan(sp * v.yawRate / 11.5) * 0.95, -0.82, 0.82) : -0.2
+  if (ridden && Math.abs(sp) < 1.2) to = -0.07
+  v.lean += (to - v.lean) * Math.min(1, dt * (v.fallen ? 5 : 7))
+  const def = v.def, lift = ridden && v.grounded && throttle > 0.85 && sp > 1.5 && sp < def.topSpeed * 0.42 && Math.abs(v.lean) < 0.25 ? (def.accel - 5) * 0.036 * (1 - sp / (def.topSpeed * 0.42)) + 0.03 : 0
+  v.wheelie += (lift - v.wheelie) * Math.min(1, dt * (lift > v.wheelie ? 2.4 : 5))
+  if (v.wheelie > 0.002) q.multiply(_q.setFromAxisAngle(_x, -v.wheelie))
+  q.multiply(_q.setFromAxisAngle(_z, v.lean))
+  // turned about the rear wheel, not about the middle
+  v.lift = v.wheelie * def.wheelBase * 0.5 + Math.abs(Math.sin(v.lean)) * (v.fallen ? 0.24 : 0.03)
+  return q
+}
+
+// The rider pose of the character replaces the car seat while somebody is on a motorcycle.
+export function mount(v, actor, seat) {
+  const vis = actor.vis
+  if (!vis?.setState || v.poses.has(actor)) return
+  const def = v.def, s = def.seats[seat] || def.seats[0], h = def.handlebar[0], p = def.pegs[0]
+  const mine = seat === 0
+    ? { bars: [h[0], h[1] - s[1] + 0.03, h[2] - s[2]], pegs: [p[0], p[1] - s[1], p[2] - s[2]], saddle: s[1] }
+    : { bars: [0.22, 0.24, 0.32], pegs: [p[0], p[1] - s[1] + 0.1, p[2] - s[2] + 0.05], saddle: s[1] }
+  if (vis.c) vis.c.bike = mine
+  const base = vis.setState
+  vis.setState = (st) => {
+    if (st.inVehicle && actor.vehicle === v) {
+      st.inVehicle = null; st.ride = 'bike'; st.lean = v.fallen ? 0 : v.lean; st.speed = v.speed
+      // the seat of a car is the hip, the seat of a motorcycle the saddle
+      vis.root.position.addScaledVector(_z.set(0, 1, 0).applyQuaternion(v.quat), SEAT.hipHeight * vis.scale); _z.set(0, 0, 1)
+    }
+    return base.call(vis, st)
+  }
+  v.poses.set(actor, true)
+}
+
+export function dismount(v, actor) {
+  if (!v.poses.delete(actor)) return
+  const vis = actor.vis
+  delete vis.setState
+  if (vis.c) vis.c.bike = RIDE.bike
+  if (vis._geo && !vis._geo.high) return // the character is already gone
+  vis.setState({ ride: null, lean: 0, inVehicle: null })
+}

@@ -22,6 +22,10 @@ import { characterLook } from '../chars/presets.js'
 import { prepareCarLods } from '../vehicles/CarLOD.js'
 import { Emitter, Interactions, Modal, SaveStore } from './Ext.js'
 import { Systems } from './Systems.js'
+import { addStrings, t as tr } from '../ui/i18n.js'
+
+addStrings('en', { 'hud.wantedLost': 'Wanted level lost' })
+addStrings('nl', { 'hud.wantedLost': 'Je wordt niet meer gezocht' })
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3()
 const _hit = {}
@@ -503,7 +507,7 @@ export class Game {
 
   onWantedChanged(actor, now, before) {
     this.events.emit('wantedChanged', { actor, now, before })
-    if (actor === this.player) { if (now > before) this.audio?.play('siren'); if (!now && before) this.ui.hud.notify('Wanted level lost', 'ok') }
+    if (actor === this.player) { if (now > before) this.audio?.play('siren'); if (!now && before && !(actor.busted > this.time)) this.ui.hud.notify(tr('hud.wantedLost'), 'ok') }
     else this.net?.send({ t: 'wanted', to: actor.id, s: now })
   }
 
@@ -524,7 +528,7 @@ export class Game {
       for (const t of this.targets()) {
         if (!t.alive || t.vehicle) continue
         const dx = t.pos.x - v.pos.x, dz = t.pos.z - v.pos.z
-        if (dx * dx + dz * dz > 16) continue
+        if (!(dx * dx + dz * dz <= (v.halfLen + 1.5) ** 2)) continue
         _a.set(t.pos.x, t.pos.y + 0.6, t.pos.z)
         const l = v.contains(_a, 0.32)
         if (!l) continue

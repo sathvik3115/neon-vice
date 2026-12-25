@@ -7,6 +7,10 @@ import { walkGrid } from './peds/grid.js'
 import { CHUNK, placeChunk } from './streetlife/place.js'
 import { TYPES } from './streetlife/models.js'
 
+// structures stay part of the solid world; the rest can be knocked loose, so the props solver must not see it as scenery
+const STRUCT = { busstop: 1, phone: 1, kiosk: 1 }
+const AWAY = 1000      // how far below the city the collision of a missing thing is parked
+
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _c = new THREE.Color(), _d = new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
 const _hit = {}
@@ -99,7 +103,7 @@ export default class StreetLife {
     }
     if (job) {
       // one step per visit: first the plan, then standing it on the real ground
-      if (!job.c) this.chunks.set(job.k, { key: job.k, cx: job.cx, cz: job.cz, state: 1, plan: placeChunk(this.grid, job.cx, job.cz), items: [], slots: [], solids: [], collider: null })
+      if (!job.c) this.chunks.set(job.k, { key: job.k, cx: job.cx, cz: job.cz, state: 1, plan: placeChunk(this.grid, job.cx, job.cz), items: [], slots: [], solids: [], colliders: null })
       else { this._raise(job.c); changed = true }
       this.checkT = bd < 110 ? 0.02 : 0.12
     }
@@ -114,7 +118,7 @@ export default class StreetLife {
   // stand the planned items on the streamed ground; whatever does not fit is left out (the same on every machine)
   _raise(c) {
     c.state = 2
-    const w = this.game.world, pos = []
+    const w = this.game.world, pos = { struct: [], loose: [] }
     let n = 0
     for (const it of c.plan) {
       const T = TYPES[it.type]
@@ -136,25 +140,25 @@ export default class StreetLife {
       if (it.shade) this._stand(c, { ...it, type: 'parasol', x: it.x - Math.sin(it.yaw) * 1.2 + Math.cos(it.yaw) * 0.62, z: it.z - Math.cos(it.yaw) * 1.2 - Math.sin(it.yaw) * 0.62, bare: true }, TYPES.parasol, y, pos)
     }
     c.plan = null
-    if (pos.length) {
-      const geo = new THREE.BufferGeometry()
-      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3))
-      geo.setIndex([...Array(pos.length / 3).keys()])
-      const bvh = new MeshBVH(geo)
-      geo.boundsTree = bvh
-      const box = new THREE.Box3()
-      bvh.getBoundingBox(box)
-      c.collider = { bvh, geometry: geo, box, surf: new Uint8Array(pos.length / 3), index: geo.index.array, key: 'furniture' + c.key }
-      w.colliders.push(c.collider)
+    c.colliders = {}
+    for (const part in pos) {
+      const p = pos[part]
+      if (!p.length) continue
+      const col = c.colliders[part] = solid(new Float32Array(p), 'furniture' + c.key + part)
+      col.props = part === 'loose'
+      w.colliders.push(col)
     }
+    this.onUp?.(c)
     return n
   }
 
   _stand(c, it, T, y, pos) {
     const s = Math.sin(it.yaw), co = Math.cos(it.yaw)
-    const item = { type: it.type, x: it.x, y, z: it.z, yaw: it.yaw, tint: it.tint }
+    const part = STRUCT[it.type] ? 'struct' : 'loose', out = pos[part]
+    const item = { type: it.type, x: it.x, y, z: it.z, yaw: it.yaw, tint: it.tint, n: c.items.length, chunk: c, part, from: out.length, len: 0, off: false, hidden: 0 }
     c.items.push(item)
-    for (const b of T.boxes) pushBox(pos, b, it.x, y, it.z, s, co)
+    for (const b of T.boxes) pushBox(out, b, it.x, y, it.z, s, co)
+    item.len = out.length - item.from
     if (T.boxes.length) c.solids.push({ x: it.x, z: it.z, r: Math.max(0.35, Math.max(...T.boxes.map(b => Math.hypot(Math.abs(b[3]) + b[0] / 2, Math.abs(b[5]) + b[2] / 2)))), item })
     if (!it.bare) T.slots.forEach(([use, lx, lz, turn, sit = null, up = 0], i) => {
       const x = it.x + lx * co + lz * s, z = it.z - lx * s + lz * co
@@ -167,11 +171,34 @@ export default class StreetLife {
 
   _drop(c) {
     for (const s of c.slots) s.gone = true
-    if (!c.collider) return
-    const l = this.game.world.colliders, i = l.indexOf(c.collider)
-    if (i >= 0) l.splice(i, 1)
-    c.collider.geometry.dispose()
-    c.collider = null
+    if (c.state === 2) this.onDown?.(c)
+    for (const part in c.colliders || {}) { this.game.world.removeCollider(c.colliders[part]); c.colliders[part].geometry.dispose() }
+    c.colliders = null
+  }
+
+  // a thing's own collision can be lifted out of the chunk and put back without building anything
+  hide(item, on) {
+    item.hidden += on ? 1 : -1
+    if (item.hidden !== (on ? 1 : 0)) return
+    const col = item.chunk.colliders?.[item.part]
+    if (!col) return
+    const p = col.geometry.attributes.position.array
+    for (let i = item.from + 1; i < item.from + item.len; i += 3) p[i] += on ? -AWAY : AWAY
+  }
+  // knocked loose or broken: gone from its place until put() brings it back
+  take(item) {
+    if (item.off) return
+    item.off = true
+    this.hide(item, true)
+    for (const s of item.chunk.slots) if (s.item === item) s.gone = true
+    this._refresh()
+  }
+  put(item) {
+    if (!item.off) return
+    item.off = false
+    this.hide(item, false)
+    for (const s of item.chunk.slots) if (s.item === item) { s.gone = false; s.by = null }
+    this._refresh()
   }
 
   _refresh() {
@@ -181,9 +208,10 @@ export default class StreetLife {
     const f = this.game._focus || this.game.player.pos
     const list = [...this.chunks.values()].filter(c => c.state === 2).sort((a, b) => Math.hypot((a.cx + 0.5) * CHUNK - f.x, (a.cz + 0.5) * CHUNK - f.z) - Math.hypot((b.cx + 0.5) * CHUNK - f.x, (b.cz + 0.5) * CHUNK - f.z))
     for (const c of list) {
-      for (const s of c.slots) this.slots.push(s)
-      for (const s of c.solids) this.solids.push(s)
+      for (const s of c.slots) if (!s.item.off) this.slots.push(s)
+      for (const s of c.solids) if (!s.item.off) this.solids.push(s)
       for (const it of c.items) {
+        if (it.off) continue
         const mesh = this.meshes[it.type], T = TYPES[it.type]
         if (mesh.count >= T.max) continue
         const i = mesh.count++
@@ -208,8 +236,19 @@ export default class StreetLife {
   }
 }
 
+// a collision mesh as the world keeps them
+export function solid(pos, key) {
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  geometry.setIndex([...Array(pos.length / 3).keys()])
+  const bvh = new MeshBVH(geometry), box = new THREE.Box3()
+  geometry.boundsTree = bvh
+  bvh.getBoundingBox(box)
+  return { bvh, geometry, box, surf: new Uint8Array(pos.length / 3), index: geometry.index.array, key, props: false }
+}
+
 // twelve triangles for one collision box, turned with its item
-function pushBox(out, [w, h, d, bx, by, bz], x, y, z, s, c) {
+export function pushBox(out, [w, h, d, bx, by, bz], x, y, z, s, c) {
   const v = []
   for (let i = 0; i < 8; i++) {
     const lx = bx + (i & 1 ? w : -w) / 2, ly = by + (i & 2 ? h : -h) / 2, lz = bz + (i & 4 ? d : -d) / 2

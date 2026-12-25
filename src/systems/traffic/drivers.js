@@ -14,6 +14,7 @@ export function seat(npc, v) {
   npc.vehicle = v
   npc.seat = 0
   npc.pos.copy(v.pos)
+  v.seated(npc)
 }
 
 export function addDriver(game, v) {
@@ -26,9 +27,9 @@ export function addDriver(game, v) {
 // put somebody who sits in a car on their feet beside it. side: 1 left, -1 right, 0 whichever is off the road
 export function getOut(game, v, npc, side = 0) {
   v.removeOccupant(npc)
-  const pick = side || -1
+  const pick = v.def.kind === 'bus' ? -1 : side || -1
   for (const s of [pick, -pick, pick]) {
-    _p.set(s * (v.def.width / 2 + 0.6), 0.2, v.def.seats[0][2]).applyQuaternion(v.quat).add(v.pos)
+    _p.set(s * (v.def.width / 2 + 0.6), 0.2, v.def.kind === 'bus' ? v.def.parts.door_fr.pivot[2] - 0.6 : v.def.seats[0][2]).applyQuaternion(v.quat).add(v.pos)
     const gr = game.world.ground(_p.x, _p.z, v.pos.y + 1.3, 3, _hit), y = gr ? gr.y : v.pos.y
     _d.set(_p.x - v.pos.x, 0, _p.z - v.pos.z).normalize()
     npc.pos.set(v.pos.x, v.pos.y + 1, v.pos.z)

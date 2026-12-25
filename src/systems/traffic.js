@@ -3,7 +3,8 @@
 import * as THREE from 'three'
 import { Agent } from './traffic/Agent.js'
 import { Parking } from './traffic/parking.js'
-import { MOVING, SETTING, busy, pickCar } from './traffic/mix.js'
+import { Places } from './traffic/places.js'
+import { HEAVY, MOVING, SETTING, busy, pickCar } from './traffic/mix.js'
 import { addDriver, angry, flee, getOut, seat } from './traffic/drivers.js'
 
 const _d = new THREE.Vector3(), _p = new THREE.Vector3(), _hit = {}, _o = {}, _q = {}
@@ -21,8 +22,10 @@ export default class Traffic {
     this.people = []
     this.res = new Map()
     this.parking = new Parking(this)
+    this.spots = new Places(this)
     this.setting = 1
     this.wet = 0
+    this.rain = 0
     this.ms = 0
   }
 
@@ -34,7 +37,11 @@ export default class Traffic {
     this.fill = 3
     this.spawnT = 0; this.crewT = 0; this.parkT = 20; this.peopleT = 0; this.sweepT = 1
     this.parking.reset()
+    g.vehicles.extras.start()
+    this.spots.start()
     this.offs = [
+      // service vehicles have drivers of their own kind
+      g.events.on('vehicleFire', ({ vehicle: v }) => { if (g.isHost) v.ai?.abandon?.(v.pos) }),
       g.events.on('vehicleImpact', () => { this._bang = g.time }),
       g.events.on('noise', (n) => {
         // footsteps and the like carry a loudness; gunfire does not
@@ -50,6 +57,8 @@ export default class Traffic {
   stop() {
     for (const f of this.offs || []) f()
     this.offs = null
+    this.game.vehicles.extras.stop()
+    this.spots.stop()
     this.agents.length = 0
     this.people.length = 0
     this.res.clear()
@@ -118,7 +127,7 @@ export default class Traffic {
   // there is one, and `driverLeftCar { npc, vehicle }` follows once the driver is out.
   release(vehicle) {
     const a = vehicle?.ai, g = this.game
-    if (!g.isHost || !a || a.state !== 'drive' || a.lane.turn || !vehicle.rail) return null
+    if (!g.isHost || !a || a.state !== 'drive' || a.lane.turn || !vehicle.rail || vehicle.def.heavy) return null
     const bay = this._bayAhead(a, 8, 80)
     if (!bay) return null
     if (!this.seen(vehicle.pos.x, vehicle.pos.y + 1, vehicle.pos.z) && !this.seen(bay.x, bay.y + 1, bay.z)) {
@@ -173,7 +182,7 @@ export default class Traffic {
   blocked(v, back, room) {
     const s = back ? -1 : 1, fx = Math.sin(v.yaw) * s, fz = Math.cos(v.yaw) * s
     const hit = (x, z, r) => { const dx = x - v.pos.x, dz = z - v.pos.z, f = dx * fx + dz * fz; return f > 0 && f < v.halfLen + room + r && Math.abs(dx * fz - dz * fx) < v.def.width / 2 + r * 0.8 }
-    for (const o of this.game.vehicles.list) if (o !== v && Math.abs(o.pos.y - v.pos.y) < 3 && Math.abs(o.pos.x - v.pos.x) + Math.abs(o.pos.z - v.pos.z) < 24) { const e = o.halfLen - o.radius, ex = Math.sin(o.yaw) * e, ez = Math.cos(o.yaw) * e; if (hit(o.pos.x, o.pos.z, o.radius) || hit(o.pos.x + ex, o.pos.z + ez, o.radius) || hit(o.pos.x - ex, o.pos.z - ez, o.radius)) return true }
+    for (const o of this.game.vehicles.list) if (o !== v && Math.abs(o.pos.y - v.pos.y) < 3 && Math.abs(o.pos.x - v.pos.x) + Math.abs(o.pos.z - v.pos.z) < 24) { const sx = Math.sin(o.yaw), sz = Math.cos(o.yaw); for (const b of o.def.balls) if (hit(o.pos.x + sx * b, o.pos.z + sz * b, o.radius)) return true }
     for (const p of this.people) if (!p.vehicle && p.alive && hit(p.pos.x, p.pos.z, 0.4)) return true
     return false
   }
@@ -227,6 +236,8 @@ export default class Traffic {
 
   onNet(from, m) {
     const g = this.game
+    if (m.k === 'lid') { const v = g.vehicles.byId.get(m.v); if (v) g.vehicles.extras.apply(v, m.n, m.o); if (g.isHost) g.sysSend('traffic', m); return }
+    if (m.k === 'theft') { if (g.isHost) g.wanted?.crime?.(g.actorById(from), 1, { kind: 'carTheft' }); return }
     if (m.h) { const v = g.vehicles.byId.get(m.h); if (v && !g.isHost) g.audio?.play('horn', { pos: v.pos, volume: 0.7, kind: v.def.kind }); return }
     if (m.e && g.isHost) { const v = g.vehicles.byId.get(m.e), by = g.actorById(from); if (v && by && by.pos.distanceTo(v.pos) < 12) this.eject(v, by) }
   }
@@ -246,19 +257,35 @@ export default class Traffic {
   remove(a) {
     const v = a.v, g = this.game
     this.drop(a)
-    if (a.npc && a.state !== 'out') { if (v.driver === a.npc) v.removeOccupant(a.npc); if (g.npcs.byId.has(a.npc.id)) g.npcs.remove(a.npc) }
+    if (a.npc && a.state !== 'out') { if (v.driver === a.npc) v.removeOccupant(a.npc); if (g.npcs.byId.has(a.npc.id) && !this._pass(a.npc)) g.npcs.remove(a.npc) }
     if (v.occupants.some(Boolean)) return
     g.net?.sendVehicleRemove(v)
     g.vehicles.remove(v)
   }
 
+  // A driver whose car goes takes the next one that needs somebody, instead of being made anew a moment later.
+  _pass(npc) {
+    if (!npc.alive) return false
+    const cop = npc.lookKind === 'cop'
+    let best = null, bd = FAR
+    for (const a of this.agents) if (!a.npc && !a.v.driver && a.state === 'drive' && (a.v.carId === 'police') === cop && (a.away ?? FAR) < bd) { bd = a.away; best = a }
+    if (!best) return false
+    seat(npc, best.v)
+    best.npc = npc
+    return true
+  }
+
   spawnAt(lane, s, carId = null) {
     const g = this.game, p = this.roads.pointAt(lane, s, _o)
-    const v = g.vehicles.spawn(carId || pickCar(g.nav.zoneAt(p.x, p.z)), p.x, p.y, p.z, p.yaw)
+    let big = 0, bikes = 0
+    for (const o of this.agents) { if (HEAVY.has(o.v.carId)) big++; if (o.v.kind === 'bike') bikes++ }
+    const wide = lane.limit >= 12 && big < 1 + this.agents.length * 0.16
+    const v = g.vehicles.spawn(carId || pickCar(g.nav.zoneAt(p.x, p.z), Math.random, false, wide, bikes < 3), p.x, p.y, p.z, p.yaw)
     const a = new Agent(this, v, lane, s)
     a.speed = lane.limit * 0.7
     this.agents.push(a)
     g.net?.sendVehicleSpawn(v)
+    if (v.kind === 'bike') this.crewT = 0 // nobody would believe a motorcycle without a rider
     return a
   }
 
@@ -305,12 +332,12 @@ export default class Traffic {
       for (const p of this.game.playerList()) d = Math.min(d, Math.hypot(a.v.pos.x - p.pos.x, a.v.pos.z - p.pos.z))
       a.away = d
       if (a.npc && !this.game.npcs.byId.has(a.npc.id)) a.npc = null
-      if (a.npc && d > CREW_OUT && a.state !== 'out' && ++spare > SPARE) a.crew(false)
-      else if (!a.npc && d < bd && !a.v.driver) { bd = d; add = a }
+      if (a.npc && d > CREW_OUT && a.v.kind !== 'bike' && a.state !== 'out' && ++spare > SPARE) a.crew(false)
+      else if (!a.npc && !a.v.driver && (d < bd || a.v.kind === 'bike')) { bd = a.v.kind === 'bike' ? -1 : d; add = a }
     }
     if (!add) return
     const cop = add.v.carId === 'police'
-    const from = this.agents.find(a => a.npc && a.away > CREW_OUT && a.state !== 'out' && a.npc.alive && a.v.driver === a.npc && (a.npc.lookKind === 'cop') === cop)
+    const from = this.agents.find(a => a.npc && a.v.kind !== 'bike' && a.away > CREW_OUT && a.state !== 'out' && a.npc.alive && a.v.driver === a.npc && (a.npc.lookKind === 'cop') === cop)
     if (!from) { add.crew(true); return }
     const n = from.npc
     from.npc = null
@@ -336,7 +363,7 @@ export default class Traffic {
   _park(dt) {
     if ((this.parkT -= dt) <= 0) {
       this.parkT = 14 + Math.random() * 22
-      const l = this.agents.filter(a => a.state === 'drive' && a.npc && !a.goal && !a.lane.turn && a.v.carId !== 'police' && this.near(a.v.pos, 80))
+      const l = this.agents.filter(a => a.state === 'drive' && a.npc && !a.goal && !a.lane.turn && a.v.carId !== 'police' && a.v.kind === 'car' && !a.v.def.service && this.near(a.v.pos, 80))
       for (let k = 0; k < 6 && l.length; k++) { const a = l.splice(Math.floor(Math.random() * l.length), 1)[0]; if (this.release(a.v) || a.goal) break }
     }
     for (const a of this.agents) {
@@ -370,10 +397,12 @@ export default class Traffic {
   // ---- frame ----------------------------------------------------------------------------------
   update(dt) {
     const g = this.game
+    if (this.roads && g.carsReady && g.player) this.spots.update(dt)
     if (!g.isHost || !this.roads || !g.carsReady || !g.player) return
     const t0 = performance.now()
     this.setting = SETTING[g.ui?.settings?.get('traffic')] ?? 1
     this.wet = g.weather?.wetness ?? 0
+    this.rain = g.weather?.rain ?? 0
     if ((this.peopleT -= dt) <= 0) {
       this.peopleT = 0.1
       const l = this.people

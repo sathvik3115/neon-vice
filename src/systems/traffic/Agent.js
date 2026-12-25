@@ -11,6 +11,8 @@ const NS = 34, STEP = 2
 const X = new Float32Array(NS), Z = new Float32Array(NS), FX = new Float32Array(NS), FZ = new Float32Array(NS)
 const ACC = 2.7, DEC = 3.4
 const RIGHT_ON_RED = 2.5
+// does a body made of balls along its axis (ox, oz) come within sqrt(r2)?
+const near = (px, pz, ox, oz, balls, r2) => { for (let i = 0; i < balls.length; i++) { const x = px + ox * balls[i], z = pz + oz * balls[i]; if (x * x + z * z < r2) return true } return false }
 
 export class Agent {
   constructor(traffic, v, lane, s) {
@@ -29,6 +31,7 @@ export class Agent {
     this.speed = 0
     this.vmax = 8
     this.temper = 0.86 + Math.random() * 0.26
+    this.careless = Math.random() < 0.12   // never touches the blinkers
     this.gap = 1e9; this.leadV = 0; this.who = null; this.person = false; this.touch = false
     this.stop = 1e9; this.why = ''
     this.res = null           // junction we hold a place on
@@ -37,12 +40,18 @@ export class Agent {
     this.wait = 0; this.blockT = 0; this.hornT = 1 + Math.random() * 2; this.stuck = 0
     this.scanT = Math.random() * 0.1
     this.worldT = 0
+    this.away = 0; this.tick = v.id.length + Math.floor(Math.random() * 4); this.rested = false
     this.hitT = v.hit.t
     this.hp = v.hp
     this.ctl = { throttle: 0, steer: 0, handbrake: false }
     this.man = null
     this.npc = null
     this.changeT = 6 + Math.random() * 20
+    const d = v.def
+    this.big = d.heavy || d.length > 6.4
+    this.acc = ACC * (d.kind === 'bus' ? 0.5 : d.heavy ? 0.55 : d.kind === 'bike' ? 1.3 : 1)
+    this.dec = DEC * (d.heavy ? 0.7 : 1)
+    this.blink = 0; this.blinkT = 0   // side we are about to move to, and for how long we have shown it
     v.ai = this
     v.controller = null
     v.rail = true
@@ -57,10 +66,16 @@ export class Agent {
     const L = this.roads.lanes
     if (l.turn) return l.next[0]
     let sum = 0
-    for (const n of l.next) if (!L[n].dead) sum += L[n].turn === 'S' ? 3 : L[n].turn === 'R' ? 1.4 : L[n].turn === 'L' ? 1.1 : 0.05
+    for (const n of l.next) if (!L[n].dead) sum += this._taste(L[n])
     let r = Math.random() * sum
-    for (const n of l.next) { if (L[n].dead) continue; r -= L[n].turn === 'S' ? 3 : L[n].turn === 'R' ? 1.4 : L[n].turn === 'L' ? 1.1 : 0.05; if (r <= 0) return n }
+    for (const n of l.next) { if (L[n].dead) continue; r -= this._taste(L[n]); if (r <= 0) return n }
     return -1
+  }
+
+  // buses and trucks keep to the main roads and do not turn round in the street
+  _taste(n) {
+    const w = n.turn === 'S' ? 3 : n.turn === 'R' ? 1.4 : n.turn === 'L' ? 1.1 : 0.05
+    return this.big && (n.turn === 'U' || (this.roads.lanes[n.next?.[0]]?.limit ?? 99) < 12) ? w * 0.004 : w
   }
 
   plan() {
@@ -102,14 +117,17 @@ export class Agent {
   }
 
   // move over to a neighbouring lane if there is room
-  changeLane(urgent = false) {
+  changeLane(urgent = false, side = 0) {
     const l = this.lane
     if (l.turn || this.pass || this.res || this.state === 'man' || (!urgent && l.length - this.s < 34) || Math.abs(this.off) > 0.4) return false
     const L = this.roads.lanes, v = this.v
-    for (const id of Math.random() < 0.5 ? [l.left, l.right] : [l.right, l.left]) {
+    for (const id of side === 1 ? [l.left] : side === 2 ? [l.right] : Math.random() < 0.5 ? [l.left, l.right] : [l.right, l.left]) {
       if (id < 0 || L[id].dead || (!L[id].next.some(n => !L[n].dead) && urgent)) continue
       const p = this.roads.project(L[id], v.pos.x, v.pos.z, _c)
       if (Math.abs(p.d) > 6 || !this.t.laneFree(L[id], p.s, 9 + this.speed * 0.9, 9 + this.speed * 0.5, v)) continue
+      // beside the end of a shorter lane the nearest point is not beside us: that would show as a leap
+      const q = this.roads.pointAt(L[id], p.s, _b)
+      if (Math.hypot(q.x - Math.cos(q.yaw) * p.d - v.pos.x, q.z + Math.sin(q.yaw) * p.d - v.pos.z) > 0.6 && this.t.near(v.pos, 150)) continue
       this.switchLane(id, p.s, p.d)
       return true
     }
@@ -136,19 +154,19 @@ export class Agent {
     for (const o of g.vehicles.list) {
       if (o === v || o === skip) continue
       const dx = o.pos.x - X[0], dz = o.pos.z - Z[0]
-      if (dx * dx + dz * dz > (reach + 6) * (reach + 6) || Math.abs(o.pos.y - y) > 3.2) continue
-      if (dx * fx + dz * fz < -1.5) continue
-      const sum = r + o.radius + (o.active ? 0.22 : 0.02), s2 = sum * sum, e = o.halfLen - o.radius, ox = Math.sin(o.yaw) * e, oz = Math.cos(o.yaw) * e
+      if (dx * dx + dz * dz > (reach + 3 + o.halfLen) ** 2 || Math.abs(o.pos.y - y) > 3.2) continue
+      if (dx * fx + dz * fz < (o.halfLen > 3.2 ? -o.halfLen : -1.5)) continue
+      const sum = r + o.radius + (o.active ? 0.22 : 0.02), s2 = sum * sum, e = o.halfLen - o.radius, ox = Math.sin(o.yaw), oz = Math.cos(o.yaw), balls = o.def.balls
       for (let k = 0; k < n; k++) {
         const px = o.pos.x - X[k], pz = o.pos.z - Z[k]
         if (px * px + pz * pz > (e + sum) * (e + sum)) continue
-        if (px * px + pz * pz > s2 && (px + ox) ** 2 + (pz + oz) ** 2 > s2 && (px - ox) ** 2 + (pz - oz) ** 2 > s2) continue
+        if (!near(px, pz, ox, oz, balls, s2)) continue
         // two cars that just touch each other's path: one of them goes first
         const m = o.ai
         if (m && m.who === v && m.v.id > v.id && !m.pass && Math.abs(wrap(o.yaw - v.yaw)) > 0.35) {
           const l2 = (sum - 0.4) * (sum - 0.4)
           let deep = false
-          for (let i = k; i < n && i < k + 6 && !deep; i++) { const qx = o.pos.x - X[i], qz = o.pos.z - Z[i]; deep = qx * qx + qz * qz < l2 || (qx + ox) ** 2 + (qz + oz) ** 2 < l2 || (qx - ox) ** 2 + (qz - oz) ** 2 < l2 }
+          for (let i = k; i < n && i < k + 6 && !deep; i++) { const qx = o.pos.x - X[i], qz = o.pos.z - Z[i]; deep = near(qx, qz, ox, oz, balls, l2) }
           if (!deep) break
         }
         const gap = k * STEP - nose - 1
@@ -174,7 +192,11 @@ export class Agent {
     const L = this.roads.lanes, v = this.v, t = this.t, panic = this.state === 'panic'
     const reach = clamp(this.speed * 2.5 + 11, 15, 62)
     // speed the road allows, with the bends that are coming up
-    let vm = this.lane.limit * this.temper * (panic ? 1.75 : 1) * (1 - 0.18 * t.wet)
+    let vm = this.lane.limit * this.temper * (panic ? 1.75 : 1) * (1 - 0.18 * t.wet - 0.1 * t.rain)
+    if (this.big && !panic) vm = Math.min(vm, v.def.topSpeed * 0.5)
+    // a car that is broken limps
+    if (v.dmg.flat) vm = Math.min(vm, 7)
+    if (v.hp < 300) vm *= 0.65
     let l = this.lane, base = -this.s
     for (let i = -1; base < reach; i++) {
       if (i >= 0) { if (i >= this.path.length) break; base += l.length; l = L[this.path[i]]; if (base >= reach) break }
@@ -182,7 +204,7 @@ export class Agent {
         const d = base + l.s[k]
         if (d < -2 || d > reach) continue
         const q = l.v[k] * (panic ? 1.35 : 1)
-        vm = Math.min(vm, Math.sqrt(q * q + 2 * DEC * Math.max(0, d)))
+        vm = Math.min(vm, Math.sqrt(q * q + 2 * this.dec * Math.max(0, d)))
       }
     }
     if (this.pass) vm = Math.min(vm, panic ? 11 : 6)
@@ -209,7 +231,7 @@ export class Agent {
     }
     const T = L[this.path[0]]
     if (!T.turn) return
-    const brake = this.speed * this.speed / (2 * DEC)
+    const brake = this.speed * this.speed / (2 * this.dec)
     if (line > brake + 12 || this.res) return
     const roads = this.roads, j = roads.junctions[T.junction], ap = j.approaches[T.approach]
     const hold = (why) => { this.stop = Math.max(0, line); this.why = why }
@@ -221,7 +243,7 @@ export class Agent {
     const light = roads.lightState(j.id, T.approach)
     if (light === 'red') {
       if (!(T.turn === 'R' && this.wait > RIGHT_ON_RED && line < 2 && !this.t.coming(this, T, 0, 5))) return hold('light')
-    } else if (light === 'amber' && line > this.speed * this.speed / 9) return hold('light')
+    } else if (light === 'amber' && line > this.speed * this.speed / (2.65 * this.dec)) return hold('light')
     if (!light && !ap.major) this.slowTo = 3.2 + Math.max(0, line) * 0.4
     if (T.turn === 'U') this.slowTo = Math.min(this.slowTo, 5)
     for (const r of this.t.places(j.id)) if (r.agent !== this && roads.conflicts(T.id, r.turn)) return hold('taken')
@@ -241,6 +263,8 @@ export class Agent {
     if (v.hit.t !== this.hitT) { this.hitT = v.hit.t; this._crash(v.hit) }
     if (v.hp < this.hp - 4 && this.state !== 'crash') this.panic(v.lastHitBy?.pos)
     this.hp = v.hp
+    // thrown off, or gone: nobody rides on
+    if (v.kind === 'bike' && this.npc && v.driver !== this.npc && this.state !== 'out') { this.t.drop(this); return }
     if ((this.worldT -= dt) <= 0) { this.worldT = 0.4; if (v.rail) v.onWorld = this.t.near(v.pos, 80) && g.world.ready(v.pos.x, v.pos.z, 12) }
     if (this.state === 'panic' && g.time > this.until) this.state = 'drive'
     if (this.state === 'man') { this._manoeuvre(dt); return }
@@ -252,18 +276,18 @@ export class Agent {
   // longitudinal: free road, the car in front, the stop line
   _accel(dt) {
     const sp = this.speed, panic = this.state === 'panic'
-    const amax = (panic ? 5 : ACC) * (0.8 + 0.2 * this.temper)
+    const amax = (panic ? this.acc * 1.85 : this.acc) * (0.8 + 0.2 * this.temper)
     let a = sp > this.vmax ? Math.max(-4.5, (this.vmax - sp) * 2.2) : amax * (1 - Math.pow(sp / this.vmax, 4))
     if (this.gap < 1e8) {
       this.gap -= (sp - this.leadV) * dt
       const s0 = this.who?.ai || this.person ? 1.9 : 3.6
-      const want = s0 + Math.max(0, sp * (panic ? 0.5 : 1 + 0.4 * this.t.wet) + sp * (sp - this.leadV) / (2 * Math.sqrt(ACC * DEC)))
+      const want = s0 + Math.max(0, sp * (panic ? 0.5 : 1 + 0.4 * this.t.wet) + sp * (sp - this.leadV) / (2 * Math.sqrt(this.acc * this.dec)))
       const q = want / Math.max(0.4, this.gap)
       a = Math.min(a, amax * (1 - q * q))
     }
     if (this.stop < 1e8) {
       this.stop -= sp * dt
-      const want = 0.35 + sp * 0.55 + sp * sp / (2 * DEC), q = want / Math.max(0.2, this.stop)
+      const want = 0.35 + sp * 0.55 + sp * sp / (2 * this.dec), q = want / Math.max(0.2, this.stop)
       a = Math.min(a, amax * (1 - q * q))
     }
     return clamp(a, -9.5, amax)
@@ -314,7 +338,15 @@ export class Agent {
   _ground(dt, y, slope) {
     const v = this.v
     if (Math.abs(v.pos.y - y) > 1.3) v.pos.y = y
-    if (v.onWorld && v.rest(dt)) return
+    if (v.onWorld) {
+      // four probes a frame only for cars that somebody can see from close by
+      const every = this.away > 55 ? 4 : this.away > 32 ? 2 : 1
+      this.restT = (this.restT || 0) + dt
+      if (++this.tick % every && this.rested) return
+      this.rested = v.rest(this.restT)
+      this.restT = 0
+      if (this.rested) return
+    }
     v.pos.y += (y - v.pos.y) * Math.min(1, dt * 12)
     v.quat.setFromEuler(_e.set(-Math.atan(slope), v.yaw, 0))
   }
@@ -347,7 +379,29 @@ export class Agent {
     this._broken = this.stuck > 14
     if (this.res && this.wait > 7 && !this.lane.turn) this._release()
     if (this.state === 'panic' && v.rail && this.wait > 1.6) this.abandon()
-    if (this.state === 'drive' && v.rail && (this.changeT -= dt) <= 0) { this.changeT = 8 + Math.random() * 22; if (sp > 3) this.changeLane() }
+    if (this.state === 'drive' && v.rail && (this.changeT -= dt) <= 0) {
+      this.changeT = 8 + Math.random() * 22
+      // show it first, move a moment later
+      const l = this.lane, side = l.left >= 0 && (l.right < 0 || Math.random() < 0.5) ? 1 : l.right >= 0 ? 2 : 0
+      if (sp > 3 && side && !l.turn && !this.pass && l.length - this.s > 45) { this.blink = side; this.blinkT = 1.5 }
+    }
+    if (this.blink && (this.blinkT -= dt) <= 0) { if (this.state === 'drive' && v.rail) this.changeLane(false, this.blink); this.blink = 0 }
+    this._signal()
+  }
+
+  // blinkers: hazards after a crash or breakdown, a side before a turn, a lane change or a parking place
+  _signal() {
+    const v = this.v, l = this.lane, go = this.offT - this.off
+    let s = 0
+    if (this._broken || v.hp < 300) s = 3
+    else if (this.state === 'drive' && !this.careless) {
+      const T = l.turn ? l : this.path.length ? this.roads.lanes[this.path[0]] : null
+      if (this.goal) s = 2
+      else if (Math.abs(go) > 0.7) s = go < 0 ? 1 : 2
+      else if (this.blink) s = this.blink
+      else if (T?.turn && T.turn !== 'S' && (l.turn || l.length - this.s < Math.max(24, this.speed * 3.4))) s = T.turn === 'R' ? 2 : 1
+    }
+    v.signal = s
   }
 
   _goRound() {
@@ -387,6 +441,7 @@ export class Agent {
     v.controller = this
     if (hit.impact < 1.2 && this.state !== 'crash') { this.state = 'recover'; this.until = g.time + 14; return }
     this.state = 'crash'
+    v.signal = 3
     this.until = g.time + 1.2 + Math.random() * 1.6 + Math.min(3, hit.impact * 0.25)
     if (this.hornT <= 0 || hit.impact > 3) { this.hornT = 3; this.t.horn(v) }
     const r = Math.random()
@@ -413,7 +468,7 @@ export class Agent {
   abandon(from = null) {
     const npc = this.npc, v = this.v
     this.t.drop(this)
-    if (npc && v.driver === npc) { getOut(this.game, v, npc); flee(npc, from || v.pos, 10); this.game.events.emit('driverLeftCar', { npc, vehicle: v, why: 'panic' }) }
+    if (npc && v.driver === npc) { getOut(this.game, v, npc); flee(npc, from || v.pos, 10); if (v.kind !== 'bike' && Math.random() < 0.6) v.signal = 3; this.game.events.emit('driverLeftCar', { npc, vehicle: v, why: 'panic' }) }
     return npc
   }
 
@@ -466,7 +521,7 @@ export class Agent {
   _afterCrash() {
     const g = this.game, v = this.v, npc = this.npc, foe = this.foe
     this.tries = 0; this.jam = 0
-    if (v.hp < 120 || this.after === 'run') { this.abandon(foe?.pos); return }
+    if (v.hp < 260 || v.dmg.tyres & (v.dmg.tyres - 1) || this.after === 'run') { this.abandon(foe?.pos); return }
     if (this.after === 'angry' && npc && foe && foe.alive && foe.pos.distanceTo(v.pos) < 22) {
       this.state = 'out'
       const side = Math.sin(v.yaw) * (foe.pos.z - v.pos.z) - Math.cos(v.yaw) * (foe.pos.x - v.pos.x) > 0 ? -1 : 1
@@ -523,6 +578,7 @@ export class Agent {
     this._ground(dt, m.y0 + (m.y1 - m.y0) * M.u, 0)
     this._show(dt, turn, false)
     v.reverse = !!m.rev
+    v.signal = m.rev ? 1 : 2
     if (M.u < 1) return
     M.i++; M.u = 0
     if (M.i < M.legs.length) return
