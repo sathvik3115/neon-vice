@@ -1,0 +1,589 @@
+import * as THREE from 'three'
+import { World, SURF, WORLD_GLOW } from '../world/World.js'
+import { Sky, Water } from '../world/Sky.js'
+import { Nav, MASK } from '../world/Nav.js'
+import { Renderer, pickQuality } from '../core/Renderer.js'
+import { loadCarCatalog } from '../vehicles/CarModels.js'
+import { randomLook } from '../chars/Humanoid.js'
+import { Actor } from './Actor.js'
+import { LocalPlayer } from './Player.js'
+import { CameraRig } from './CameraRig.js'
+import { FX } from './FX.js'
+import { Vehicles } from './Vehicles.js'
+import { NPCs } from './NPCs.js'
+import { Pickups } from './Pickups.js'
+import { Wanted } from './Wanted.js'
+import { WEAPONS, rayCapsule, rayBox } from './Weapons.js'
+import { createMission, MISSIONS, MODES } from './Missions.js'
+import { hashSeed } from '../chars/looks.js'
+
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3()
+const _hit = {}
+const _trace = { dist: 0, actor: null, zone: null, vehicle: null, world: false, normal: new THREE.Vector3(), surf: 0 }
+const MENU_SPOTS = [[690, 1010, 60], [-230, 190, 70], [-250, -1250, 120], [620, -600, 60]]
+
+export class Game {
+  constructor({ canvas, ui, input, audio = null }) {
+    this.canvas = canvas
+    this.ui = ui
+    this.input = input
+    this.audio = audio
+    this.state = 'boot'
+    this.time = 0
+    this.net = null
+    this.mission = null
+    this.carControl = { throttle: 0, steer: 0, handbrake: false }
+    this.remotePlayers = new Map()
+    this._players = []
+    this._targets = []
+    this._hudState = { weapon: { id: '', name: '', clip: 0, reserve: 0 }, objective: null, teams: null }
+    this._zone = ''
+    this._menuT = 0
+    this._last = performance.now()
+    this.pedDensity = 1
+    this.debug = {}
+  }
+
+  get isHost() { return !this.net || this.net.isHost }
+
+  async init(onProgress = () => {}) {
+    const ui = this.ui
+    this.quality = pickQuality(ui.settings.get('quality'))
+    this.renderer = new Renderer(this.canvas, this.quality)
+    this.scene = new THREE.Scene()
+    this.camera = new THREE.PerspectiveCamera(ui.settings.get('fov') || 70, innerWidth / innerHeight, 0.12, 2600)
+    this.renderer.onResize = () => { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix() }
+    this.cam = new CameraRig(this.camera)
+    this.applySettings()
+    // still slow at the lowest resolution: drop the expensive extras
+    this.renderer.onStruggle = () => {
+      this.sky.sun.castShadow = false
+      if (this.renderer.bloom) this.renderer.bloom.enabled = false
+      this.quality = { ...this.quality, peds: Math.ceil(this.quality.peds * 0.6), cars: Math.ceil(this.quality.cars * 0.7) }
+      this.world.loadRadius = Math.max(320, this.world.loadRadius * 0.8)
+      this.world.unloadRadius = this.world.loadRadius + 150
+      this.sky.setFog(this.world.loadRadius * 0.28, this.world.loadRadius * 0.98)
+    }
+    this.sky = new Sky(this.scene, this.renderer.three, { shadows: this.quality.shadows })
+    this.water = new Water(this.scene, this.sky)
+    this.fx = new FX(this.scene)
+    // a soft pool of light that follows the action after dark, and headlights for the player's car
+    this.lamp = new THREE.PointLight(0xffc890, 0, 34, 1.4)
+    this.scene.add(this.lamp)
+    this.headlamp = new THREE.SpotLight(0xfff2d0, 0, 70, 0.55, 0.5, 1.2)
+    this.scene.add(this.headlamp, this.headlamp.target)
+    this.world = new World(this.scene, { lowTextures: this.quality.loTex, workers: Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 2)) })
+    this.world.loadRadius = this.quality.load
+    this.world.unloadRadius = this.quality.load + 150
+    this.world.maxAnisotropy = this.quality.aniso
+    this.sky.setFog(this.quality.load * 0.28, this.quality.load * 0.98)
+    onProgress(0.1)
+    const manifest = await this.world.init()
+    this.manifest = manifest
+    onProgress(0.4)
+    this.nav = new Nav()
+    await Promise.all([this.nav.init(this.world.baseUrl, manifest.nav, manifest.v), loadCarCatalog('/cars/')])
+    onProgress(0.9)
+    ui.minimap.setMap(this.world.baseUrl + manifest.map.file + '?v=' + manifest.v, { minX: manifest.map.minX, minZ: manifest.map.minZ, maxX: manifest.map.maxX, maxZ: manifest.map.maxZ })
+    this.vehicles = new Vehicles(this)
+    this.npcs = new NPCs(this)
+    this.pickups = new Pickups(this)
+    this.wanted = new Wanted(this)
+    this.state = 'menu'
+    this._focus = new THREE.Vector3(...this._menuSpot(0))
+    onProgress(1)
+    requestAnimationFrame(() => this._frame())
+  }
+
+  applySettings() {
+    const s = this.ui.settings
+    this.cam.sens = 0.0023 * (s.get('sensitivity') || 1)
+    this.cam.invertY = !!s.get('invertY')
+    this.cam.baseFov = s.get('fov') || 70
+    this.audio?.setVolumes?.({ master: s.get('master'), sfx: s.get('sfx'), music: s.get('music') })
+  }
+
+  _menuSpot(i) { const s = MENU_SPOTS[i % MENU_SPOTS.length]; return [s[0], s[2], s[1]] }
+
+  // ---- match lifecycle -------------------------------------------------------
+  async start({ mode = 'coop', missionId = 'freeroam', net = null, name = 'Player', team = 1, hour = 16.5, roster = null }) {
+    this.stopMatch()
+    this.net = net
+    this.mode = mode
+    this.state = 'loading'
+    this.sky.hour = hour
+    this.ui.showScreen('loading')
+    this.ui.setLoading(0, '')
+    const id = net?.id ?? 'local'
+    this.player = new Actor(this, { id, kind: 'player', look: randomLook(hashSeed(name + id), 'player'), team: mode === 'rivals' ? team : 1, name })
+    this.player.wanted = 0
+    this.player.kills = 0; this.player.deaths = 0
+    this.local = new LocalPlayer(this, this.player)
+    this.mission = createMission(this, missionId, mode)
+    this.local.giveLoadout(this.mission.loadout || ['pistol'])
+    this.wanted.enabled = this.mission.police !== false
+    this.pedDensity = this.mission.pedDensity ?? 1
+    net?.attach(this)
+    const sp = this.mission.spawnFor(this.player)
+    this.local.teleport(sp.x, sp.y + 0.3, sp.z, sp.yaw || 0)
+    this._focus.copy(this.player.pos)
+    if (this.isHost) this.mission.start()
+    // wait for the ground under the spawn
+    const t0 = performance.now()
+    await new Promise((resolve) => {
+      const tick = () => {
+        const p = this.world.progress(sp.x, sp.z, 170)
+        this.ui.setLoading(p, this.mission.def.name)
+        if ((this.world.ready(sp.x, sp.z, 70) && p > 0.75) || performance.now() - t0 > 45000) resolve()
+        else setTimeout(tick, 120)
+      }
+      tick()
+    })
+    const g = this.world.ground(sp.x, sp.z, sp.y + 30, 80)
+    if (g) this.local.teleport(sp.x, g.y + 0.05, sp.z, sp.yaw || 0)
+    this.state = 'playing'
+    this.ui.showScreen('game')
+    this.ui.hud.setCrosshair(true)
+    this.ui.hud.banner(this.mission.def.name, this.mission.def.tagline || '', 'mission')
+    this.audio?.play('missionStart')
+    this.input.enabled = true
+    this.input.requestLock()
+  }
+
+  stopMatch() {
+    if (this.player) {
+      this.vehicles.clear(); this.npcs.clear(); this.pickups.clear()
+      this.mission?.dispose?.()
+      for (const p of this.remotePlayers.values()) p.dispose()
+      this.remotePlayers.clear()
+      this.player.dispose()
+      this.player = null; this.local = null; this.mission = null
+      this.wanted.heat.clear()
+    }
+    this.audio?.stopAll?.()
+    this.renderer.hurt = 0
+    this.state = 'menu'
+  }
+
+  toMenu() {
+    this.net?.close()
+    this.net = null
+    this.stopMatch()
+    this.input.exitLock()
+    this.ui.showScreen('menu')
+  }
+
+  endMatch(result) {
+    if (this.state !== 'playing') return
+    this.state = 'ended'
+    this.net?.broadcast({ t: 'end', r: result })
+    this._showResults(result)
+  }
+
+  _showResults(r) {
+    this.state = 'ended'
+    this.input.exitLock()
+    const mine = this.player?.team
+    const won = r.winnerTeam ? r.winnerTeam === mine : r.passed
+    this.ui.hud.banner(r.title, r.subtitle || '', r.winnerTeam ? (won ? 'win' : 'lose') : (r.passed ? 'passed' : 'failed'))
+    this.audio?.play(won ? 'missionPassed' : 'missionFailed')
+    setTimeout(() => {
+      if (this.state !== 'ended') return
+      this.ui.showResults({ title: r.title, subtitle: r.subtitle, winnerTeam: r.winnerTeam || null, rows: this.scoreRows(), stats: r.stats || [] })
+    }, 3200)
+  }
+
+  // ---- queries ------------------------------------------------------------------
+  playerList() {
+    const l = this._players
+    l.length = 0
+    if (this.player) l.push(this.player)
+    for (const p of this.remotePlayers.values()) l.push(p)
+    return l
+  }
+
+  targets() {
+    const l = this._targets
+    l.length = 0
+    if (this.player) l.push(this.player)
+    for (const p of this.remotePlayers.values()) l.push(p)
+    for (const n of this.npcs.list) l.push(n)
+    return l
+  }
+
+  actorById(id) {
+    if (this.player?.id === id) return this.player
+    return this.remotePlayers.get(id) || this.npcs.byId.get(id) || null
+  }
+
+  canHurt(by, target) {
+    if (by === target) return false
+    if (by.team && target.team && by.team === target.team) return !!this.mission?.friendlyFire
+    return true
+  }
+
+  scoreRows() {
+    return this.playerList().map(p => ({ id: p.id, name: p.name || 'Player', team: p.team || 1, kills: p.kills || 0, deaths: p.deaths || 0, alive: p.alive, ping: p.ping || 0, isLocal: p === this.player }))
+      .concat(this.npcs.list.filter(n => n.bot).map(n => ({ id: n.id, name: n.name || 'Bot', team: n.team || 2, kills: n.kills || 0, deaths: n.alive ? 0 : 1, alive: n.alive, ping: 0, isLocal: false })))
+  }
+
+  // ---- combat -------------------------------------------------------------------
+  traceShot(start, dir, range, shooter) {
+    const r = _trace
+    r.actor = null; r.vehicle = null; r.world = false; r.zone = null
+    const w = this.world.raycast(start, dir, range, _hit)
+    r.dist = w ? w.distance : range
+    if (w) { r.world = true; r.normal.copy(w.normal); r.surf = w.surf }
+    for (const t of this.targets()) {
+      if (t === shooter || !t.alive || !t.vis.root.visible) continue
+      _a.set(t.pos.x - start.x, t.pos.y + 0.9 - start.y, t.pos.z - start.z)
+      const along = _a.dot(dir)
+      if (along < -1 || along > r.dist + 1) continue
+      if (_a.lengthSq() - along * along > 2.6) continue
+      if (t.vehicle) continue
+      for (const c of t.vis.hitCapsules()) {
+        const d = rayCapsule(start, dir, c.a, c.b, c.r, r.dist)
+        if (d >= 0 && d < r.dist) { r.dist = d; r.actor = t; r.zone = c.name; r.world = false; r.vehicle = null }
+      }
+    }
+    for (const v of this.vehicles.list) {
+      _a.subVectors(v.pos, start)
+      const along = _a.dot(dir)
+      if (along < -4 || along > r.dist + 4) continue
+      _b.set(0, v.def.height / 2, 0).applyQuaternion(v.quat).add(v.pos)
+      const d = rayBox(start, dir, _b, v.quat, v.def.width / 2, v.def.height / 2, v.halfLen, r.dist)
+      if (d >= 0 && d < r.dist) { r.dist = d; r.vehicle = v; r.actor = null; r.world = false }
+    }
+    return r
+  }
+
+  hurt(target, amount, { by = null, dir = null, zone = 'torso', weapon = null } = {}) {
+    if (!target.alive) return
+    if (target === this.player) { this.hurtLocal(amount, by, dir, zone, weapon); return }
+    if (target.isPlayer) {
+      if (dir) target.vis.hit(_d.copy(dir).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -target.yaw))
+      this.net?.send({ t: 'hit', to: target.id, d: Math.round(amount * 10) / 10, z: zone, dir: dir ? dir.toArray() : null, by: by?.id ?? null, w: weapon })
+      return
+    }
+    if (this.isHost) this._hurtNpc(target, amount, by, dir, zone, weapon)
+    else {
+      if (dir) target.vis.hit(_d.copy(dir).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -target.yaw))
+      this.net.send({ t: 'nhit', id: target.id, d: Math.round(amount * 10) / 10, z: zone, dir: dir ? dir.toArray() : null, w: weapon })
+    }
+  }
+
+  _hurtNpc(npc, amount, by, dir, zone, weapon) {
+    if (!npc.alive) return
+    const died = npc.damage(amount, by, dir, zone)
+    const ai = npc.ai
+    if (npc.kind === 'ped') {
+      ai.fleeT = 8
+      if (by) ai.heading = Math.atan2(npc.pos.x - by.pos.x, npc.pos.z - by.pos.z)
+      if (by?.isPlayer) this.wanted.crime(by, died ? 3 : 1)
+    } else {
+      ai.alertT = 8
+      if (by && this.npcs.hostileTo(npc, by) || (by && npc.kind === 'enemy')) { ai.state = 'combat'; ai.seen = this.time; ai.lastSeen.copy(by.pos); this.npcs._alertGroup(npc) }
+      if (npc.kind === 'cop' && by?.isPlayer) this.wanted.crime(by, died ? 6 : 2)
+    }
+    if (died) this._npcKilled(npc, by, weapon)
+  }
+
+  _npcKilled(npc, by, weapon) {
+    this.audio?.play('death', { pos: npc.pos })
+    if (by) by.kills = (by.kills || 0) + (npc.kind === 'ped' ? 0 : 1)
+    if (npc.kind !== 'ped') {
+      const r = Math.random()
+      const kind = r < 0.3 ? 'ammo' : r < 0.45 ? 'health' : r < 0.6 && npc.weapon && npc.weapon !== 'pistol' ? 'weapon:' + npc.weapon : 'cash'
+      this.pickups.add(kind, npc.pos.x, npc.pos.y, npc.pos.z, { ttl: 40, value: kind === 'cash' ? 40 + Math.floor(Math.random() * 110) : undefined })
+    } else if (Math.random() < 0.5) this.pickups.add('cash', npc.pos.x, npc.pos.y, npc.pos.z, { ttl: 30, value: 10 + Math.floor(Math.random() * 60) })
+    if (npc.bot || npc.kind === 'cop' || npc.group) this._feed(by, npc, weapon)
+    this.net?.broadcast({ t: 'ndead', id: npc.id, by: by?.id ?? null })
+    this.mission?.onNpcKilled(npc, by)
+  }
+
+  _feed(by, victim, weapon) {
+    const k = { killer: by ? (by.name || this._label(by)) : '', victim: victim.name || this._label(victim), weapon: weapon || '', killerTeam: by?.team || 0, victimTeam: victim.team || 0 }
+    this.ui.hud.killfeed(k)
+    this.net?.broadcast({ t: 'feed', k })
+  }
+
+  _label(a) { return a.kind === 'cop' ? 'Officer' : a.kind === 'ped' ? 'Civilian' : a.bot ? 'Bot' : a.isPlayer ? 'Player' : 'Gangster' }
+
+  hurtLocal(amount, by, dir, zone = 'torso', cause = null) {
+    const a = this.player
+    if (!a?.alive || this.state !== 'playing') return
+    if (this.debug.god) return
+    const died = a.damage(amount, by, dir, zone)
+    this.renderer.hurt = Math.min(1, this.renderer.hurt + amount / 45)
+    this.cam.shake = Math.max(this.cam.shake, 0.05)
+    if (by && by.pos) {
+      const ang = Math.atan2(by.pos.x - a.pos.x, by.pos.z - a.pos.z) - this.cam.viewYaw
+      this.ui.hud.damageFrom(-ang)
+    }
+    this.audio?.play('hurt')
+    if (died) this._localDeath(by, cause)
+  }
+
+  _localDeath(by, cause) {
+    const a = this.player
+    a.deaths = (a.deaths || 0) + 1
+    this.local.deaths++
+    this.audio?.play('death')
+    if (this.isHost) this.wanted.clear(a)
+    if (this.isHost) this.mission.playerDied(a)
+    const info = this.mission.onPlayerDeath(a, by) || {}
+    const respawnIn = info.respawnIn === undefined ? 6 : info.respawnIn
+    this.local.eliminated = respawnIn === null
+    this.ui.hud.banner(respawnIn === null ? 'ELIMINATED' : 'WASTED', '', 'wasted')
+    this.ui.showDeath({ killer: by ? (by.name || this._label(by)) : null, respawnIn })
+    this.input.exitLock()
+    this._respawnAt = respawnIn === null ? Infinity : this.time + respawnIn + 4
+    if (by?.isPlayer || by?.bot) this._feed(by, a, cause)
+    this.net?.send({ t: 'died', by: by?.id ?? null, w: cause })
+    this.local.cash = Math.max(0, this.local.cash - 100)
+  }
+
+  respawn() {
+    const a = this.player
+    if (!a || a.alive || this.local.eliminated || this.state !== 'playing') return
+    const sp = this.mission.spawnFor(a, true)
+    a.revive(100)
+    a.armor = 0
+    this.local.teleport(sp.x, sp.y + 0.4, sp.z, sp.yaw || 0)
+    this._respawnAt = Infinity
+    this.renderer.hurt = 0
+    this.ui.hideDeath()
+    this.input.requestLock()
+    if (!this.local.inv.has('pistol')) this.local.inv.give('pistol')
+    this.net?.send({ t: 'respawn' })
+  }
+
+  hurtVehicle(v, amount, by) {
+    const me = this.net?.id ?? null
+    if (v.owner === me || (v.owner === null && this.isHost)) { v.damage(amount, by); v.active = true; v.idle = 0 } else this.net?.send({ t: 'vhit', id: v.id, d: amount })
+  }
+
+  onLocalShot(from, to, w) {
+    if (this.isHost) this.npcs.makeNoise(from.x, from.z, this.player)
+    this.net?.send({ t: 'shot', f: from.toArray().map(n => +n.toFixed(2)), e: to.toArray().map(n => +n.toFixed(2)), w: w.id })
+  }
+
+  npcShoot(npc, target, hit, w) {
+    npc.playFire()
+    npc.vis.muzzleWorld(_a)
+    target.chestPos(_b)
+    if (!hit) _b.set(_b.x + (Math.random() - 0.5) * 2.4, _b.y + (Math.random() - 0.3) * 1.6, _b.z + (Math.random() - 0.5) * 2.4)
+    this.fx.muzzle(_a)
+    this.fx.tracer(_a, _b)
+    this.audio?.play(w.sound, { pos: _a, volume: 0.8 })
+    this.net?.broadcast({ t: 'nshot', id: npc.id, e: _b.toArray().map(n => +n.toFixed(2)), w: w.id })
+    this.npcs.makeNoise(npc.pos.x, npc.pos.z, npc)
+    if (!hit) return
+    _d.subVectors(_b, _a).normalize()
+    const zone = Math.random() < 0.08 ? 'head' : Math.random() < 0.25 ? 'legs' : 'torso'
+    let dmg = w.dmg * (w.pellets ? 3.2 : 1) * 0.5
+    if (target.vehicle) { this.hurtVehicle(target.vehicle, dmg, npc); dmg *= 0.35 }
+    if (target === this.player) this.hurtLocal(dmg, npc, _d, zone, w.id)
+    else if (target.isPlayer) this.net?.send({ t: 'hit', to: target.id, d: dmg, z: zone, dir: _d.toArray(), by: npc.id, w: w.id })
+    else this._hurtNpc(target, dmg, npc, _d, zone, w.id)
+  }
+
+  onVehicleImpact(v, point, normal, impact) {
+    this.fx.spark(point, normal)
+    this.audio?.play('crash', { pos: point, volume: Math.min(1, impact / 14) })
+    if (v.driver === this.player) this.cam.shake = Math.max(this.cam.shake, Math.min(0.5, impact * 0.025))
+    if (this.isHost) this.npcs.makeNoise(point.x, point.z, v.driver)
+  }
+
+  onVehicleExploded(v) {
+    _a.copy(v.pos).y += 0.8
+    this.fx.explosion(_a)
+    this.audio?.play('explosion', { pos: _a })
+    this.cam.shake = Math.max(this.cam.shake, 0.5 * Math.max(0, 1 - this.camera.position.distanceTo(_a) / 60))
+    this.net?.broadcast({ t: 'vexp', id: v.id })
+    for (const t of this.targets()) {
+      if (!t.alive) continue
+      const d = t.pos.distanceTo(v.pos)
+      if (t.vehicle === v) { if (t === this.player) this.hurtLocal(999, v.lastHitBy, null, 'torso', 'explosion'); else if (!t.isPlayer && this.isHost) this._hurtNpc(t, 999, v.lastHitBy, null, 'torso', 'explosion'); continue }
+      if (d > 8) continue
+      const dmg = 140 * (1 - d / 8)
+      _d.subVectors(t.pos, v.pos).normalize()
+      if (t === this.player) this.hurtLocal(dmg, v.lastHitBy, _d, 'torso', 'explosion')
+      else if (!t.isPlayer && this.isHost) this._hurtNpc(t, dmg, v.lastHitBy, _d, 'torso', 'explosion')
+    }
+    this.mission?.onVehicleDestroyed?.(v)
+  }
+
+  onVehicleSunk(v) { this.fx.splash(_a.set(v.pos.x, 0, v.pos.z)); this.audio?.play('splash', { pos: v.pos }) }
+
+  onPickupTaken(p, actor) {
+    this.mission?.onPickupTaken(p, actor)
+    if (actor === this.player) this._grant(p.kind, p.value)
+  }
+
+  _grant(kind, value) {
+    const l = this.local, a = this.player, hud = this.ui.hud
+    if (kind.startsWith('weapon:')) { const id = kind.slice(7); l.inv.give(id); l.inv.select(id); hud.notify(WEAPON_NAME[id] || id, 'ok') }
+    else if (kind === 'health') a.hp = Math.min(a.maxHp, a.hp + 60)
+    else if (kind === 'armor') a.armor = 100
+    else if (kind === 'ammo') l.inv.addAmmo(0.5)
+    else if (kind === 'cash') { l.cash += value || 50; hud.notify('+$' + (value || 50), 'ok') }
+    this.audio?.play(kind === 'cash' ? 'cash' : 'pickup')
+  }
+
+  onWantedChanged(actor, now, before) {
+    if (actor === this.player) { if (now > before) this.audio?.play('siren'); if (!now && before) this.ui.hud.notify('Wanted level lost', 'ok') }
+    else this.net?.send({ t: 'wanted', to: actor.id, s: now })
+  }
+
+  // cars run people over; the car's simulator decides
+  _carsVsActors() {
+    const me = this.net?.id ?? null
+    for (const v of this.vehicles.list) {
+      const mine = v.owner === me || (v.owner === null && this.isHost)
+      const sp = v.vel.length()
+      for (const t of this.targets()) {
+        if (!t.alive || t.vehicle) continue
+        const dx = t.pos.x - v.pos.x, dz = t.pos.z - v.pos.z
+        if (dx * dx + dz * dz > 16) continue
+        _a.set(t.pos.x, t.pos.y + 0.6, t.pos.z)
+        const l = v.contains(_a, 0.32)
+        if (!l) continue
+        if (mine && sp > 3.5 && (t !== this.player || v.driver !== this.player)) {
+          _d.copy(v.vel).normalize()
+          if (this.canHurt(v.driver || t, t) || !v.driver) this.hurt(t, sp * 7, { by: v.driver, dir: _d, zone: 'torso', weapon: 'car' })
+          if (t.isPlayer === false && this.isHost && t.alive) { t.pos.x += _d.x * 0.6; t.pos.z += _d.z * 0.6 }
+          this.audio?.play('thud', { pos: t.pos })
+        }
+        if (t === this.player || (this.isHost && !t.isPlayer)) {
+          // push out sideways
+          const side = l.x >= 0 ? 1 : -1
+          const out = (v.def.width / 2 + 0.34 - Math.abs(l.x)) * side
+          _b.set(out, 0, 0).applyQuaternion(v.quat)
+          const tgt = t === this.player ? this.local.body.pos : t.pos
+          tgt.x += _b.x; tgt.z += _b.z
+        }
+      }
+    }
+  }
+
+  // ---- frame --------------------------------------------------------------------
+  _frame() {
+    requestAnimationFrame(() => this._frame())
+    const now = performance.now()
+    const dt = Math.min(0.05, Math.max(0.001, (now - this._last) / 1000))
+    this._last = now
+    this.time += dt
+    const ui = this.ui
+    const input = this.input.poll()
+
+    if (this.state === 'playing' || this.state === 'ended') {
+      const paused = ui.screen === 'pause'
+      if (input.pressed.has('pause')) {
+        if (!ui.handleBack()) {
+          if (paused) { ui.showScreen('game'); this.input.requestLock() } else if (this.state === 'playing') { ui.showScreen('pause'); this.input.exitLock() }
+        }
+      }
+      if (input.pressed.has('map')) ui.bigMap.toggle()
+      if (input.pressed.has('chat') && !ui.hud.chatOpen) { ui.hud.openChat?.(); this.input.exitLock() }
+      if (input.scores) ui.scoreboard.set(this.scoreRows()), ui.scoreboard.show(); else if (this._scores) ui.scoreboard.hide()
+      this._scores = input.scores
+      const active = this.state === 'playing' && !paused && !ui.bigMap.isOpen && !ui.hud.chatOpen
+      if (!active) { input.moveX = input.moveY = 0; input.fire = input.aim = input.jump = false; input.lookDX = input.lookDY = 0; input.pressed.clear() }
+      this.local.update(dt, input)
+      if (!this.player.alive && this.time > this._respawnAt) this.respawn()
+      this._carsVsActors()
+      this.vehicles.update(dt)
+      this.npcs.update(dt)
+      for (const p of this.remotePlayers.values()) { p.interpolate(dt); p.updateVisual(dt, this.camera) }
+      this.player.updateVisual(dt, null)
+      this.pickups.update(dt)
+      this.wanted.update(dt)
+      if (this.state === 'playing') this.mission.update(dt)
+      this.net?.update(dt)
+      this._focus.copy(this.local.eliminated && this.local.spectate ? this.local.spectate.pos : this.player.pos)
+      this._hud(dt)
+      this.renderer.hurt = Math.max(0, this.renderer.hurt - dt * 0.9)
+      this.audio?.update?.(dt, this)
+    } else {
+      // attract mode: slow orbit over the city behind the menus
+      this._menuT += dt
+      const i = Math.floor(this._menuT / 22)
+      const s = this._menuSpot(i)
+      const a = this._menuT * 0.07
+      this._focus.set(s[0], 2, s[2])
+      this.camera.position.set(s[0] + Math.cos(a) * 150, s[1] + 25, s[2] + Math.sin(a) * 150)
+      this.camera.lookAt(s[0], 12, s[2])
+      this.camera.fov = 55
+      this.camera.updateProjectionMatrix()
+    }
+    this.world.update(this._focus)
+    const night = this.sky.night
+    WORLD_GLOW.value = night * 0.3
+    this.lamp.intensity = night * 42
+    this.lamp.position.set(this._focus.x, this._focus.y + 5.5, this._focus.z)
+    const car = this.player?.vehicle
+    if (car && night > 0.2 && !car.wrecked) {
+      this.headlamp.intensity = night * 260
+      this.headlamp.position.set(0, 0.8, car.halfLen).applyQuaternion(car.quat).add(car.pos)
+      this.headlamp.target.position.set(0, -0.6, car.halfLen + 22).applyQuaternion(car.quat).add(car.pos)
+    } else this.headlamp.intensity = 0
+    this.sky.update(this.isHost || this.state !== 'playing' ? dt : dt, this._focus)
+    this.water.update(dt, this._focus)
+    this.fx.update(dt)
+    this.renderer.render(this.scene, this.camera, dt)
+  }
+
+  _hud(dt) {
+    const ui = this.ui, a = this.player, l = this.local, s = this._hudState
+    const w = l.inv.def, am = l.inv.ammo
+    s.hp = Math.max(0, Math.ceil(a.hp)); s.armor = Math.round(a.armor); s.cash = l.cash; s.wanted = a.wanted || 0
+    s.weapon.id = w.id; s.weapon.name = WEAPON_NAME[w.id]; s.weapon.clip = w.melee ? null : am.clip; s.weapon.reserve = w.melee ? null : am.reserve
+    const car = a.vehicle
+    s.inVehicle = !!car
+    s.speedKmh = car ? Math.round(Math.abs(car.speed) * 3.6) : 0
+    s.vehicleName = car ? car.def.name : ''
+    s.radio = car ? (this.audio?.radio?.stationName ?? null) : null
+    let prompt = null
+    if (!car && a.alive) {
+      const near = this.vehicles.nearest(a.pos, 2.6)
+      if (near && (!near.driver || (near.driver.team === a.team && near.freeSeat() >= 0))) prompt = (this.input.touch?.active ? '' : 'F  ') + near.def.name
+      this._nearCar = near
+    } else this._nearCar = null
+    s.prompt = this.mission.prompt?.() || prompt
+    s.objective = this.mission.hud()
+    const zone = this.nav.zoneAt(a.pos.x, a.pos.z)
+    if (zone !== this._zone) { this._zone = zone; ui.hud.zoneChanged(zone) }
+    s.zone = zone
+    s.clock = this.sky.clock
+    s.aiming = a.aiming
+    s.spread = Math.min(1, l.spread * 14 + Math.hypot(a.vel.x, a.vel.z) * 0.05)
+    s.teams = this.mission.teams?.() || null
+    ui.hud.update(s)
+    ui.touch.setContext({ onFoot: !car, inVehicle: !!car, canEnter: !!this._nearCar || !!car, canInteract: false })
+    // minimap
+    this._blipT = (this._blipT || 0) - dt
+    if (this._blipT <= 0) {
+      this._blipT = 0.1
+      const blips = this._blips || (this._blips = [])
+      blips.length = 0
+      for (const p of this.remotePlayers.values()) if (p.alive) blips.push({ x: p.pos.x, z: p.pos.z, kind: p.team === a.team ? 'mate' : 'enemy', label: p.name })
+      for (const n of this.npcs.list) {
+        if (!n.alive || n.kind === 'ped') continue
+        const d2 = (n.pos.x - a.pos.x) ** 2 + (n.pos.z - a.pos.z) ** 2
+        if (n.kind === 'cop') { if (d2 < 150 * 150) blips.push({ x: n.pos.x, z: n.pos.z, kind: 'police' }) }
+        else if (n.team && n.team === a.team) blips.push({ x: n.pos.x, z: n.pos.z, kind: 'mate' })
+        else if (n.group || d2 < 90 * 90) blips.push({ x: n.pos.x, z: n.pos.z, kind: 'enemy' })
+      }
+      for (const v of this.vehicles.list) if (v !== car && !v.wrecked && (v.mission || (v.pos.x - a.pos.x) ** 2 + (v.pos.z - a.pos.z) ** 2 < 70 * 70)) blips.push({ x: v.pos.x, z: v.pos.z, kind: 'vehicle' })
+      for (const p of this.pickups.list) if (p.active && (p.kind === 'package' || (p.pos.x - a.pos.x) ** 2 + (p.pos.z - a.pos.z) ** 2 < 80 * 80)) blips.push({ x: p.pos.x, z: p.pos.z, kind: p.kind === 'package' ? 'objective' : 'pickup' })
+      for (const b of this.mission.blips()) blips.push(b)
+      if (this.waypoint) blips.push({ x: this.waypoint.x, z: this.waypoint.z, kind: 'waypoint' })
+      const heading = car ? car.yaw : this.cam.viewYaw
+      ui.minimap.update({ x: this._focus.x, z: this._focus.z, heading, blips })
+    }
+  }
+}
+
+const WEAPON_NAME = { fist: 'Fists', pistol: 'Pistol', smg: 'SMG', shotgun: 'Shotgun', rifle: 'Assault Rifle' }
+export { MISSIONS, MODES }

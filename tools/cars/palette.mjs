@@ -1,0 +1,24 @@
+import sharp from 'sharp'
+// name: [sRGB hex, metalness, roughness]
+export const TONES = {
+  plastic: ['#0d0d0f', 0, 0.55], dark: ['#1b1c1f', 0, 0.7], grey: ['#55585d', 0.2, 0.55], silver: ['#a9adb3', 0.8, 0.35],
+  chrome: ['#e6e9ee', 1, 0.12], rubber: ['#101011', 0, 0.92], rim: ['#aeb3bb', 0.85, 0.32], rimdark: ['#141518', 0.4, 0.55],
+  red: ['#a80d10', 0.1, 0.3], amber: ['#f08a12', 0.1, 0.35], cabin: ['#26221f', 0, 0.85], seat: ['#6b4a35', 0, 0.8],
+  blue: ['#1238d8', 0.1, 0.3], sign: ['#ffe9a0', 0, 0.4],
+  lampglass: ['#39424c', 0.6, 0.12],
+  plate: ['#e8e4d2', 0, 0.6], headlamp: ['#dfe7ee', 0.35, 0.14], taillamp: ['#b3080c', 0.1, 0.18], checker: ['#f4f4f4', 0, 0.5],
+}
+export const NAMES = Object.keys(TONES)
+export const toneU = t => { const i = NAMES.indexOf(t); if (i < 0) throw new Error('tone ' + t); return (i + 0.5) / NAMES.length }
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+export async function palettePngs() {
+  const mk = f => sharp(Buffer.from(NAMES.flatMap(f)), { raw: { width: NAMES.length, height: 1, channels: 3 } }).png().toBuffer()
+  return { color: await mk(n => rgb(TONES[n][0])), orm: await mk(n => [255, Math.round(TONES[n][2] * 255), Math.round(TONES[n][1] * 255)]) }
+}
+const MATCH = ['plastic', 'dark', 'grey', 'silver', 'chrome']
+export function nearestTone([r, g, b]) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b)
+  if (mx > 70 && r - mn > 45 && r - g > 40) return r - g < 110 && g > b * 1.6 && g > 60 ? 'amber' : 'red'
+  const l = (r + g + b) / 3
+  return l < 22 ? 'plastic' : l < 55 ? 'dark' : l < 110 ? 'grey' : l < 185 ? 'silver' : 'chrome'
+}

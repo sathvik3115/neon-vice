@@ -1,0 +1,491 @@
+import { h, clamp, clear } from './dom.js'
+import { t } from './i18n.js'
+import { icon } from './icons.js'
+
+const TAU = Math.PI * 2
+const BG = '#17123a'
+export const COLOURS = {
+  player: '#ffffff', mate: '#22e6ff', enemy: '#ff3b4e', objective: '#ffd02e', vehicle: '#c9c4ff',
+  pickup: '#46f08a', shop: '#ff8a3d', police: '#4d8dff', waypoint: '#ff2e93',
+}
+export const KINDS = Object.keys(COLOURS)
+const ORDER = ['vehicle', 'pickup', 'shop', 'mate', 'police', 'enemy', 'waypoint', 'objective', 'player']
+const rank = (k) => ORDER.indexOf(k)
+const MINOR = new Set(['vehicle', 'pickup', 'shop'])
+
+// Each kind has its own shape, so colour is never the only cue.
+export function drawBlip(ctx, kind, x, y, r, colour, angle = 0, time = 0) {
+  const col = colour || COLOURS[kind] || '#fff'
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = r * 0.42
+  ctx.strokeStyle = 'rgba(8,6,28,.95)'
+  ctx.fillStyle = col
+  ctx.beginPath()
+  switch (kind) {
+    case 'player':
+      ctx.rotate(angle)
+      ctx.moveTo(0, -r * 1.5)
+      ctx.lineTo(r * 1.05, r * 1.1)
+      ctx.lineTo(0, r * 0.55)
+      ctx.lineTo(-r * 1.05, r * 1.1)
+      ctx.closePath()
+      break
+    case 'enemy':
+      ctx.moveTo(0, r * 1.15)
+      ctx.lineTo(r * 1.1, -r * 0.8)
+      ctx.lineTo(-r * 1.1, -r * 0.8)
+      ctx.closePath()
+      break
+    case 'objective': {
+      const p = r * (1.25 + Math.sin(time / 220) * 0.12)
+      ctx.moveTo(0, -p)
+      ctx.lineTo(p, 0)
+      ctx.lineTo(0, p)
+      ctx.lineTo(-p, 0)
+      ctx.closePath()
+      break
+    }
+    case 'vehicle':
+      ctx.roundRect(-r * 0.6, -r, r * 1.2, r * 2, r * 0.4)
+      break
+    case 'shop':
+      ctx.roundRect(-r, -r, r * 2, r * 2, r * 0.45)
+      break
+    case 'police':
+      ctx.fillStyle = colour || (((time / 260) | 0) % 2 ? '#ff3b4e' : COLOURS.police)
+      ctx.arc(0, 0, r, 0, TAU)
+      break
+    case 'waypoint':
+      ctx.moveTo(0, r * 1.5)
+      ctx.bezierCurveTo(-r * 0.5, r * 0.6, -r * 1.15, r * 0.1, -r * 1.15, -r * 0.55)
+      ctx.arc(0, -r * 0.55, r * 1.15, Math.PI, 0)
+      ctx.bezierCurveTo(r * 1.15, r * 0.1, r * 0.5, r * 0.6, 0, r * 1.5)
+      ctx.closePath()
+      break
+    case 'pickup':
+      ctx.arc(0, 0, r * 0.75, 0, TAU)
+      break
+    default:
+      ctx.arc(0, 0, r, 0, TAU)
+  }
+  ctx.stroke()
+  ctx.fill()
+  if (kind === 'shop') {
+    ctx.fillStyle = '#1a0d2e'
+    ctx.font = `700 ${r * 1.8}px Rajdhani, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('$', 0, r * 0.12)
+  } else if (kind === 'waypoint' || kind === 'police') {
+    ctx.fillStyle = '#fff'
+    ctx.beginPath()
+    ctx.arc(0, kind === 'waypoint' ? -r * 0.55 : 0, r * 0.4, 0, TAU)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+function fitCanvas(canvas) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const w = Math.round(canvas.clientWidth * dpr)
+  const hh = Math.round(canvas.clientHeight * dpr)
+  if (w && hh && (canvas.width !== w || canvas.height !== hh)) {
+    canvas.width = w
+    canvas.height = hh
+  }
+  return dpr
+}
+
+export class Minimap {
+  constructor(ui) {
+    this.ui = ui
+    this.canvas = h('canvas.radarc')
+    this.el = h('div.radar', null, this.canvas)
+    this.ctx = this.canvas.getContext('2d')
+    this.state = { x: 0, z: 0, heading: 0, blips: [] }
+    this.img = null
+    this.bounds = null
+    this.bg = BG
+    this.range = 95
+    this._want = 95
+    this._last = 0
+    this.version = 0
+    new ResizeObserver(() => { this._last = 0; this._draw(performance.now()) }).observe(this.el)
+  }
+
+  setMap(image, bounds) {
+    this.bounds = bounds
+    const ready = (img) => {
+      this.img = img
+      this.bg = edgeColour(img)
+      this._last = 0
+      this._draw(performance.now())
+      this.ui.bigMap?.redraw()
+    }
+    if (typeof image !== 'string') {
+      if (image) ready(image)
+      return
+    }
+    const img = new Image()
+    img.decoding = 'async'
+    img.onload = () => { if (this._req === img) ready(img) }
+    img.onerror = () => console.warn('[ui] map image failed to load')
+    this._req = img
+    img.src = image
+  }
+
+  // Widens the view as the vehicle gets faster.
+  setSpeed(kmh) { this._want = 95 + clamp(kmh, 0, 180) * 0.75 }
+
+  update(s) {
+    this.state = s
+    this.version++
+    const now = performance.now()
+    if (now - this._last > 30) this._draw(now)
+  }
+
+  relang() { this._last = 0; this._draw(performance.now()) }
+
+  _draw(now) {
+    const { ctx, canvas, state: s } = this
+    const dpr = fitCanvas(canvas)
+    const S = canvas.width
+    if (!S || !canvas.clientWidth) return
+    const dt = Math.min(200, now - this._last)
+    this._last = now
+    this.range += (this._want - this.range) * (1 - Math.exp(-dt / 500))
+    const c = S / 2
+    const R = c - 9 * dpr
+    const k = R / this.range
+    const a = Math.PI + s.heading
+    const cos = Math.cos(a)
+    const sin = Math.sin(a)
+    ctx.clearRect(0, 0, S, S)
+
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(c, c, R, 0, TAU)
+    ctx.clip()
+    ctx.fillStyle = this.bg
+    ctx.fillRect(0, 0, S, S)
+    ctx.translate(c, c)
+    ctx.rotate(a)
+    if (this.img && this.bounds) {
+      const b = this.bounds
+      const iw = this.img.naturalWidth || this.img.width
+      const ih = this.img.naturalHeight || this.img.height
+      const px = iw / (b.maxX - b.minX)
+      const pz = ih / (b.maxZ - b.minZ)
+      const reach = this.range * 1.05
+      const x0 = Math.max(b.minX, s.x - reach)
+      const x1 = Math.min(b.maxX, s.x + reach)
+      const z0 = Math.max(b.minZ, s.z - reach)
+      const z1 = Math.min(b.maxZ, s.z + reach)
+      if (x1 > x0 && z1 > z0) {
+        ctx.drawImage(this.img, (x0 - b.minX) * px, (z0 - b.minZ) * pz, (x1 - x0) * px, (z1 - z0) * pz,
+          (x0 - s.x) * k, (z0 - s.z) * k, (x1 - x0) * k, (z1 - z0) * k)
+      }
+    } else grid(ctx, s.x, s.z, k, R)
+    ctx.restore()
+
+    ctx.save()
+    ctx.translate(c, c)
+    const cone = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.62)
+    cone.addColorStop(0, 'rgba(255,255,255,.42)')
+    cone.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = cone
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.arc(0, 0, R * 0.62, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5)
+    ctx.fill()
+    ctx.restore()
+
+    ctx.lineWidth = 7 * dpr
+    ctx.strokeStyle = 'rgba(8,6,28,.85)'
+    ctx.beginPath()
+    ctx.arc(c, c, R, 0, TAU)
+    ctx.stroke()
+    const ring = ctx.createLinearGradient(0, 0, S, S)
+    ring.addColorStop(0, '#22e6ff')
+    ring.addColorStop(1, '#ff2e93')
+    ctx.lineWidth = 2.5 * dpr
+    ctx.strokeStyle = ring
+    ctx.stroke()
+
+    const br = Math.max(5.2 * dpr, S * 0.028)
+    const list = s.blips || []
+    for (const kind of ORDER) {
+      if (kind === 'player') continue
+      for (const b of list) {
+        if (b.kind !== kind) continue
+        const dx = (b.x - s.x) * k
+        const dz = (b.z - s.z) * k
+        let x = dx * cos - dz * sin
+        let y = dx * sin + dz * cos
+        const d = Math.hypot(x, y)
+        const edge = R - br * 0.4
+        const out = d > edge
+        if (out) { x *= edge / d; y *= edge / d }
+        drawBlip(ctx, kind, c + x, c + y, br * (MINOR.has(kind) ? 0.85 : 1) * (out ? 0.8 : 1), b.color, 0, now)
+      }
+    }
+    const nx = c + Math.sin(a) * R
+    const ny = c - Math.cos(a) * R
+    const nr = Math.max(7 * dpr, S * 0.04)
+    ctx.fillStyle = '#0b0a24'
+    ctx.beginPath()
+    ctx.arc(nx, ny, nr, 0, TAU)
+    ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.font = `700 ${nr * 1.5}px Rajdhani, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(t('hud.north'), nx, ny + nr * 0.1)
+
+    drawBlip(ctx, 'player', c, c, br * 1.1, null, 0)
+  }
+}
+
+function edgeColour(img) {
+  try {
+    const c = document.createElement('canvas')
+    c.width = c.height = 1
+    const x = c.getContext('2d')
+    x.drawImage(img, 0, 0, 2, 2, 0, 0, 1, 1)
+    const d = x.getImageData(0, 0, 1, 1).data
+    return d[3] < 200 ? BG : `rgb(${d[0]},${d[1]},${d[2]})`
+  } catch { return BG }
+}
+
+function grid(ctx, x, z, k, reach) {
+  ctx.strokeStyle = 'rgba(140,120,255,.16)'
+  ctx.lineWidth = 1
+  const step = 50
+  const n = Math.ceil(reach / k / step) + 1
+  const ox = -(((x % step) + step) % step)
+  const oz = -(((z % step) + step) % step)
+  ctx.beginPath()
+  for (let i = -n; i <= n; i++) {
+    const gx = (ox + i * step) * k
+    const gz = (oz + i * step) * k
+    ctx.moveTo(gx, -reach * 1.5); ctx.lineTo(gx, reach * 1.5)
+    ctx.moveTo(-reach * 1.5, gz); ctx.lineTo(reach * 1.5, gz)
+  }
+  ctx.stroke()
+}
+
+export class BigMap {
+  constructor(ui) {
+    this.ui = ui
+    this.isOpen = false
+    this.view = { x: 0, z: 0, k: 1 }
+    this.ptrs = new Map()
+    this.pending = null
+    this.canvas = h('canvas.bmc')
+    this.ctx = this.canvas.getContext('2d')
+    this.legend = h('ul.legend')
+    this.hint = h('p.bmhint')
+    const tool = (ic, key, fn) => h('button.iconbtn', { type: 'button', aria: key, title: key, on: { click: fn } }, icon(ic))
+    this.el = h('div.bigmap', { hidden: true },
+      this.canvas,
+      h('header.bmhead', null, h('h2', { t: 'map.title' }), this.hint,
+        h('button.iconbtn', { type: 'button', aria: 'common.close', on: { click: () => this.close() } }, icon('close'))),
+      h('aside.bmlegend', null, h('h3', { t: 'map.legend' }), this.legend),
+      h('div.bmtools', null,
+        tool('plus', 'map.zoomIn', () => this._zoom(1.5)),
+        tool('minus', 'map.zoomOut', () => this._zoom(1 / 1.5)),
+        tool('locate', 'map.centre', () => this.centre())))
+
+    const c = this.canvas
+    c.addEventListener('pointerdown', (e) => this._down(e))
+    c.addEventListener('pointermove', (e) => this._move(e))
+    c.addEventListener('pointerup', (e) => this._up(e, true))
+    c.addEventListener('pointercancel', (e) => this._up(e, false))
+    c.addEventListener('wheel', (e) => {
+      e.preventDefault()
+      this._zoom(Math.exp(-clamp(e.deltaY, -240, 240) * 0.0022), e.offsetX, e.offsetY)
+    }, { passive: false })
+    this.relang()
+  }
+
+  relang() {
+    clear(this.legend)
+    for (const kind of KINDS) {
+      const cv = h('canvas', { width: 40, height: 40 })
+      drawBlip(cv.getContext('2d'), kind, 20, kind === 'waypoint' ? 18 : 20, 11)
+      this.legend.append(h('li', null, cv, h('span', { t: 'map.kind.' + kind })))
+    }
+    this.hint.textContent = t(this.ui.touch.active ? 'map.hintTouch' : 'map.hint')
+  }
+
+  toggle() { this.isOpen ? this.close() : this.open() }
+
+  open() {
+    if (this.isOpen) return
+    this.isOpen = true
+    this.hint.textContent = t(this.ui.touch.active ? 'map.hintTouch' : 'map.hint')
+    this.el.hidden = false
+    if (document.pointerLockElement) document.exitPointerLock()
+    this.ptrs.clear()
+    this.view.k = this._fit() * 2.2
+    this.centre()
+    this.ui.touch.refresh()
+    this.ui.emit('mapToggle', { open: true })
+    const loop = (now) => {
+      if (!this.isOpen) return
+      this._draw(now)
+      this._raf = requestAnimationFrame(loop)
+    }
+    this._raf = requestAnimationFrame(loop)
+  }
+
+  close() {
+    if (!this.isOpen) return
+    this.isOpen = false
+    cancelAnimationFrame(this._raf)
+    this.el.hidden = true
+    this.ui.touch.refresh()
+    this.ui.emit('mapToggle', { open: false })
+  }
+
+  redraw() { if (this.isOpen) this._draw(performance.now()) }
+
+  _bounds() {
+    const s = this.ui.minimap.state
+    return this.ui.minimap.bounds || { minX: s.x - 800, maxX: s.x + 800, minZ: s.z - 800, maxZ: s.z + 800 }
+  }
+
+  _fit() {
+    const b = this._bounds()
+    return Math.min(this.canvas.clientWidth / (b.maxX - b.minX), this.canvas.clientHeight / (b.maxZ - b.minZ)) || 1
+  }
+
+  centre() {
+    const s = this.ui.minimap.state
+    this.view.x = s.x
+    this.view.z = s.z
+    this._limit()
+  }
+
+  _limit() {
+    const b = this._bounds()
+    const v = this.view
+    v.k = clamp(v.k, this._fit() * 0.85, this._fit() * 14)
+    v.x = clamp(v.x, b.minX, b.maxX)
+    v.z = clamp(v.z, b.minZ, b.maxZ)
+  }
+
+  _world(px, py) {
+    const v = this.view
+    return { x: v.x + (px - this.canvas.clientWidth / 2) / v.k, z: v.z + (py - this.canvas.clientHeight / 2) / v.k }
+  }
+
+  _zoom(f, px = this.canvas.clientWidth / 2, py = this.canvas.clientHeight / 2) {
+    const w = this._world(px, py)
+    this.view.k *= f
+    this._limit()
+    const k = this.view.k
+    this.view.x = w.x - (px - this.canvas.clientWidth / 2) / k
+    this.view.z = w.z - (py - this.canvas.clientHeight / 2) / k
+    this._limit()
+  }
+
+  _down(e) {
+    if (e.button > 0) return
+    this.canvas.setPointerCapture(e.pointerId)
+    if (!this.ptrs.size) this._moved = 0
+    else this._moved = 99
+    this.ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY })
+  }
+
+  _move(e) {
+    const p = this.ptrs.get(e.pointerId)
+    if (!p) return
+    const dx = e.offsetX - p.x
+    const dy = e.offsetY - p.y
+    if (this.ptrs.size === 2) {
+      const o = [...this.ptrs.entries()].find(([id]) => id !== e.pointerId)[1]
+      const before = Math.hypot(p.x - o.x, p.y - o.y)
+      const after = Math.hypot(e.offsetX - o.x, e.offsetY - o.y)
+      if (before > 8) this._zoom(after / before, (e.offsetX + o.x) / 2, (e.offsetY + o.y) / 2)
+      this.view.x -= dx / 2 / this.view.k
+      this.view.z -= dy / 2 / this.view.k
+    } else {
+      this._moved += Math.hypot(dx, dy)
+      if (this._moved > 7) {
+        this.view.x -= dx / this.view.k
+        this.view.z -= dy / this.view.k
+      }
+    }
+    p.x = e.offsetX
+    p.y = e.offsetY
+    this._limit()
+  }
+
+  _up(e, ok) {
+    if (!this.ptrs.delete(e.pointerId)) return
+    if (!ok || this.ptrs.size || this._moved > 7) return
+    const w = this._world(e.offsetX, e.offsetY)
+    const b = this._bounds()
+    if (w.x < b.minX || w.x > b.maxX || w.z < b.minZ || w.z > b.maxZ) return
+    this.pending = { ...w, v: this.ui.minimap.version }
+    this.ui.emit('mapWaypoint', w)
+  }
+
+  _draw(now) {
+    const { ctx, canvas, view: v } = this
+    const mm = this.ui.minimap
+    const dpr = fitCanvas(canvas)
+    const W = canvas.width / dpr
+    const H = canvas.height / dpr
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.fillStyle = mm.img ? mm.bg : BG
+    ctx.fillRect(0, 0, W, H)
+    const X = (x) => W / 2 + (x - v.x) * v.k
+    const Y = (z) => H / 2 + (z - v.z) * v.k
+    if (mm.img && mm.bounds) {
+      const b = mm.bounds
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(mm.img, X(b.minX), Y(b.minZ), (b.maxX - b.minX) * v.k, (b.maxZ - b.minZ) * v.k)
+    } else {
+      ctx.save()
+      ctx.translate(W / 2, H / 2)
+      grid(ctx, v.x, v.z, v.k, Math.max(W, H))
+      ctx.restore()
+    }
+
+    if (this.pending && mm.version > this.pending.v + 2) this.pending = null
+    const s = mm.state
+    let list = [...(s.blips || [])].filter((b) => b.kind !== 'player')
+    if (this.pending) list = list.filter((b) => b.kind !== 'waypoint').concat({ ...this.pending, kind: 'waypoint' })
+    list.sort((a, b) => rank(a.kind) - rank(b.kind))
+    const r = clamp(Math.min(W, H) * 0.013, 7, 11)
+    for (const b of list) {
+      const wp = b.kind === 'waypoint'
+      drawBlip(ctx, b.kind, X(b.x), Y(b.z) - (wp ? r * 1.5 : 0), r * (MINOR.has(b.kind) ? 0.9 : 1.1), b.color, 0, now)
+    }
+    drawBlip(ctx, 'player', X(s.x), Y(s.z), r * 1.35, null, Math.PI - s.heading)
+
+    const used = []
+    ctx.font = `700 ${clamp(r * 1.7, 13, 18)}px Rajdhani, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'top'
+    ctx.lineJoin = 'round'
+    for (let i = list.length - 1; i >= 0; i--) {
+      const b = list[i]
+      if (!b.label) continue
+      const w = ctx.measureText(b.label).width + 8
+      const x = X(b.x)
+      const y = Y(b.z) + r * 1.3
+      if (used.some((u) => Math.abs(u.x - x) < (u.w + w) / 2 && Math.abs(u.y - y) < 20)) continue
+      used.push({ x, y, w })
+      ctx.lineWidth = 4
+      ctx.strokeStyle = 'rgba(8,6,28,.9)'
+      ctx.strokeText(b.label, x, y)
+      ctx.fillStyle = '#fff'
+      ctx.fillText(b.label, x, y)
+    }
+  }
+}

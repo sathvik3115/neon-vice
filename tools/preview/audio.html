@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Neon Vice audio preview</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;padding:20px;background:#12101c;color:#e9e4f5;font:14px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+h1{font-size:20px;margin:0 auto 14px;max-width:1080px}h2{font-size:14px;margin:0 0 10px;color:#ff8ac2}
+section{background:#1c192b;border-radius:8px;padding:14px}.wide{grid-column:1/-1}
+button{background:#2c2742;color:inherit;border:1px solid #453d66;border-radius:6px;padding:6px 10px;margin:0 5px 6px 0;font:inherit;cursor:pointer}
+button:hover{background:#3a3358}button.on{background:#ff4f9a;color:#160a14}
+label{display:grid;grid-template-columns:104px 1fr 52px;gap:10px;align-items:center;margin:5px 0}input[type=range]{width:100%;accent-color:#4fd8e8}
+select{background:#2c2742;color:inherit;border:1px solid #453d66;border-radius:6px;padding:4px;font:inherit}output{text-align:right;font-variant-numeric:tabular-nums}
+#meter{height:8px;background:#0c0a14;border-radius:4px;overflow:hidden}#meter i{display:block;height:100%;width:0;background:#4fd8e8}
+pre{white-space:pre-wrap;font-size:12px;margin:8px 0 0;max-height:420px;overflow:auto}
+</style></head><body><h1>Neon Vice audio preview</h1><main id="app"></main><script type="module" src="./audio.js"></script></body></html>

@@ -7,3 +7,6 @@ public/maps/
 # Env
 .env
 .env.local
+tools/cars/.cache/
+tools/map/.cache/
+tools/preview/out/

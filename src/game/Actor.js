@@ -1,0 +1,127 @@
+import * as THREE from 'three'
+import { Humanoid, randomLook, SEAT } from '../chars/Humanoid.js'
+
+const _v = new THREE.Vector3()
+const _local = new THREE.Vector3()
+
+export const TEAM_COLOR = { 1: 0x19d3ff, 2: 0xff3d7f }
+
+// Anything humanoid in the world: local player, remote players, pedestrians, enemies, police.
+export class Actor {
+  constructor(game, { id, kind = 'civilian', look, team = 0, name = '', seed = 0 }) {
+    this.game = game
+    this.id = id
+    this.kind = kind
+    this.team = team
+    this.name = name
+    this.isPlayer = kind === 'player'
+    this.look = look || randomLook(seed, kind === 'enemy' ? 'gang_a' : kind)
+    this.vis = new Humanoid(this.look)
+    if (team && this.isPlayer) this.vis.setTeamColor(TEAM_COLOR[team])
+    game.scene.add(this.vis.root)
+    this.pos = new THREE.Vector3()
+    this.vel = new THREE.Vector3()
+    this.yaw = 0
+    this.hp = 100
+    this.maxHp = 100
+    this.armor = 0
+    this.alive = true
+    this.weapon = null
+    this.aiming = false
+    this.aimPitch = 0
+    this.grounded = true
+    this.crouch = false
+    this.emote = null
+    this.vehicle = null
+    this.seat = 0
+    this.steer = 0
+    this.deadT = 0
+    this.lastHitBy = null
+    this.remote = false
+    this.net = null
+  }
+
+  // seconds the reload takes
+  playReload() { return this.vis.reload() }
+  playFire() { this.vis.fire() }
+
+  damage(amount, from = null, dir = null, zone = 'torso') {
+    if (!this.alive) return false
+    if (zone === 'head') amount *= 2.2
+    else if (zone === 'legs') amount *= 0.75
+    if (this.armor > 0) { const a = Math.min(this.armor, amount * 0.7); this.armor -= a; amount -= a }
+    this.hp -= amount
+    this.lastHitBy = from
+    if (dir) { _local.copy(dir).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -this.yaw); this.vis.hit(_local) }
+    if (this.hp <= 0) { this.kill(dir); return true }
+    return false
+  }
+
+  kill(dir = null) {
+    if (!this.alive) return
+    this.hp = 0
+    this.alive = false
+    this.deadT = 0
+    if (dir) { _local.copy(dir).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -this.yaw); this.vis.die(_local) } else this.vis.die()
+    if (this.vehicle) this.vehicle.removeOccupant(this)
+  }
+
+  revive(hp = 100) {
+    this.hp = hp
+    this.maxHp = Math.max(this.maxHp, hp)
+    this.alive = true
+    this.vis.revive()
+    this.vis.snap()
+  }
+
+  // push simulation state into the animated model
+  updateVisual(dt, cam) {
+    const v = this.vis
+    if (this.vehicle) {
+      const car = this.vehicle
+      const seat = car.def.seats[Math.min(this.seat, car.def.seats.length - 1)]
+      _v.set(seat[0], seat[1] - SEAT.hipHeight, seat[2])
+      v.root.position.copy(_v).applyQuaternion(car.quat).add(car.pos)
+      v.root.quaternion.copy(car.quat)
+      v.setState({ inVehicle: this.seat === 0 ? 'driver' : 'passenger', steer: this.seat === 0 ? car.steer : 0, speed: 0, strafe: 0, grounded: true, aiming: false, weapon: null, dead: !this.alive })
+    } else {
+      v.root.position.copy(this.pos)
+      v.root.rotation.set(0, this.yaw, 0)
+      const s = Math.sin(this.yaw), c = Math.cos(this.yaw)
+      const fwd = this.vel.x * s + this.vel.z * c
+      const side = -(this.vel.x * c - this.vel.z * s)
+      v.setState({
+        inVehicle: null, speed: fwd, strafe: side, grounded: this.grounded, vy: this.vel.y, crouch: this.crouch,
+        aiming: this.aiming, aimPitch: this.aimPitch, weapon: this.weapon, dead: !this.alive, emote: this.emote,
+      })
+    }
+    if (cam) {
+      const d = _v.copy(v.root.position).sub(cam.position).lengthSq()
+      v.setLOD(d < 35 * 35 ? 0 : d < 90 * 90 ? 1 : 2)
+      v.root.visible = d < 260 * 260
+    }
+    if (v.root.visible) v.update(dt)
+    if (!this.alive) this.deadT += dt
+  }
+
+  // remote entities chase the last network state
+  applyNet(s) { this.net = s }
+  interpolate(dt) {
+    const n = this.net
+    if (!n) return
+    const k = Math.min(1, dt * 12)
+    const px = this.pos.x, pz = this.pos.z, py = this.pos.y
+    if (this.pos.distanceToSquared(n.p) > 64) this.pos.copy(n.p)
+    else this.pos.lerp(n.p, k)
+    this.vel.set((this.pos.x - px) / dt, (this.pos.y - py) / dt, (this.pos.z - pz) / dt)
+    if (n.v) this.vel.lerp(n.v, 0.7)
+    let d = n.yaw - this.yaw
+    d = Math.atan2(Math.sin(d), Math.cos(d))
+    this.yaw += d * k
+  }
+
+  headPos(out) { return this.vis.boneWorld('head', out) }
+  chestPos(out) { return out.set(this.pos.x, this.pos.y + 1.2, this.pos.z) }
+
+  dispose() { this.vis.dispose() }
+}

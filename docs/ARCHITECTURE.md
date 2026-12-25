@@ -1,85 +1,64 @@
-# Neon Vice — Architecture
+# Neon Vice: architecture
 
-Browser open-world action game, GTA Vice City genre, Miami 1986 setting.
-Stack: Vite + vanilla JS + Three.js + PeerJS. Non-commercial.
+Browser open-world action game in the GTA Vice City genre, set in a 1986 Miami-style city. Solo plus peer-to-peer
+multiplayer for up to 10 players in two teams. Vite, three.js, PeerJS, plain JavaScript. Non-commercial.
 
-## Systems
+World convention: 1 unit = 1 metre, Y up, sea level at y = 0. Characters and vehicles face +Z at yaw 0.
+On the map +X is east and +Z is south.
 
-| File | Purpose |
+## Layout
+
+| Path | Purpose |
 |------|---------|
-| `Engine.js` | Orchestrator — creates all systems, runs the game loop |
-| `World.js` | Loads 6 GLB map chunks (assets-vc), BVH collision |
-| `Player.js` | Local player: walk/run/jump/shoot, state serialisation |
-| `RemotePlayer.js` | Interpolated remote player representation |
-| `Camera.js` | Third-person spring-arm camera |
-| `Input.js` | Keyboard + mouse (pointer lock) |
-| `TouchControls.js` | Virtual joystick + buttons for mobile |
-| `Vehicle.js` | VehicleManager + Vehicle: arcade drive, enter/exit |
-| `Combat.js` | Raycast shooting, hit detection, bullet decals |
-| `NetManager.js` | PeerJS host/client, state sync at 20 Hz |
-| `Protocol.js` | Message type constants |
-| `MissionManager.js` | Mission state machine, objectives, NPC spawning |
-| `HUD.js` | Health bar, ammo, mission text, kill feed, chat |
-| `Minimap.js` | Canvas 2D minimap |
-| `Lobby.js` | Pre-game host/join UI |
-| `Utils.js` | Math helpers, shared constants |
+| `src/main.js` | Boot: creates UI, input and game; wires menu and lobby events to `Game` and `Net` |
+| `src/core/` | `Renderer` (quality tiers, bloom, dynamic resolution), `Input` (keyboard, mouse, touch) |
+| `src/world/` | `World` (tile streaming, array-texture material, collision registry), `worldWorker` (tile and texture decode, BVH build), `Sky` and `Water`, `Nav` (2 m surface grid, zones, A* paths), `Collision` |
+| `src/game/` | `Game` (loop, damage routing, HUD), `Player` (local control, weapons), `Body` (capsule physics), `CameraRig`, `Actor`, `Vehicles`, `NPCs`, `Pickups`, `Wanted`, `Missions`, `Net`, `FX`, `Weapons` |
+| `src/chars/` | Procedural animated humanoid, looks, weapon and pickup models |
+| `src/vehicles/CarModels.js` | Car catalogue and GLB loader |
+| `src/ui/` | Menus, lobby, HUD, minimap, big map, scoreboard, touch controls, English and Dutch strings |
+| `src/audio/` | Synthesised sound effects, engines, ambience and radio |
+| `public/world/` | Generated world: `manifest.json`, `tiles/*.bin`, `tex/*.webp`, `map.webp`, `nav.png` |
+| `public/cars/` | Generated car GLBs and `cars.json` |
+| `tools/map/` | Map pipeline (`extract.mjs`, `analyse.mjs`, `build.mjs`) and inspection helpers |
+| `tools/cars/` | Car pipeline |
+| `tools/play.mjs`, `tools/mp.mjs`, `tools/shot.mjs` | Headless playtests: single player scenarios, two-browser multiplayer, screenshots |
 
-## Map
+## World pipeline
 
-6 GLB chunks from `~/Downloads/assets-vc/bolum1-6.glb`.
-Served from `public/maps/` via symlinks (created by `tools/setup.sh`).
-Each chunk covers a Vice City district; all share world-space coordinates and stitch at origin.
+Source: six GLB chunks in `~/Downloads/assets-vc` (exported at 1:100, with two near-duplicate chunks).
 
-| File | District |
-|------|---------|
-| bolum1.glb | Viceport / Escobar International |
-| bolum2.glb | Ocean Beach |
-| bolum3.glb | Leaf Links |
-| bolum4.glb | Washington Beach |
-| bolum5.glb | Little Haiti |
-| bolum6.glb | Little Havana |
+1. `node tools/map/extract.mjs` scales to metres, drops duplicate meshes and caches unique geometry and textures
+   in `tools/map/.cache` (not in git).
+2. `node tools/map/analyse.mjs` measures texture usage (writes `texinfo.json` in the cache).
+3. `node tools/map/build.mjs` writes `public/world/`:
+   - 128 m tiles, each a gzip file of meshopt-compressed batches, one batch per texture sheet;
+   - texture sheets (WebP grids, full and half resolution) that the client turns into array textures;
+   - `map.webp` (top-down map for the minimap) and `nav.png` (surface class, wall flag and ground height per 2 m).
 
-## Vehicles
+The client streams tiles around the focus point, decodes them in workers and builds a collision BVH per tile.
+Total download for the whole city is about 23 MB; the first playable area needs 2 to 4 MB.
 
-OBJ models extracted from `~/Downloads/assets-rr/rr-cars-*.zip`.
-6 car types served from `public/vehicles/`.
-Rendered with metallic MeshStandardMaterial (car-paint colours).
+## Multiplayer
 
-## Networking
+Star topology over WebRTC data channels (PeerJS, public broker for signalling). The host's browser owns NPCs,
+pickups, missions, police and the clock. Every player owns their avatar and the car they drive. Hits are decided by
+the shooter and applied by the victim (or by the host for NPCs). `Net.js` lists every message type.
 
-Peer-to-peer via PeerJS (public broker for WebRTC signalling).
-Host browser is authoritative. Players broadcast position/state at 20 Hz.
-Shoot events: sender → host validates → host relays damage to target.
-Up to 10 players; two teams (A vs B).
+## Modes and missions
 
-## Missions
+`Missions.js` holds the data: Free Roam, three staged missions (go to, eliminate, collect, deliver, survive) and
+Last Crew Standing (no respawns, shrinking zone, bots fill in for solo and co-op). Co-op shares a pool of lives;
+rivals score per stage.
 
-State machine in `MissionManager.js`. Each mission is an array of objectives:
-- `reach` — move within radius of a waypoint
-- `eliminate` — kill N targets
-- `collect` — pick up an object
-- `survive` — stay alive for N seconds
-
-Both co-op (one team) and rival (two teams) modes use the same objective list.
-
-## Asset pipeline
-
-```
-bash tools/setup.sh
-```
-
-Creates symlinks in `public/maps/` and `public/vehicles/`.
-Large GLBs are tracked via Git LFS (`.gitattributes`).
-
-## Dev
+## Develop and test
 
 ```
 npm install
-bash tools/setup.sh
-npm run dev        # http://localhost:3000
+npm run dev                         # http://localhost:3000
+npm run build && npx vite preview --port 3101
+node tools/play.mjs auto:heat http://localhost:3101/   # plays a mission to the end
+node tools/mp.mjs http://localhost:3101/               # host plus guest
 ```
 
-## Deploy
-
-GitHub (sathvik3115/neon-vice) → Vercel (auto-deploy on push to main).
-GLBs served via Git LFS (Vercel fetches LFS objects at build time).
+Deploy: push to `main` on GitHub (sathvik3115/neon-vice); Vercel builds and serves `dist`.
