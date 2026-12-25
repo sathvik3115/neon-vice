@@ -1,29 +1,48 @@
 import * as THREE from 'three'
 
+// kick: view climb per shot; bloom: spread added per shot, up to bloomMax; thru: thickness (m) of thin things a bullet passes.
+// `model` is what the character rig holds, `skin` another shape in the same grip (src/systems/combat/skins.js).
+// `price` and `ammoPrice` (one magazine or piece) in dollars, for shops.
 export const WEAPONS = {
-  fist: { id: 'fist', slot: 0, model: null, melee: true, dmg: 16, rate: 0.42, range: 1.9, clip: 0, auto: true },
-  pistol: { id: 'pistol', slot: 1, model: 'pistol', dmg: 26, rate: 0.24, clip: 15, spread: 0.010, range: 130, auto: false, kick: 0.012, sound: 'pistol', ammo: 60 },
-  smg: { id: 'smg', slot: 2, model: 'smg', dmg: 16, rate: 0.082, clip: 32, spread: 0.026, range: 95, auto: true, kick: 0.007, sound: 'smg', ammo: 128 },
-  shotgun: { id: 'shotgun', slot: 3, model: 'shotgun', dmg: 14, pellets: 8, rate: 0.9, clip: 6, spread: 0.075, range: 48, auto: false, kick: 0.035, sound: 'shotgun', ammo: 24 },
-  rifle: { id: 'rifle', slot: 4, model: 'rifle', dmg: 29, rate: 0.105, clip: 30, spread: 0.012, range: 220, auto: true, kick: 0.009, sound: 'rifle', ammo: 120 },
+  fist: { id: 'fist', slot: 0, model: null, melee: true, dmg: 16, rate: 0.42, range: 1.9, clip: 0, auto: true, price: 0 },
+  knife: { id: 'knife', slot: 0, model: 'bat', skin: 'knife', melee: true, dmg: 30, rate: 0.4, range: 1.9, clip: 0, auto: true, price: 90 },
+  bat: { id: 'bat', slot: 0, model: 'bat', melee: true, dmg: 34, rate: 0.55, range: 2.3, clip: 0, auto: true, price: 60 },
+  pistol: { id: 'pistol', slot: 1, model: 'pistol', dmg: 26, rate: 0.24, clip: 15, spread: 0.010, bloom: 0.012, bloomMax: 0.05, range: 130, auto: false, kick: 0.012, thru: 0.12, sound: 'pistol', ammo: 60, price: 250, ammoPrice: 20, driveBy: true },
+  smg: { id: 'smg', slot: 2, model: 'smg', dmg: 16, rate: 0.082, clip: 32, spread: 0.022, bloom: 0.006, bloomMax: 0.065, range: 95, auto: true, kick: 0.0062, thru: 0.1, sound: 'smg', ammo: 128, price: 900, ammoPrice: 45, driveBy: true },
+  shotgun: { id: 'shotgun', slot: 3, model: 'shotgun', dmg: 14, pellets: 8, rate: 0.9, clip: 6, spread: 0.075, bloom: 0.02, bloomMax: 0.04, range: 48, auto: false, kick: 0.04, thru: 0.05, shells: true, sound: 'shotgun', ammo: 24, price: 1200, ammoPrice: 40 },
+  rifle: { id: 'rifle', slot: 4, model: 'rifle', dmg: 29, rate: 0.105, clip: 30, spread: 0.010, bloom: 0.008, bloomMax: 0.06, range: 220, auto: true, kick: 0.0085, thru: 0.3, sound: 'rifle', ammo: 120, price: 2800, ammoPrice: 90 },
+  grenade: { id: 'grenade', slot: 5, model: 'bat', skin: 'grenade', thrown: true, dmg: 120, rate: 0.9, clip: 8, range: 40, auto: false, ammo: 3, price: 300, ammoPrice: 300 },
+  molotov: { id: 'molotov', slot: 5, model: 'bat', skin: 'molotov', thrown: true, dmg: 14, rate: 0.9, clip: 8, range: 35, auto: false, ammo: 3, price: 150, ammoPrice: 150 },
 }
-export const WEAPON_ORDER = ['fist', 'pistol', 'smg', 'shotgun', 'rifle']
+export const WEAPON_ORDER = ['fist', 'knife', 'bat', 'pistol', 'smg', 'shotgun', 'rifle', 'grenade', 'molotov']
 
 export class Inventory {
   constructor() {
     this.items = { fist: { clip: 0, reserve: 0 } }
     this.current = 'fist'
+    this.last = null        // for drawing again after holstering
     this.cooldown = 0
     this.reloading = 0
   }
   has(id) { return !!this.items[id] }
+  // ammo: rounds, or pieces for things to throw (at most `clip` can be carried)
   give(id, ammo) {
     const w = WEAPONS[id]
-    if (!w || w.melee) return
-    if (!this.items[id]) { this.items[id] = { clip: w.clip, reserve: (ammo ?? w.ammo) - w.clip }; if (this.current === 'fist') this.current = id } else this.items[id].reserve += ammo ?? w.ammo
+    if (!w || id === 'fist') return
+    const it = this.items[id]
+    if (w.melee) { this.items[id] = { clip: 0, reserve: 0 }; return }
+    if (w.thrown) { if (it) it.clip = Math.min(w.clip, it.clip + (ammo ?? w.ammo)); else this.items[id] = { clip: Math.min(w.clip, ammo ?? w.ammo), reserve: 0 }; return }
+    if (it) { it.reserve += ammo ?? w.ammo; return }
+    const n = ammo ?? w.ammo
+    this.items[id] = { clip: Math.min(w.clip, n), reserve: Math.max(0, n - w.clip) }
+    if (WEAPONS[this.current].melee) this.current = id
   }
   addAmmo(frac = 1) {
-    for (const id in this.items) if (id !== 'fist') this.items[id].reserve += Math.round(WEAPONS[id].ammo * frac)
+    for (const id in this.items) {
+      const w = WEAPONS[id]
+      if (!w || w.melee) continue
+      if (w.thrown) this.items[id].clip = Math.min(w.clip, this.items[id].clip + 1); else this.items[id].reserve += Math.round(w.ammo * frac)
+    }
   }
   get def() { return WEAPONS[this.current] }
   get ammo() { return this.items[this.current] }
@@ -34,17 +53,31 @@ export class Inventory {
   }
   select(id) {
     if (!this.items[id] || id === this.current) return false
+    if (!this.def.thrown) this.last = this.current
     this.current = id
     this.reloading = 0
     this.cooldown = Math.max(this.cooldown, 0.25)
     return true
   }
-  selectSlot(slot) { const id = WEAPON_ORDER.find(k => WEAPONS[k].slot === slot); return id ? this.select(id) : false }
-  canReload() { const w = this.def, a = this.ammo; return !w.melee && this.reloading <= 0 && a.clip < w.clip && a.reserve > 0 }
-  finishReload() {
+  // several weapons can share a slot: pressing its key again takes the next one
+  selectSlot(slot) {
+    const have = WEAPON_ORDER.filter(k => WEAPONS[k].slot === slot && this.items[k])
+    return have.length ? this.select(have[(have.indexOf(this.current) + 1) % have.length]) : false
+  }
+  canReload() { const w = this.def, a = this.ammo; return !w.melee && !w.thrown && this.reloading <= 0 && a.clip < w.clip && a.reserve > 0 }
+  finishReload(most = Infinity) {
     const w = this.def, a = this.ammo
-    const n = Math.min(w.clip - a.clip, a.reserve)
+    const n = Math.min(w.clip - a.clip, a.reserve, most)
     a.clip += n; a.reserve -= n
+  }
+  // one thrown; an empty hand goes back to the weapon before
+  spend(id) {
+    const it = this.items[id]
+    if (!it || !WEAPONS[id].thrown || it.clip < 1) return false
+    if (--it.clip > 0) return true
+    delete this.items[id]
+    if (this.current === id) { this.current = this.items[this.last] ? this.last : 'fist'; this.cooldown = 0.5 }
+    return true
   }
   serialize() { return { items: this.items, current: this.current } }
 }

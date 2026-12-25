@@ -150,8 +150,11 @@ class Mission {
     const g = this.game
     const out = []
     for (let i = 0; i < weapons.length; i++) {
-      const c = g.nav.findNear(at[0], at[1], 3, spread, MASK.walk, Math.random, 50)
-      if (!c || c.y < 0.2) continue
+      // a big roof can fill a nav block and pass for street level: keep to the height of the meeting point
+      const y0 = g.nav.heightAt(at[0], at[1])
+      let c = null
+      for (let k = 0; k < 12 && !c; k++) { const q = g.nav.findNear(at[0], at[1], 3, spread, MASK.walk, Math.random, 50); if (q && q.y >= 0.2 && !(Math.abs(q.y - y0) > 4)) c = q }
+      if (!c) continue
       out.push(g.npcs.spawn('enemy', c.x, c.y, c.z, { weapon: weapons[i], lookKind: look || 'gang_a', group, leash: spread + 20, ...opts }))
     }
     return out

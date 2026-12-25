@@ -201,6 +201,7 @@ export default class Peds {
     p.groundT = 0; p.floor = null
   }
 
+  begin(a, id, task) { return start(a, a.ped, id, task) }
   later(secs, fn) { this.timers.push([this.game.time + secs, fn]) }
 
   // ---- words and gestures: shown here and on every guest -----------------------------------------
@@ -236,6 +237,9 @@ export default class Peds {
       if (!p || p.mode === 'fight') continue
       const d = Math.hypot(a.pos.x - x, a.pos.z - z)
       if (d > r || by === a) continue
+      // gangs do not run from a shot; they look where it came from
+      if (a.gang) { a.gaze = { pos: { x, y: a.pos.y - 0.6, z } }; p.gazeT = now + 2.5; continue }
+      if (by?.isPlayer && d < 24 && kind === 'shooting' && now > (p.notedT || 0)) { p.notedT = now + 30; this.game.city?.memory.note(a, 'saw', by) }
       if (by?.isPlayer) p.saw = { kind, pos: { x, y: a.pos.y, z }, suspect: by }
       if (p.mode === 'cower') { p.until = Math.max(p.until, now + 4); continue }
       if (p.mode === 'hands' && d < 6) continue
@@ -293,7 +297,7 @@ export default class Peds {
 
   // is there something worth a look nearby?
   curious(a, p) {
-    if (a.sit || p.lead) return
+    if (a.sit || p.lead || a.scene) return
     const t = p.task
     if (t && (t.talk || t.watching || t.car || t.show || t.tends)) return
     for (const i of this.incidents) {
@@ -357,10 +361,11 @@ export default class Peds {
     if (weapon === 'object' && npc.kind === 'ped' && npc.ped && amount < 9) { npc.ai.fleeT = 0; bump(this, npc, npc.ped, by, 3); this.say(npc, 'thrown', true); return }
     const p = npc.kind === 'ped' ? npc.ped : null, now = this.game.time
     if (by.isPlayer) for (const a of this.walkers) if (a.ped?.mode === 'fight' && a !== npc && npc.ped?.foe === a) remember(a.ped, by, 0).grateful = now + 300
+    if (by.isPlayer) for (const a of this.walkers) if (a.ped?.mode === 'fight' && a !== npc && npc.ped?.foe === a) this.game.city?.memory.note(a, 'helped', by)
     if (p) {
       if (npc.hp < npc.maxHp * 0.45 && weapon !== 'fist') this.game.npcs.setLimp(npc, true)
       const fists = weapon === 'fist' || weapon === 'fists' || !weapon
-      if (by.isPlayer) remember(p, by, 210)
+      if (by.isPlayer) { remember(p, by, 210); this.game.city?.memory.note(npc, weapon === 'fist' || weapon === 'fists' || !weapon || weapon === 'car' ? 'hit' : 'shot', by) }
       if (npc.sit) drop(npc, p)
       const brave = fists && p.traits.nerve > (by.isPlayer ? 0.6 : 0.3) && npc.hp > npc.maxHp * 0.36
       this.say(npc, brave && R() < 0.6 ? 'angry' : 'pain', true)
@@ -376,7 +381,11 @@ export default class Peds {
     if (weapon !== 'car') { const i = this.incident('fight', npc.pos.x, npc.pos.y, npc.pos.z, 7, by); i.crime = 'assault'; i.x = i.pos.x = npc.pos.x; i.z = i.pos.z = npc.pos.z } else this._shock(npc, by)
   }
 
+  // robbed and let go
+  spook(a, by) { if (a.ped && a.kind === 'ped') { this.say(a, 'scared', true); flee(this, a, a.ped, by.pos.x, by.pos.z, 9) } }
+
   killed({ npc, by }) {
+    if (by?.isPlayer) this.game.city?.memory.note(npc, 'killed', by)
     const i = this.incident('body', npc.pos.x, npc.pos.y, npc.pos.z, 42, by || null)
     i.crime = 'murder'
     this.later(0.05, () => this._shock(npc, by))
@@ -386,11 +395,11 @@ export default class Peds {
   _shock(npc, by) {
     for (const a of this.walkers) {
       const p = a.ped
-      if (!p || a === npc || p.mode !== 'calm') continue
+      if (!p || a === npc || p.mode !== 'calm' || a.gang) continue
       const d = Math.hypot(a.pos.x - npc.pos.x, a.pos.z - npc.pos.z)
       if (d > 15 || R() < 0.25) continue
       if (by) p.saw = { kind: npc.alive ? 'assault' : 'murder', pos: { x: npc.pos.x, y: npc.pos.y, z: npc.pos.z }, suspect: by }
-      if (by?.isPlayer && !npc.alive) remember(p, by, 90)
+      if (by?.isPlayer && !npc.alive) { remember(p, by, 90); this.game.city?.memory.note(a, 'saw', by) }
       this.say(a, 'scared')
       // nobody near to be afraid of: most stop and stare, and some of them walk over
       if ((!by || by.vehicle || Math.hypot(by.pos.x - npc.pos.x, by.pos.z - npc.pos.z) > 30) && R() < 0.75) { a.gaze = npc; p.gazeT = this.game.time + 3; p.seenIt = null; if (!a.sit) { p.over = 'cower'; p.overT = 0.9 } continue }
@@ -461,6 +470,8 @@ export default class Peds {
     const hour = g.sky.hour, f = who.pos, car = who.vehicle ? 1.5 : 1, sp = Math.hypot(who.vel.x, who.vel.z)
     const ax = f.x + (sp > 6 ? who.vel.x * 2 : 0), az = f.z + (sp > 6 ? who.vel.z * 2 : 0)
     let kind = pickArchetype(this.district(f.x, f.z), hour, this.rain), x, y, z, slot = null
+    // out of a real door, in plain sight if need be
+    if (!open && R() < 0.45) { const a = g.routines?.arrive(kind); if (a) return a }
     // some are already sitting, sunbathing or waiting when you get there
     if (R() < 0.4 && this.rain < 0.3 && !(this.resting > 0.3)) {
       const uses = Object.keys(SLOT_HABIT).filter(u => SLOT_HABIT[u].some(h => ARCHETYPES[kind].habits[h]))
@@ -478,7 +489,7 @@ export default class Peds {
       if (fl === null) return null
       y = fl
     }
-    const a = this._person(kind, x, y, z)
+    const old = slot ? null : g.city?.memory.again(x, z), a = this._person(old ? old.kind : kind, x, y, z, old?.seed)
     if (slot) {
       const h = SLOT_HABIT[slot.use].find(k => ARCHETYPES[kind].habits[k]), acts = slot.use === 'busk' ? [['dance', 40 + R() * 40]] : slot.sit === 'lie' ? [[null, 40 + R() * 80]] : [[R() < 0.5 ? 'read' : null, 10 + R() * 25], [null, 5 + R() * 20]]
       slot.by = a.id
@@ -502,9 +513,10 @@ export default class Peds {
   }
 
   // looks are drawn from a limited set of seeds, so that meshes are shared and arrive without a hitch
-  _person(kind, x, y, z) {
-    const a = this.game.npcs.spawn('ped', x, y, z, { lookKind: kind, seed: Math.floor(R() * SEEDS) })
+  _person(kind, x, y, z, seed = Math.floor(R() * SEEDS)) {
+    const a = this.game.npcs.spawn('ped', x, y, z, { lookKind: kind, seed })
     prime(this, a)
+    this.game.city?.memory.meet(a)
     a.crowd = true
     return a
   }
@@ -514,7 +526,7 @@ export default class Peds {
     let n = 0
     for (const a of g.npcs.list) if (a.crowd) n++
     for (const a of [...g.npcs.list]) {
-      if (a.kind !== 'ped' || !a.alive || a.vehicle || a.driver || a.brain || a.group || !a.ped) continue
+      if (a.kind !== 'ped' || !a.alive || a.vehicle || a.driver || a.brain || a.group || a.scene || !a.ped) continue
       const d = this.nearest(a.pos.x, a.pos.z), p = a.ped
       const knows = p.mem && [...p.mem.values()].some(m => m.fear > g.time || m.grateful > g.time)
       const over = n > want * 1.25 + 2

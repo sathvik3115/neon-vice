@@ -92,6 +92,7 @@ export class Mover {
     this.shot.arg = typeof arg === 'number' ? arg : 0
     const n = SHOTS[type]
     if (n === 'stagger') { this.shot.arg = arg ? Math.atan2(arg.x, arg.z) : 0 }
+    if (n === 'dodge') { v.dodge(_w.set(Math.sin(arg), 0, Math.cos(arg))); return fallback }
     if (typeof v[n] !== 'function') { if (n === 'stagger') v.hit(arg || undefined); return fallback }
     return v[n](arg) || fallback
   }
@@ -163,13 +164,14 @@ export class Mover {
     // speed wanted
     const hurt = this.pose.limp
     let mag = cmd.mag
-    const canSprint = cmd.sprint && !cmd.aiming && !this.crouched && mag > 0.6 && !this.spent && !hurt && wet < 0.45
+    const canSprint = cmd.sprint && !cmd.aiming && !cmd.slow && !this.crouched && mag > 0.6 && !this.spent && !hurt && wet < 0.45
     this.sprinting = canSprint && s > 4.8
     let speed = mag < 0.55 ? (mag / 0.55) * SPEED.walk : SPEED.walk + ((mag - 0.55) / 0.45) * (SPEED.jog - SPEED.walk)
     if (canSprint) speed = SPEED.sprint
     if (cmd.aiming) speed = Math.min(speed, SPEED.aim)
     if (cmd.walk || this.crouched) speed = Math.min(speed, SPEED.crouch * mag)
     if (hurt) speed *= 1 - (1 - SPEED.limp) * hurt
+    if (cmd.slow) speed *= cmd.slow
     if (b.surf === SURF.sand && b.grounded) speed *= 0.84
     speed *= 1 - wet * 0.62
     const n = b.normal
@@ -1006,4 +1008,5 @@ export class Mover {
   }
 }
 
-export const SHOTS = [null, 'vault', 'mantle', 'roll', 'stagger', 'getUp', 'reach']
+// at most 16, see netState.js
+export const SHOTS = [null, 'vault', 'mantle', 'roll', 'stagger', 'getUp', 'reach', 'punch', 'kick', 'dodge', 'reload']

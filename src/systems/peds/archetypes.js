@@ -22,6 +22,7 @@ export const ARCHETYPES = {
   dealer: { speed: [1.1, 1.3], nerve: 0.75, sand: 0, mates: 0, habits: { stroll: 1.5, lean: 6, smoke: 3, corner: 4 } },
   guard: { speed: [1, 1.2], nerve: 0.8, sand: 0, mates: 0, habits: { stroll: 3, watchpost: 6, phone: 0.5 } },
   local: { speed: [1.1, 1.5], nerve: 0.4, sand: 0.1, mates: 0.22, habits: { stroll: 6, sit: 1.5, phonewalk: 1, phone: 1, smoke: 1, lean: 1, window: 1, busstop: 0.8, eat: 0.8, read: 0.6, sweep: 0.6, car: 1, cafe: 0.8, text: 0.8 } },
+  gang: { speed: [1.05, 1.35], nerve: 0.95, sand: 0, mates: 0, habits: { stroll: 2.5, corner: 4, lean: 3, smoke: 3, drink: 1.5, text: 1, phone: 0.8, dance: 0.4, tag: 1.6 } },
 }
 export const KIND_IDS = Object.keys(ARCHETYPES)
 
@@ -43,8 +44,8 @@ const PLACE = {
   suburb: { jogger: 1, shopper: 2, pensioner: 2, labourer: 0.7, dancer: 0.3, local: 4, drunk: 0.3 },
 }
 const BUSY = {
-  beach: [0.9, 1.7, 1.4, 1.35, 0.3], strip: [0.7, 1, 1.4, 1.7, 0.5], downtown: [1.4, 1.6, 1.1, 0.5, 0.15], havana: [0.9, 1.1, 1, 0.55, 0.15],
-  docks: [0.7, 0.65, 0.35, 0.22, 0.2], rich: [0.4, 0.4, 0.35, 0.15, 0.05], airport: [0.9, 1, 0.9, 0.5, 0.3], suburb: [0.6, 0.6, 0.55, 0.25, 0.08],
+  beach: [0.9, 1.7, 1.4, 1.35, 0.14], strip: [0.7, 1.05, 1.5, 1.7, 0.22], downtown: [1.6, 1.7, 1.1, 0.45, 0.08], havana: [1, 1.15, 1, 0.5, 0.08],
+  docks: [0.8, 0.65, 0.35, 0.2, 0.1], rich: [0.4, 0.4, 0.35, 0.15, 0.03], airport: [0.9, 1, 0.9, 0.5, 0.2], suburb: [0.7, 0.6, 0.6, 0.22, 0.05],
 }
 const HOURS = [8, 13, 19, 23, 28]
 

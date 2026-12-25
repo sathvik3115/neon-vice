@@ -3,6 +3,7 @@ import { Actor } from './Actor.js'
 import { WEAPONS } from './Weapons.js'
 import { randomLook } from '../chars/Humanoid.js'
 import { ARCHETYPES, dress, pickArchetype } from '../systems/peds/archetypes.js'
+import { FACTIONS, dressGang } from '../systems/gangs/factions.js'
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3()
 const _hit = {}
@@ -23,7 +24,7 @@ const SITS = [null, 'bench', 'chair', 'ground', 'stool', 'lie']
 export const SEAT_H = { bench: 0.5, chair: 0.5, stool: 0.78 }
 const _x = new THREE.Vector3(1, 0, 0), _flat = new THREE.Quaternion().setFromAxisAngle(_x, -Math.PI / 2)
 const _g = {}, _fwd = new THREE.Vector3()
-const lookFor = (kind, seed) => ARCHETYPES[kind] ? dress(kind, seed) : randomLook(seed, kind)
+const lookFor = (kind, seed) => FACTIONS[kind] ? dressGang(kind, seed) : ARCHETYPES[kind] ? dress(kind, seed) : randomLook(seed, kind)
 
 // The list of everybody who is not a player, with the shooting AI for gangs and police. The minds of pedestrians
 // live in src/systems/peds.js, which registers itself as `crowd`. Clients only mirror their state.
@@ -58,6 +59,7 @@ export class NPCs {
     const seed = opts.seed ?? Math.floor(Math.random() * 1e6)
     const a = new Actor(this.game, { id, kind, look: opts.look || lookFor(lookKind, seed), team: opts.team || 0, name: opts.name || '' })
     a.lookKind = lookKind
+    a.gang = FACTIONS[lookKind] ? lookKind : null
     a.seed = seed
     a.pos.set(x, y, z)
     a.yaw = opts.yaw ?? Math.random() * TAU
@@ -84,6 +86,7 @@ export class NPCs {
     if (this.byId.has(s.id)) return this.byId.get(s.id)
     const a = new Actor(this.game, { id: s.id, kind: s.k, look: lookFor(s.lk, s.sd), team: s.tm || 0 })
     a.lookKind = s.lk; a.seed = s.sd
+    a.gang = FACTIONS[s.lk] ? s.lk : null
     a.pos.fromArray(s.p)
     a.yaw = s.y
     a.hp = s.hp; a.weapon = s.w || null
@@ -128,7 +131,9 @@ export class NPCs {
   }
 
   hostileTo(npc, p) {
-    if (!p.alive) return false
+    if (!p.alive || p === npc) return false
+    // gangs shoot at whoever they have a quarrel with (src/systems/gangs.js): a player, a person or a whole gang
+    if (npc.gang) return !!npc.war && (npc.war.has(p.id) || (!!p.gang && npc.war.has(p.gang)))
     if (npc.kind === 'cop') return (p.wanted || 0) > 0
     if (npc.team) return p.team !== npc.team
     return true
@@ -207,6 +212,11 @@ export class NPCs {
     // team bots also fight the other crew's bots
     if (a.team) for (const o of this.list) {
       if (o === a || !o.alive || !o.team || o.team === a.team) continue
+      const d = a.pos.distanceTo(o.pos)
+      if (d < bd) { bd = d; best = o }
+    }
+    if (a.gang && a.war) for (const o of this.list) {
+      if (!o.alive || o.vehicle || !this.hostileTo(a, o)) continue
       const d = a.pos.distanceTo(o.pos)
       if (d < bd) { bd = d; best = o }
     }
@@ -297,7 +307,7 @@ export class NPCs {
 
   _alertGroup(a) {
     for (const o of this.list) {
-      if (o === a || o.kind === 'ped' || !o.alive || o.ai.state !== 'guard') continue
+      if (o === a || o.kind === 'ped' || !o.alive || o.ai.state !== 'guard' || (o.gang || null) !== (a.gang || null)) continue
       if ((a.group && o.group === a.group) || o.pos.distanceToSquared(a.pos) < 30 * 30) o.ai.alertT = 6
     }
   }

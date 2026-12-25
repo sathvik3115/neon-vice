@@ -37,7 +37,7 @@ export class Uses {
     if (h.uses.some(u => u.kind === 'jukebox')) this._music()
   }
 
-  dispose() { if (this.seat) this.stand(true); for (const i of this.list) i.remove(); this.list.length = 0; this.juke?.stop?.(); this.juke = null }
+  dispose() { if (this.seat) this.stand(true); if (this.emoteT && this.game.player) this.game.player.emote = null; for (const i of this.list) i.remove(); this.list.length = 0; this.juke?.stop?.(); this.juke = null }
 
   // ---- doors, drawers, cupboards, fridges ----------------------------------------------------------
   part(p, pos) {

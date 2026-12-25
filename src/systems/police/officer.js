@@ -238,7 +238,11 @@ export function gunfight(S, n, c, dt, npcs, p, d, L, now) {
   // one shout before the first shot, unless shots are flying already
   if (!c.engaged) { c.engaged = true; c.pauseT = now ? 0.5 + R() * 0.6 : 1.3 + R() * 0.8; S.say('freeze', n) }
   const yawTo = Math.atan2(p.pos.x - n.pos.x, p.pos.z - n.pos.z)
-  if (!c.vis || d > cfg.max * 1.4) {
+  // away from a grenade
+  const bomb = g.combat?.grenades.near(n.pos, 6)
+  if (bomb && !n.vehicle) { const a = Math.atan2(n.pos.x - bomb.p.x, n.pos.z - bomb.p.z); n.aiming = n.crouch = false; c.cover = c.post || null; npcs.face(n, a, dt, 12); if (!npcs.move(n, Math.sin(a), Math.cos(a), 5.6, dt)) npcs.move(n, Math.cos(a), -Math.sin(a), 5, dt); return }
+  const tucked = c.cover && !c.post && c.at === c.cover
+  if ((!c.vis && !tucked) || d > cfg.max * 1.4) {
     n.aiming = false
     if (!c.post) { c.cover = null; walk(n, p.pos.x, p.pos.z, c.vis ? 4 : 4.9, dt, npcs); if (c.vis) npcs.face(n, yawTo, dt, 9) } else { stand(n); npcs.face(n, yawTo, dt, 6) }
     if (!c.vis || d > cfg.max * 1.8) return
@@ -246,15 +250,21 @@ export function gunfight(S, n, c, dt, npcs, p, d, L, now) {
     npcs.face(n, yawTo, dt, 10)
     // cover: behind a car or a low wall, up to shoot and down again
     c.coverT = (c.coverT || 0) - dt
-    if (!c.cover && c.coverT <= 0) { c.coverT = 3.5 + R() * 3; c.cover = findCover(S, n, p); c.holdT = 6 + R() * 7; c.duckT = 0 }
+    if (!c.cover && c.coverT <= 0) {
+      // the same eyes for cover as every other gunman, a few looks per frame (combat/brains.js)
+      const q = g.combat ? g.combat.brains.cover(n, p, { max: 12, pref: (cfg.min + cfg.max) / 2 }) : null
+      if (q !== undefined) { c.coverT = 3.5 + R() * 3; c.cover = q; c.holdT = 6 + R() * 7; c.duckT = 0; c.ducked = false }
+    }
     if (c.cover) {
-      const q = c.cover, dq = dist(n.pos, q)
+      // round a corner they step out to shoot, behind something low they stand up
+      const q = c.cover, side = q.low === false && !c.ducked && c.at, tx = side ? q.sx : q.x, tz = side ? q.sz : q.z, dq = Math.hypot(n.pos.x - tx, n.pos.z - tz)
       if (!c.post) { c.holdT -= dt; if (c.holdT <= 0 || d < 4.5) { c.cover = null; n.crouch = false; c.coverT = 2 } }
-      if (dq > 0.55) { walk(n, q.x, q.z, 4.6, dt, npcs, true); npcs.face(n, yawTo, dt, 12); n.aiming = false; if (n.ai.stuck > 0.5) c.cover = c.post || null; return }
+      if (dq > (side ? 0.3 : 0.55)) { walk(n, tx, tz, side ? 3 : 4.6, dt, npcs, true); npcs.face(n, yawTo, dt, 12); n.aiming = false; if (n.ai.stuck > 0.5) c.cover = c.post || null; return }
+      if (!side) c.at = q
       stand(n)
       c.duckT = (c.duckT || 0) - dt
       if (c.duckT <= 0) { c.ducked = !c.ducked; c.duckT = c.ducked ? 0.8 + R() * 1.1 : 1.8 + R() * 1.6 }
-      n.crouch = c.ducked
+      n.crouch = c.ducked && q.low !== false
       if (c.ducked) { n.aiming = false; return }
     } else {
       n.crouch = false
@@ -269,7 +279,7 @@ export function gunfight(S, n, c, dt, npcs, p, d, L, now) {
   aim(n, p, d)
   c.shotT = (c.shotT || 0) - dt
   if (c.pauseT > 0) { c.pauseT -= dt; return }
-  if (c.shotT > 0 || Math.abs(wrap(yawTo - n.yaw)) > 0.3) return
+  if (!c.vis || c.shotT > 0 || Math.abs(wrap(yawTo - n.yaw)) > 0.3) return
   const w = WEAPONS[gun] || WEAPONS.pistol, D = difficulty(g)
   c.shotT = Math.max(w.rate, 0.11)
   if (!(c.burst > 0)) c.burst = cfg.burst[0] + Math.floor(R() * (cfg.burst[1] - cfg.burst[0] + 1))
@@ -277,29 +287,6 @@ export function gunfight(S, n, c, dt, npcs, p, d, L, now) {
   const sp = Math.hypot(p.vel.x, p.vel.z)
   const chance = cfg.acc * L.acc * D.acc * clamp(1.25 - d / (cfg.max * 1.9), 0.15, 1) * (sp > 4 ? 0.5 : sp > 1 ? 0.8 : 1) * (p.vehicle ? 0.5 : 1) * (p.crouch ? 0.7 : 1)
   if (!S.shoot(n, p, w, R() < chance)) { c.cover = c.post || null; c.strafe = c.strafe || 1; c.strafeT = 1; c.pauseT = 0.4 }
-}
-
-function findCover(S, n, p) {
-  const g = S.game
-  let best = null, bd = 13
-  for (const v of g.vehicles.list) {
-    if (v.vel.lengthSq() > 1 || dist(v.pos, n.pos) > 14 || Math.abs(v.pos.y - n.pos.y) > 2 || v === p.vehicle) continue
-    const dx = v.pos.x - p.pos.x, dz = v.pos.z - p.pos.z, l = Math.hypot(dx, dz)
-    if (l < 5) continue
-    const ux = dx / l, uz = dz / l, a = v.yaw - Math.atan2(ux, uz), ext = Math.min(v.halfLen / Math.max(0.05, Math.abs(Math.cos(a))), v.def.width / 2 / Math.max(0.05, Math.abs(Math.sin(a))))
-    const x = v.pos.x + ux * (ext + 0.75), z = v.pos.z + uz * (ext + 0.75), d = Math.hypot(x - n.pos.x, z - n.pos.z)
-    if (d >= bd || !g.nav.isOpen(x, z, MASK.land, 0.9)) continue
-    if (g.npcs.list.some(o => o !== n && o.cop?.cover && dist(o.cop.cover, { x, z }) < 1.1)) continue
-    bd = d; best = { x, z }
-  }
-  if (best) return best
-  // a wall that hides the body but not the eyes
-  for (let i = 0; i < 5; i++) {
-    const a = R() * 6.28, r = 2.5 + R() * 5, x = n.pos.x + Math.sin(a) * r, z = n.pos.z + Math.cos(a) * r, y = g.nav.heightAt(x, z)
-    if (y === null || Math.abs(y - n.pos.y) > 0.8 || !g.nav.isOpen(x, z, MASK.land) || Math.hypot(x - p.pos.x, z - p.pos.z) < 6) continue
-    if (S.blocked(x, y + 0.7, z, p.pos.x, p.pos.y + 1.2, p.pos.z) && !S.blocked(x, y + 1.65, z, p.pos.x, p.pos.y + 1.2, p.pos.z)) return { x, z }
-  }
-  return null
 }
 
 export function newCop(opts = {}) {

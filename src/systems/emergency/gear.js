@@ -37,9 +37,12 @@ export class Gear {
     this.hoses.set(m.i, { i: m.i, v: m.v, w: m.w, spray: !!m.sp, mesh, snd: null })
   }
 
+  // a burning vehicle or a pool of burning petrol
+  source(id) { return this.game.vehicles.byId.get(id) || this.game.combat?.fires.byId.get(id) || null }
+
   // the fire is out
   out(id) {
-    const v = this.game.vehicles.byId.get(id)
+    const v = this.source(id)
     this.burn.delete(id)
     if (!v) return
     v.wreckT = 60
@@ -53,7 +56,7 @@ export class Gear {
 
   update(dt) {
     const g = this.game
-    for (const [id, until] of this.burn) { const v = g.vehicles.byId.get(id); if (!v || g.time > until) this.burn.delete(id); else if (v.wrecked) v.wreckT = Math.min(v.wreckT, 9) }
+    for (const [id, until] of this.burn) { const v = this.source(id); if (!v || g.time > until) this.burn.delete(id); else if (v.wrecked) v.wreckT = Math.min(v.wreckT, 9) }
     for (const [id, bed] of this.beds) {
       const n = g.npcs.byId.get(id)
       if (!n) { this.bed(id, false); continue }
@@ -61,7 +64,7 @@ export class Gear {
       bed.rotation.y = n.yaw
     }
     for (const h of [...this.hoses.values()]) {
-      const n = g.npcs.byId.get(h.i), v = g.vehicles.byId.get(h.v), w = g.vehicles.byId.get(h.w)
+      const n = g.npcs.byId.get(h.i), v = g.vehicles.byId.get(h.v), w = this.source(h.w)
       if (!n?.alive || !v) { this.hose({ i: h.i }); continue }
       n.vis.boneWorld('handR', _a)
       if (!Number.isFinite(_a.x) || _a.distanceToSquared(n.pos) > 9) _a.set(n.pos.x + Math.sin(n.yaw) * 0.4, n.pos.y + 1.05, n.pos.z + Math.cos(n.yaw) * 0.4)

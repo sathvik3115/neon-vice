@@ -10,8 +10,8 @@ export class Doors {
     this.sys = sys; this.game = sys.game; this.items = []; this.t = 6; this.walk = []
     const g = this.game, add = (d) => this.items.push(g.interact.add(d)), free = () => !sys.busy && !sys.current
     for (const p of sys.list) {
-      const [x, y, z, yaw] = p.at, name = () => t('in.enter', { name: p.name })
-      add({ pos: new THREE.Vector3(x + Math.sin(yaw) * 0.6, y, z + Math.cos(yaw) * 0.6), radius: Math.max(1.5, Math.min(2.4, p.w / 2 + 0.4)), label: name, canUse: free, onUse: () => sys.enter(p.id) })
+      const [x, y, z, yaw] = p.at, shut = () => !!sys.closed?.(p.id), name = () => t(shut() ? 'eco.shut.door' : 'in.enter', { name: p.name }), go = () => (shut() ? g.ui.hud.notify(t('eco.shut.knock'), 'warn') : sys.enter(p.id))
+      add({ pos: new THREE.Vector3(x + Math.sin(yaw) * 0.6, y, z + Math.cos(yaw) * 0.6), radius: Math.max(1.5, Math.min(2.4, p.w / 2 + 0.4)), label: name, canUse: free, onUse: go })
       if (p.type === 'garage') add({ pos: new THREE.Vector3(x + Math.sin(yaw) * 3, y, z + Math.cos(yaw) * 3), radius: 5.5, inVehicle: true, label: () => t('in.drivein', { name: p.name }), canUse: (a) => free() && a.seat === 0 && (a.vehicle.kind === 'car' || a.vehicle.kind === 'bike') && Math.abs(a.vehicle.speed) < 7 && a.vehicle.def.length < 6.4, onUse: () => sys.enter(p.id) })
     }
     for (const [x, y, z, yaw] of sys.homes) { const pos = new THREE.Vector3(x + Math.sin(yaw) * 0.5, y, z + Math.cos(yaw) * 0.5); add({ pos, radius: 1.35, label: () => t('in.knock'), canUse: () => free() && !(this.wait > g.time), onUse: () => { this.wait = g.time + 3; sys.knock(pos) }, priority: -0.05 }) }
@@ -25,7 +25,7 @@ export class Doors {
     if ((this.t -= dt) > 0) return
     this.t = 5 + R() * 7
     if (this.walk.length > 3) return
-    const near = this.sys.list.filter(p => p.type !== 'garage' && g.playerList().some(q => q.pos.y < 300 && Math.hypot(q.pos.x - p.at[0], q.pos.z - p.at[2]) < 65))
+    const near = this.sys.list.filter(p => p.type !== 'garage' && g.routines?.isOpen?.(p) !== false && g.playerList().some(q => q.pos.y < 300 && Math.hypot(q.pos.x - p.at[0], q.pos.z - p.at[2]) < 65))
     const room = this.sys.here, p = near.length ? near[Math.floor(R() * near.length)] : null
     if (!p) { if (room?.people && R() < 0.5) room.people.welcome(); return }
     if (R() < 0.5) this.goIn(p); else this.comeOut(p)
@@ -35,7 +35,7 @@ export class Doors {
     const g = this.game, [x, y, z] = p.at
     let best = null, bd = 24
     for (const a of g.npcs.list) {
-      if (a.kind !== 'ped' || !a.alive || a.brain || a.group || a.vehicle || a.driver || a.sit || a.downT || a.fixed || !a.ped || a.ped.mode !== 'calm' || a.ai.fleeT > 0) continue
+      if (a.kind !== 'ped' || !a.alive || a.brain || a.group || a.scene || a.gang || a.vehicle || a.driver || a.sit || a.downT || a.fixed || !a.ped || a.ped.mode !== 'calm' || a.ai.fleeT > 0) continue
       const d = Math.hypot(a.pos.x - x, a.pos.z - z)
       if (d < bd && d > 2 && Math.abs(a.pos.y - y) < 1.6) { bd = d; best = a }
     }

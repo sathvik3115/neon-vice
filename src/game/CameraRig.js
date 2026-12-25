@@ -27,6 +27,7 @@ export class CameraRig {
     this.invertY = false
     this.baseFov = 70
     this.shake = 0
+    this.shakeScale = 1        // 0 with camera shake switched off in the settings
     this.idle = 0
     this.aimDir = new THREE.Vector3(0, 0, 1)
     this.aimOrigin = new THREE.Vector3()
@@ -155,6 +156,7 @@ export class CameraRig {
       if (pose === 'down') { height = 0.75; dist = 4.2 }
     }
     if (mode === 'aim' && pose === 'low') height = 1.28
+    if (opts.shoulder) side = opts.shoulder * (mode === 'aim' ? 0.75 : 0.45)
     if (fp) { fov = this.baseFov + (car ? Math.min(10, sp * 0.2) + 4 : 8 - (mode === 'aim' ? 16 : 0)) }
     const quick = damp(mode === 'aim' ? 13 : 7, dt)
     this.dist += (dist - this.dist) * quick
@@ -352,8 +354,9 @@ export class CameraRig {
   }
 
   _applyShake(dt) {
-    const c = this.camera, s = Math.min(this.shake, 0.9), t = this.time
-    let p = this.kickP, r = this.kickR
+    const c = this.camera, s = Math.min(this.shake, 0.9) * this.shakeScale, t = this.time
+    let p = this.kickP * this.shakeScale, r = this.kickR * this.shakeScale
+    if (!s) this.shake = 0
     if (s > 0.001) {
       const n = (f, o) => Math.sin(t * f + o) * 0.6 + Math.sin(t * f * 1.73 + o * 2.1) * 0.4
       c.position.x += n(47, 0) * s * 0.35

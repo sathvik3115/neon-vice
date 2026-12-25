@@ -1,6 +1,7 @@
 // The mind of one pedestrian: what they notice, what they make of it, and how they behave until it is over.
 import * as THREE from 'three'
 import { ARCHETYPES, dress, traits } from './archetypes.js'
+import { FACTIONS } from '../gangs/factions.js'
 import { angDiff, escape, faceTo, glide, halt, steer, threat, turn } from './move.js'
 import { chatTick, choose, drop, run, start, tagAlong } from './tasks.js'
 
@@ -11,7 +12,7 @@ const armed = (o) => o.weapon && !(o.weapon in GUNS)
 const local = (a, dx, dz) => { const s = Math.sin(a.yaw), c = Math.cos(a.yaw); _l.x = dx * c - dz * s; _l.z = dx * s + dz * c; return _l }
 
 export function prime(crowd, a) {
-  const kind = ARCHETYPES[a.lookKind] ? a.lookKind : 'local'
+  const kind = FACTIONS[a.lookKind] ? 'gang' : ARCHETYPES[a.lookKind] ? a.lookKind : 'local'
   const p = a.ped = {
     crowd, kind, traits: traits(kind, a.seed | 0, a.look || dress(kind, a.seed | 0)), mode: 'calm', until: 0, tier: 0, acc: 0, thinkT: R() * 0.1, senseT: R() * 0.3, roundT: R() * 0.5,
     task: null, path: null, at: 0, gate: -1, kerbT: 0, crossing: false, rush: 0, did: 'stroll', fresh: true, napT: 0, lost: 0,
@@ -42,7 +43,7 @@ export function tick(crowd, a, dt) {
   if (a.ai.fleeT > 0) {
     const h = a.ai.heading, s = a.ai.fleeT
     a.ai.fleeT = 0
-    if (p.mode !== 'fight') flee(crowd, a, p, a.pos.x - Math.sin(h) * 6, a.pos.z - Math.cos(h) * 6, s)
+    if (p.mode !== 'fight' && !a.gang) flee(crowd, a, p, a.pos.x - Math.sin(h) * 6, a.pos.z - Math.cos(h) * 6, s)
   }
   p.acc += dt
   p.thinkT -= dt
@@ -243,9 +244,7 @@ function sense(crowd, a, p, dt) {
     if (d > 30 || Math.abs(o.pos.y - a.pos.y) > 4) continue
     const mem = p.mem?.get(o.id), now = g.time
     if (mem && mem.fear > now && d < 17 && !o.vehicle && (calm(p) || p.mode === 'pant') && Math.abs(angDiff(Math.atan2(dx, dz), a.yaw)) < 1.7) {
-      crowd.say(a, 'recognise', true)
-      flee(crowd, a, p, o.pos.x, o.pos.z, 7)
-      return
+      if (now > (mem.next || 0) && recall(crowd, a, p, o, mem, d, now)) return
     }
     if (o.vehicle) continue
     const gun = armed(o)
@@ -255,7 +254,7 @@ function sense(crowd, a, p, dt) {
       if (off < 0.05 + 0.55 / Math.max(1, d)) {
         aimed = true
         p.aimT += dt
-        if (p.aimT > 0.2 && p.mode !== 'hands' && p.mode !== 'cower' && !(p.mode === 'flee' && d > 4)) {
+        if (a.gang) { if (p.aimT > 0.7) { p.aimT = 0; crowd.game.gangs?.provoked(a, o); return } } else if (p.aimT > 0.2 && p.mode !== 'hands' && p.mode !== 'cower' && !(p.mode === 'flee' && d > 4)) {
           p.fx = o.pos.x; p.fz = o.pos.z
           p.saw = { kind: 'threat', pos: { x: a.pos.x, y: a.pos.y, z: a.pos.z }, suspect: o }
           if (p.traits.nerve > 0.92 && d < 3) { crowd.say(a, 'angry'); fight(crowd, a, p, o, 9) }
@@ -263,6 +262,7 @@ function sense(crowd, a, p, dt) {
           else if (p.traits.nerve < 0.18) { crowd.say(a, 'plead'); cower(crowd, a, p, o.pos.x, o.pos.z, 7) }
           else { drop(a, p); p.foe = o; crowd.say(a, 'plead'); setMode(a, p, 'hands', 4.5) }
           remember(p, o, 60)
+          crowd.game.city?.memory.note(a, 'threat', o)
           return
         }
       }
@@ -286,7 +286,7 @@ function sense(crowd, a, p, dt) {
     }
     // a drawn weapon held in their face
     const facing = Math.abs(angDiff(Math.atan2(-dx, -dz), o.yaw)) < 0.6
-    if (gun && d < 3.6 && facing && sp < 2.5) {
+    if (gun && !a.gang && d < 3.6 && facing && sp < 2.5) {
       if ((p.drawnT += dt) > 0.9 && p.traits.nerve < 0.85) { p.drawnT = 0; drop(a, p); p.foe = o; crowd.say(a, R() < 0.5 ? 'scared' : 'plead'); setMode(a, p, 'back', 2.2); return }
     } else if (p.drawnT > 0) p.drawnT -= dt * 0.5
     if (d < 7 && now > p.glanceT) glance(crowd, a, p, o, now, mem)
@@ -311,9 +311,34 @@ export function bump(crowd, a, p, o, sp, shown) {
   crowd.say(a, hard ? 'pain' : 'annoyed', true)
   // a sprinter at full speed, or somebody tumbling through the air, takes them off their feet
   if (o.vis.ragdollActive ? sp > 3 : sp > 5.6 && R() < (p.kind === 'pensioner' ? 0.95 : 0.65)) { crowd.floor(a, dx / d * sp * 0.55, 1.3, dz / d * sp * 0.55); return }
-  if (m.bumps > 1 && p.traits.nerve > 0.62) { crowd.say(a, 'angry', true); fight(crowd, a, p, o, 14); return }
+  if (hard && o.isPlayer) crowd.game.city?.memory.note(a, 'insulted', o)
+  if (a.gang) { if (m.bumps > 1) { crowd.game.gangs?.provoked(a, o); return } } else if (m.bumps > 1 && p.traits.nerve > 0.62) { crowd.say(a, 'angry', true); fight(crowd, a, p, o, 14); return }
   setMode(a, p, 'stagger', 2.6)
   if (hard) crowd.later(0.9, () => { if (a.alive && a.ped === p && p.mode === 'stagger') crowd.say(a, 'annoyed', true) })
+}
+
+// somebody they have reason to dislike: most keep away, some shout, some ring the police and a few settle the score
+function recall(crowd, a, p, o, mem, d, now) {
+  mem.next = now + 16 + R() * 14
+  const n = p.traits.nerve, bad = mem.s ?? -0.5, gun = armed(o)
+  if (mem.heard) {
+    if (d > 9) { mem.next = now + 1; return false }
+    crowd.say(a, 'heard', true)
+    p.foe = o; setMode(a, p, 'back', 2)
+    return true
+  }
+  if (n > 0.66 && !gun && d < 8 && (mem.why === 'hit' || mem.why === 'robbed' || mem.why === 'insulted')) { crowd.say(a, 'payback', true); fight(crowd, a, p, o, 15); return true }
+  if (d > 7 && bad < -0.5 && p.traits.curious > 0.55 && R() < 0.5) {
+    crowd.say(a, 'recognise', true)
+    drop(a, p); p.fx = o.pos.x; p.fz = o.pos.z
+    p.call = { kind: 'assault', pos: { x: o.pos.x, y: o.pos.y, z: o.pos.z }, suspect: o }
+    setMode(a, p, 'call', 5)
+    return true
+  }
+  if (n > 0.45 && !gun && !a.sit) { crowd.say(a, 'insult', true); a.gaze = o; p.gazeT = now + 3; p.over = 'argue'; p.overT = 2.6; return true }
+  crowd.say(a, 'recognise', true)
+  flee(crowd, a, p, o.pos.x, o.pos.z, 7)
+  return true
 }
 
 // a look at whoever comes by, now and then a word or a wave

@@ -1,5 +1,6 @@
 // The people behind the wheel: seated in cars near a player, on foot after a crash or a theft.
 import * as THREE from 'three'
+import { outfit } from './wardrobe.js'
 
 const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _hit = {}
 const CREW = { police: 'cop' }
@@ -18,7 +19,7 @@ export function seat(npc, v) {
 }
 
 export function addDriver(game, v) {
-  const npc = game.npcs.spawn('ped', v.pos.x, v.pos.y, v.pos.z, { lookKind: CREW[v.carId], yaw: v.yaw })
+  const npc = game.npcs.spawn('ped', v.pos.x, v.pos.y, v.pos.z, { ...outfit(CREW[v.carId]), yaw: v.yaw })
   npc.driver = true
   seat(npc, v)
   return npc

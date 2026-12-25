@@ -203,7 +203,7 @@ export default class Emergency {
   valid(j) {
     const g = this.game
     if (!j || j.done) return false
-    if (j.kind === 'fire') return g.vehicles.byId.has(j.v.id) && (j.v.wrecked || j.v.dmg.fire > 0)
+    if (j.kind === 'fire') return !!this.gear.source(j.v.id) && (j.v.wrecked || j.v.dmg.fire > 0)
     return g.npcs.byId.has(j.who.id) && !j.who.alive
   }
   place(j) {
@@ -223,6 +223,8 @@ export default class Emergency {
       this.jobs.push({ kind: 'body', who: n, hopeful: !blown && n.kind === 'ped' && R() < 0.5, t: g.time })
     }
     for (const v of g.vehicles.list) if (v.wrecked && !v.sunk && v.wreckT < 14 && !v.called && v.kind !== 'boat' && near(v.pos, 150)) { v.called = true; this.jobs.push({ kind: 'fire', v, t: g.time }) }
+    // burning petrol on the street (combat/fires.js) is put out like a wreck
+    for (const f of g.combat?.fires.list || []) if (!f.called && f.size > 1.4 && near(f.pos, 150)) { f.called = true; this.jobs.push({ kind: 'fire', v: f, t: g.time }) }
     this.jobs = this.jobs.filter(j => { if (j.crew ? j.done : !this.valid(j) || g.time - j.t > 100) { if (j.v) this.gear.keep(j.v.id, false); return false } return true })
     // nobody drives into a gunfight
     const hot = ps.some(p => p.wanted >= 3)

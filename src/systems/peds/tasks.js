@@ -82,6 +82,7 @@ export const HABITS = {
   dance: (c, a) => ({ yaw: a.yaw + between(-2, 2), acts: [['dance', between(8, 18)]] }),
   busk: (c, a, p) => atSlot(c, a, p, ['busk'], 90, { acts: [['dance', between(35, 60)], ['wave', 2]], show: true }),
   car: (c, a, p) => c.carFor(a, p),
+  tag: (c, a) => { const g = c.game.gangs, w = a.gang && g?.free && !g.tags.list.some(q => q.f === a.gang && Math.hypot(q.x - a.pos.x, q.z - a.pos.z) < 16) ? wallNear(c, a, 8) : null; return w && atWall(w, 0.62, { yaw: Math.atan2(-w.nx, -w.nz), acts: [['watch', 1], ['point', 5.5], ['watch', 2]], spray: true, then: () => { if (g.on) g.paint(a, w) } }) },
 }
 const DARK = { read: 0.05, photo: 0.4, sun: 0, sand: 0.1, sweep: 0.2, window: 0.5, cafe: 0.5 }
 
@@ -102,6 +103,9 @@ export function choose(crowd, a, p) {
     for (const k in h) { x -= weight(k); if (x <= 0) { id = k; break } }
   }
   p.fresh = false
+  const go = crowd.game.routines?.errand(a, p)
+  if (go) { p.lost = 0; return start(a, p, 'errand', go) }
+  if (!crowd.maySearch()) return false
   let t = HABITS[id](crowd, a, p)
   if (!t && id !== 'stroll') { p.did = 'stroll'; t = HABITS[id = 'stroll'](crowd, a, p) }
   if (!t) { p.napT = 1.5 + R() * 2; p.lost++; return false }
@@ -183,6 +187,7 @@ export function run(crowd, a, p, dt) {
   else if (t.yaw !== undefined) turn(a, t.yaw + (t.looks ? Math.sin(crowd.game.time * 0.23 + p.phase) * 0.35 : 0), dt, 5)
   if (t.drift) { const s = Math.sin(crowd.game.time * 0.5 + p.phase) > 0 ? 1 : -1; a.vel.x = Math.sin(t.yaw) * t.drift * s; a.vel.z = Math.cos(t.yaw) * t.drift * s }
   if (t.say && p.tier === 0 && (t.sayT -= dt) <= 0) { t.sayT = 6 + R() * 8; crowd.say(a, t.say) }
+  if (t.spray && p.tier === 0 && a.emote === 'point' && (t.sprayT = (t.sprayT || 0) - dt) <= 0) { t.sprayT = 1.3; crowd.game.gangs?.hiss(a) }
   if ((t.actT -= dt) > 0) return
   if (++t.i >= t.acts.length) { finish(crowd, a, p); return }
   a.emote = t.acts[t.i][0]

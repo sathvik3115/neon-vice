@@ -371,7 +371,7 @@
 .nv-mptitle { font: 400 3em/1.1 Yellowtail, cursive !important; color: #fff; text-shadow: 0 0 .1em #ff9ccc, 0 0 .3em var(--pink), .03em .05em 0 #a5105f; padding: .02em .08em .04em 0; }
 .nv-mpsub { font-size: 1.15em !important; color: #ffd9a8; line-height: 1.25; }
 .nv-mpcash { font-size: 1.9em !important; color: #6dffa8; font-variant-numeric: tabular-nums; }
-.nv-mplist { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: .45em; padding: .1em 1.2em .3em; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: var(--pink) transparent; }
+.nv-mplist { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-auto-rows: max-content; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: .45em; padding: .1em 1.2em .3em; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: var(--pink) transparent; }
 .nv-mpitem { position: relative; display: flex; align-items: center; gap: .9em; text-align: left; min-height: 4em; padding: .45em 1.1em .45em .5em !important; background: rgba(255, 255, 255, .08) !important; box-shadow: inset .25em 0 0 transparent; line-height: 1.15; }
 .nv-mpitem:not(:has(.nv-mpicon)) { padding-left: 1.2em !important; min-height: 3.4em; }
 .nv-mpicon { position: relative; width: 3.8em; height: 3.1em; flex: none; display: grid; place-items: center; background: rgba(6, 4, 24, .6); color: var(--cyan); }

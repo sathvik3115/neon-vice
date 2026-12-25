@@ -71,6 +71,12 @@ ui.on('solo', ({ name, missionId, character }) => {
   game.start({ mode: 'coop', missionId: missionId || 'freeroam', name: name || ui.playerName(), character: character || ui.character || null }).catch(fail)
 })
 
+// economy: the Continue entry
+ui.on('continue', ({ name, character }) => {
+  leaveNet()
+  game.systems.get('save').resume({ name: name || ui.playerName(), character: character || ui.character || null }).catch(fail)
+})
+
 ui.on('host', async ({ name, character }) => {
   leaveNet()
   ui.setStatus('Creating room', 'info')

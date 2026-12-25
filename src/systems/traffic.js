@@ -5,6 +5,7 @@ import { Agent } from './traffic/Agent.js'
 import { Parking } from './traffic/parking.js'
 import { Places } from './traffic/places.js'
 import { HEAVY, MOVING, SETTING, busy, pickCar } from './traffic/mix.js'
+import { buildWardrobe } from './traffic/wardrobe.js'
 import { addDriver, angry, flee, getOut, seat } from './traffic/drivers.js'
 
 const _d = new THREE.Vector3(), _p = new THREE.Vector3(), _hit = {}, _o = {}, _q = {}
@@ -30,6 +31,7 @@ export default class Traffic {
   }
 
   get roads() { return this.game.roads }
+  init() { return buildWardrobe() }
 
   start() {
     const g = this.game
@@ -396,6 +398,7 @@ export default class Traffic {
 
   // ---- frame ----------------------------------------------------------------------------------
   update(dt) {
+    dt *= this.game.vehicles.timeScale
     const g = this.game
     if (this.roads && g.carsReady && g.player) this.spots.update(dt)
     if (!g.isHost || !this.roads || !g.carsReady || !g.player) return

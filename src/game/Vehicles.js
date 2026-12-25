@@ -88,6 +88,7 @@ export class Vehicle {
     this.locked = false
     this.hotwire = false       // no key: the engine has to be started by hand
     this.alarm = 0
+    this.hold = false          // cannot leave: starting grid
     this.lift = 0
     this.wreckT = 0
     this.dmg = new Damage(this)
@@ -301,6 +302,14 @@ export class Vehicle {
 
     this.forward(_f)
     let vf = this.vel.x * _f.x + this.vel.z * _f.z
+    // over the end of a ramp or a ledge: the nose has nothing under it, the car flies on along the slope
+    if (!wasGrounded && this.vel.y > 0.5) this.grounded = false      // the rear wheels still pass the edge
+    if (wasGrounded) {
+      const rise = this._rise || 0, half = def.wheelBase / 2, front = hits < 4 ? -1e9 : (_wy[0] + _wy[1]) / 2, rear = hits < 4 ? this.pos.y : (_wy[2] + _wy[3]) / 2
+      if (vf > 7 && rise > 0.07 && rear + rise * half * 2 - front > 0.55) this.grounded = false
+      if (this.grounded) this._rise = hits < 4 ? 0 : (front - rear) / Math.hypot(front - rear, half * 2)
+      else { if (vf > 7 && rise > 0.05) { this.vel.y = Math.min(14, vf * rise); this.pos.y = Math.max(this.pos.y, Math.min(this.pos.y + 0.7, rear + rise * half + this.lift)) } this._rise = 0 }
+    }
     let vl = this.vel.x * _f.z - this.vel.z * _f.x
     this.burn = 0
 
@@ -359,7 +368,7 @@ export class Vehicle {
       this.vel.x = _f.x * vf + _f.z * vl
       this.vel.z = _f.z * vf - _f.x * vl
       this.vel.y = 0
-      if (!wasGrounded) { if (this._fallV < -11) { this.damage((-this._fallV - 11) * 30); this._crumple(_p.copy(this.pos).addScaledVector(_f, this.halfLen), -this._fallV * 0.6) } this._sus.vy += clamp(this._fallV ?? 0, -9, 0) * 0.16; this._fallV = 0 }
+      if (!wasGrounded) { if (this._fallV < -15) { this.damage((-this._fallV - 15) * 34); this._crumple(_p.copy(this.pos).addScaledVector(_f, this.halfLen), -this._fallV * 0.6) } this._sus.vy += clamp(this._fallV ?? 0, -9, 0) * 0.16; this._fallV = 0 }
       this.pos.y += (groundY + this.lift - this.pos.y) * Math.min(1, dt * 16)
       this._tilt(hits, _q)
       if (bike) Bike.pose(this, dt, _q, throttle)
@@ -589,6 +598,7 @@ export class Vehicles {
     this.seq = 0
     this.spawnT = 0
     this.debris = new Debris(game)
+    this.timeScale = 1          // below 1 all vehicles move in slow motion (stunt jumps, alone only)
     this.wakes = []
     this.extras = new Extras(game)   // started and stopped by the traffic system
     game.events.on('vehicleExploded', ({ vehicle }) => this._chain(vehicle))
@@ -755,6 +765,7 @@ export class Vehicles {
   isMine(v) { return v.owner === (this.game.net?.id ?? null) || (v.owner === null && this.game.isHost) }
 
   update(dt) {
+    dt *= this.timeScale
     const g = this.game, list = this.list, cam = g.camera.position
     const me = g.net?.id ?? null
     for (const v of list) {
@@ -765,7 +776,7 @@ export class Vehicles {
       if (v.rail) { if (v.dmg.fire) v.dmg.engine(dt, 0); continue } // the traffic system moves it
       if (v.dmg.fire && !v.active) v.active = true
       if (v.kind === 'boat') {
-        if (v.driver && v.driver === g.player) v.simulate(dt, g.carControl)
+        if (v.driver && v.driver === g.player) v.simulate(dt, v.hold ? IDLE : g.carControl)
         else if (v.controller) v.simulate(dt, v.controller.control(v, dt))
         else if (v.active && (v.vel.lengthSq() > 0.02 || v.dmg.fire || v.wrecked)) v.simulate(dt, IDLE)
         else { v.active = false; v.vel.set(0, 0, 0); v.speed = 0; if (v.near) Boat.float(v, dt); if (v.owner === me && !g.isHost) v.release = true }
@@ -782,7 +793,8 @@ export class Vehicles {
           }
         }
       }
-      if (v.driver && v.driver === g.player) v.simulate(dt, v.kind === 'heli' ? this._stick(g) : g.carControl)
+      // held on a starting grid: the engine may roar, the car stays
+      if (v.hold) { v.simulate(dt, v.kind === 'heli' ? IDLE : HELD); v.throttle = Math.abs(g.carControl.throttle) } else if (v.driver && v.driver === g.player) v.simulate(dt, v.kind === 'heli' ? this._stick(g) : g.carControl)
       else if (v.controller) { v.active = true; v.idle = 0; v.simulate(dt, v.controller.control(v, dt)) }
       else if (v.active) {
         v.simulate(dt, IDLE)
@@ -880,5 +892,6 @@ export class Vehicles {
   _twist(v, off, dv, sign) { v.yawRate = clamp(v.yawRate + sign * off * (_n.x * Math.cos(v.yaw) - _n.z * Math.sin(v.yaw)) * dv / (v.def.length * v.def.length / 9), -3.2, 3.2) }
 }
 
+const HELD = { throttle: 0, steer: 0, handbrake: true }
 const IDLE = { throttle: 0, steer: 0, handbrake: false }
 const STICK = { throttle: 0, steer: 0, up: 0, down: 0 }

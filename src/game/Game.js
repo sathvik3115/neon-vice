@@ -497,7 +497,7 @@ export class Game {
 
   _grant(kind, value) {
     const l = this.local, a = this.player, hud = this.ui.hud
-    if (kind.startsWith('weapon:')) { const id = kind.slice(7); l.inv.give(id); l.inv.select(id); hud.notify(WEAPON_NAME[id] || id, 'ok') }
+    if (kind.startsWith('weapon:')) { const id = kind.slice(7); l.inv.give(id); l.inv.select(id); hud.notify(weaponName(id), 'ok') }
     else if (kind === 'health') a.hp = Math.min(a.maxHp, a.hp + 60)
     else if (kind === 'armor') a.armor = 100
     else if (kind === 'ammo') l.inv.addAmmo(0.5)
@@ -644,7 +644,7 @@ export class Game {
     const ui = this.ui, a = this.player, l = this.local, s = this._hudState
     const w = l.inv.def, am = l.inv.ammo
     s.hp = Math.max(0, Math.ceil(a.hp)); s.armor = Math.round(a.armor); s.cash = l.cash; s.wanted = a.wanted || 0
-    s.weapon.id = w.id; s.weapon.name = WEAPON_NAME[w.id]; s.weapon.clip = w.melee ? null : am.clip; s.weapon.reserve = w.melee ? null : am.reserve
+    s.weapon.id = w.id; s.weapon.name = weaponName(w.id); s.weapon.clip = w.melee ? null : am.clip; s.weapon.reserve = w.melee ? null : am.reserve
     const car = a.vehicle
     s.inVehicle = !!car
     s.speedKmh = car ? Math.round(Math.abs(car.speed) * 3.6) : 0
@@ -670,7 +670,7 @@ export class Game {
     const tgt = this.waypoint || this.mission.target || null
     s.gps = tgt ? Math.round(Math.hypot(tgt.x - a.pos.x, tgt.z - a.pos.z)) : null
     ui.hud.update(s)
-    ui.touch.setContext({ onFoot: !car, inVehicle: !!car, canEnter: !!this._nearCar || !!car, canInteract: !!this.interact.current })
+    ui.touch.setContext({ onFoot: !car, inVehicle: !!car, canEnter: !!this._nearCar || !!car, canInteract: !!this.interact.current, phone: true })
     // minimap
     this._blipT = (this._blipT || 0) - dt
     if (this._blipT <= 0) {
@@ -697,4 +697,6 @@ export class Game {
 }
 
 const WEAPON_NAME = { fist: 'Fists', pistol: 'Pistol', smg: 'SMG', shotgun: 'Shotgun', rifle: 'Assault Rifle' }
+// the combat system carries the names in both languages; the table is the fallback before it has loaded
+function weaponName(id) { const k = 'combat.w.' + id, s = tr(k); return s && s !== k ? s : WEAPON_NAME[id] || id }
 export { MISSIONS, MODES }
