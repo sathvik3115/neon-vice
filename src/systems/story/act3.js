@@ -42,7 +42,7 @@ export const ACT3 = [
       end: { at: { door: 'nightclub-1', out: 0.8 }, you: [0.3, 2.3], cast: { coco: [0, 0.2, 0], odette: [1.6, 1.1, 250] }, shots: [
         ['coco', ['They ran! In Italian shoes! I will treasure it.', 'Ze renden! Op Italiaanse schoenen! Dat vergeet ik nooit.'], { v: 'two', do: { coco: 'dance' } }],
         ['odette', ['The ledger, the club, the beach. Vane has one address left.', 'Het grootboek, de club, het strand. Vane heeft nog één adres.'], { of: ['odette', 'coco'] }],
-        ['you', ['Starfish Island.', 'Starfish Island.']],
+        ['you', ['Pelican Island.', 'Pelican Island.']],
         ['odette', ['He will be in the garden. He is always in the garden.', 'Hij is in de tuin. Hij is altijd in de tuin.'], { v: 'close', of: ['odette', 'you'] }],
       ] },
     },
@@ -53,7 +53,7 @@ export const ACT3 = [
   },
   {
     id: 'starfish', act: 3, who: 'odette', pose: 'watch', needs: ['closing'], start: { door: 'cafe-3', out: 1.4, side: 1.6 }, cash: 25000, prop: 'garage-4', flag: 'end', rep: { dockers: 0.2 },
-    name: ['Starfish', 'Zeester'], info: ['One bridge, one gate, one garden. End it.', 'Eén brug, één poort, één tuin. Maak er een eind aan.'],
+    name: ['Pelican', 'Pelikaan'], info: ['One bridge, one gate, one garden. End it.', 'Eén brug, één poort, één tuin. Maak er een eind aan.'],
     sms: ['Everybody is here. I counted twice. Odette', 'Iedereen is er. Ik heb twee keer geteld. Odette'],
     after: ['I have opened a file with your name on it. It has nothing in it. That is a compliment. Odette', 'Ik heb een dossier met jouw naam geopend. Er zit niets in. Dat is een compliment. Odette'],
     cars: { limo: { id: 'limo', at: { kerb: [628, 991] }, color: 0x15151c } },
@@ -81,7 +81,7 @@ export const ACT3 = [
     },
     stages: [
       { k: 'board', car: 'limo', cut: 'intro', gun: ['rifle', 'smg'], text: ['Get in the limousine', 'Stap in de limousine'] },
-      { k: 'goto', bring: ['limo'], ride: true, at: { kerb: [210, 235] }, r: 14, text: ['Cross the bridge to Starfish Island', 'Rijd over de brug naar Starfish Island'], say: [['odette', ['Whatever happens, I had you at a ninety percent.', 'Wat er ook gebeurt, ik gaf je negentig procent.']], ['you', ['Generous.', 'Royaal.']]] },
+      { k: 'goto', bring: ['limo'], ride: true, at: { kerb: [210, 235] }, r: 14, text: ['Cross the bridge to Pelican Island', 'Rijd over de brug naar Pelican Island'], say: [['odette', ['Whatever happens, I had you at a ninety percent.', 'Wat er ook gebeurt, ik gaf je negentig procent.']], ['you', ['Generous.', 'Royaal.']]] },
       { k: 'kill', cp: true, friends: ['smg', 'rifle', 'shotgun'], at: [128, 259], spread: 20, look: 'guard', hot: true, waves: [['pistol', 'smg', 'pistol'], ['smg', 'rifle', 'pistol', 'shotgun']], text: ['Break through the gate', 'Breek door de poort'] },
       { k: 'kill', cut: 'garden', cp: { x: 118, z: 262 }, friends: ['smg', 'smg'], at: [60, 285], spread: 22, look: 'guard', waves: [['smg', 'pistol', 'rifle'], ['smg', 'smg', 'shotgun']], text: ['Take the garden', 'Neem de tuin over'] },
       { k: 'kill', cp: true, at: [40, 262], spread: 14, look: 'guard', foes: ['smg', 'pistol'], boss: { who: 'volk', weapon: 'shotgun', hp: 520, name: 'Volk', acc: 1.2 }, text: ['Defeat Volk', 'Versla Volk'], say: [['volk', ['Walk away. Last time.', 'Loop weg. Laatste keer.']]] },

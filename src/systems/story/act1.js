@@ -90,7 +90,7 @@ export const ACT1 = [
   {
     id: 'meter', act: 1, who: 'tess', pose: 'smoke', needs: ['rounds'], start: { door: 'garage-3', out: 1.6, side: 2.6 }, cash: 2000,
     name: ['Meter Running', 'De meter loopt'], info: ['Tess has a fast car, a slow getaway and a friend at the wrong counter.', 'Tess heeft een snelle auto, een trage vlucht en een vriend aan het verkeerde loket.'],
-    sms: ['Tess Okafor, garage in Viceport. Odette says you drive like you mean it. Got five minutes? Three?', 'Tess Okafor, garage in Viceport. Odette zegt dat je rijdt alsof je het meent. Heb je vijf minuten? Drie?'],
+    sms: ['Tess Okafor, garage in Neonport. Odette says you drive like you mean it. Got five minutes? Three?', 'Tess Okafor, garage in Neonport. Odette zegt dat je rijdt alsof je het meent. Heb je vijf minuten? Drie?'],
     cars: { fast: { id: 'stallion', at: { kerb: [-430, 1065] }, color: 0xe8541e } },
     cuts: {
       intro: { at: { door: 'garage-3', out: 0.8 }, you: [0.3, 2.3], cast: { tess: [0, 0.2, 0] }, shots: [

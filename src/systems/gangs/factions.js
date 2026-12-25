@@ -28,10 +28,10 @@ export function dressGang(id, seed) {
 
 const TURF = {
   'ocean-drive': ['Ocean Drive', 'Ocean Drive'], 'ocean-west': ['Ocean Beach West', 'Ocean Beach West'], 'south-point': ['South Point', 'South Point'],
-  'washington-s': ['Washington Beach South', 'Washington Beach Zuid'], 'washington-n': ['Washington Beach North', 'Washington Beach Noord'],
-  'vice-s': ['Vice Point South', 'Vice Point Zuid'], 'vice-m': ['Vice Point', 'Vice Point'], 'vice-n': ['Vice Point North', 'Vice Point Noord'], prawn: ['Prawn Island', 'Prawn Island'],
+  'washington-s': ['Flamingo Beach South', 'Flamingo Beach Zuid'], 'washington-n': ['Flamingo Beach North', 'Flamingo Beach Noord'],
+  'vice-s': ['Neon Point South', 'Neon Point Zuid'], 'vice-m': ['Neon Point', 'Neon Point'], 'vice-n': ['Neon Point North', 'Neon Point Noord'], prawn: ['Coral Island', 'Coral Island'],
   'havana-n': ['Little Havana North', 'Little Havana Noord'], 'havana-s': ['Little Havana South', 'Little Havana Zuid'], 'haiti-n': ['Little Haiti North', 'Little Haiti Noord'], 'haiti-s': ['Little Haiti South', 'Little Haiti Zuid'],
-  'port-w': ['Viceport West', 'Viceport West'], 'port-e': ['Viceport East', 'Viceport Oost'],
+  'port-w': ['Neonport West', 'Neonport West'], 'port-e': ['Neonport East', 'Neonport Oost'],
   'down-nw': ['Downtown North West', 'Downtown Noordwest'], 'down-ne': ['Downtown North East', 'Downtown Noordoost'], 'down-sw': ['Downtown South West', 'Downtown Zuidwest'], 'down-se': ['Downtown South East', 'Downtown Zuidoost'],
 }
 const en = {

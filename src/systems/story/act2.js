@@ -151,7 +151,7 @@ export const ACT2 = [
         ['odette', ['He went straight to his mother. No detours. They were waiting at her door.', 'Hij ging rechtstreeks naar zijn moeder. Geen omwegen. Ze stonden bij haar deur te wachten.'], { v: 'two', do: { odette: null } }],
         ['you', ['Who knew he was going there?', 'Wie wist dat hij daarheen ging?']],
         ['odette', ['I have a list. It is short, and I do not like it.', 'Ik heb een lijst. Hij is kort en hij bevalt me niet.'], { v: 'over' }],
-        ['odette', ['The station in Washington Beach. The cell doors open from the front desk. Walk in like you pay taxes.', 'Het bureau in Washington Beach. De celdeuren gaan open vanaf de balie. Loop naar binnen alsof je belasting betaalt.'], { v: 'close' }],
+        ['odette', ['The station in Flamingo Beach. The cell doors open from the front desk. Walk in like you pay taxes.', 'Het bureau in Flamingo Beach. De celdeuren gaan open vanaf de balie. Loop naar binnen alsof je belasting betaalt.'], { v: 'close' }],
       ] },
       end: { at: { door: 'garage-3', out: 0.8 }, you: [0.3, 2.3], cast: { odette: [0, 0.2, 0], junior: [1.5, 1.2, 250], tess: [-1.5, 1.2, 110] }, shots: [
         ['junior', ['They did not ask me anything. They already knew. All of it. He was in the room, drinking tea.', 'Ze vroegen me niets. Ze wisten het al. Alles. Hij zat erbij en dronk thee.'], { v: 'two', of: ['junior', 'odette'] }],
@@ -162,7 +162,7 @@ export const ACT2 = [
       ] },
     },
     stages: [
-      { k: 'goto', cut: 'intro', at: { door: 'policeStation-4', out: 6 }, r: 10, text: ['Go to the police station in Washington Beach', 'Ga naar het politiebureau in Washington Beach'] },
+      { k: 'goto', cut: 'intro', at: { door: 'policeStation-4', out: 6 }, r: 10, text: ['Go to the police station in Flamingo Beach', 'Ga naar het politiebureau in Flamingo Beach'] },
       { k: 'goto', cp: true, into: 'policeStation-4', text: ['Walk into the station', 'Loop het bureau binnen'], enter: (R) => R.car('ride') },
       { k: 'use', at: { in: 'policeStation-4', at: 'terminal' }, reach: 2.4, hold: 3, emote: 'read', label: ['Open the cells', 'Open de cellen'], text: ['Open the cells from the desk', 'Open de cellen vanaf de balie'],
         enter: (R) => { const p = R.person('junior', null, { ...R.inside('policeStation-4', 9.5, 8.7), fixed: true, yaw: R.yawIn('policeStation-4', 270) }); p.mode = 'stay'; p.pose = 'lean'; p.keep = false; R.game.interiors.setPart('policeStation-4', 1, true); R.game.interiors.setPart('policeStation-4', 6, true) },

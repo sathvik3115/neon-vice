@@ -41,7 +41,7 @@ export const SIDE = [
       ] },
     },
     stages: [
-      { k: 'goto', cut: 'intro', at: { kerb: [880, 60] }, r: 26, text: ['Find the Navaja in Washington Beach', 'Zoek de Navaja in Washington Beach'], enter: (R) => R.car('prize') },
+      { k: 'goto', cut: 'intro', at: { kerb: [880, 60] }, r: 26, text: ['Find the Navaja in Flamingo Beach', 'Zoek de Navaja in Flamingo Beach'], enter: (R) => R.car('prize') },
       { k: 'kill', cp: true, at: { kerb: [880, 60] }, spread: 12, look: 'diamonds', foes: ['pistol', 'smg', 'bat'], text: ['Deal with the owners', 'Reken af met de eigenaars'] },
       { k: 'board', car: 'prize', text: ['Take the Navaja', 'Neem de Navaja'] },
       { k: 'lose', cp: true, bring: ['prize'], wanted: 2, text: ['Lose the police', 'Schud de politie af'] },
@@ -74,7 +74,7 @@ export const SIDE = [
   },
   {
     id: 'storm', who: 'ines', pose: 'watch', needs: ['logbook', 'vault'], start: [372, 1352], cash: 6000,
-    name: ['Small Craft Warning', 'Waarschuwing voor kleine vaartuigen'], info: ['A friend of Ines is stuck on a roof on Vice Point with the wrong people downstairs.', 'Een vriend van Ines zit vast op een dak op Vice Point, met de verkeerde mensen beneden.'],
+    name: ['Small Craft Warning', 'Waarschuwing voor kleine vaartuigen'], info: ['A friend of Ines is stuck on a roof on Neon Point with the wrong people downstairs.', 'Een vriend van Ines zit vast op een dak op Neon Point, met de verkeerde mensen beneden.'],
     sms: ['A friend went up when he should have gone out. Heliport. Hurry. Caldera', 'Een vriend ging omhoog toen hij naar buiten had moeten gaan. Helihaven. Snel. Caldera'],
     cars: { bird: { id: 'dragonfly', kind: 'heli', at: { pad: 3 } } },
     cuts: {
@@ -91,7 +91,7 @@ export const SIDE = [
     },
     stages: [
       { k: 'board', car: 'bird', cut: 'intro', text: ['Take the helicopter', 'Neem de helikopter'] },
-      { k: 'fetch', cp: { x: 370, z: 1350 }, bring: ['bird'], ride: 'bird', who: 'brother', from: { x: 792, y: 16.87, z: -955, fixed: true }, at: { pad: 9 }, r: 9, limit: 260, text: ['Pick up the man on the roof at Vice Point', 'Haal de man van het dak op Vice Point'], shout: ['Is she angry? Tell me she is angry, silence is worse!', 'Is ze boos? Zeg dat ze boos is, stilte is erger!'] },
+      { k: 'fetch', cp: { x: 370, z: 1350 }, bring: ['bird'], ride: 'bird', who: 'brother', from: { x: 792, y: 16.87, z: -955, fixed: true }, at: { pad: 9 }, r: 9, limit: 260, text: ['Pick up the man on the roof at Neon Point', 'Haal de man van het dak op Neon Point'], shout: ['Is she angry? Tell me she is angry, silence is worse!', 'Is ze boos? Zeg dat ze boos is, stilte is erger!'] },
       { k: 'goto', cp: { x: 370, z: 1350 }, bring: ['bird'], with: ['brother'], drop: ['brother'], ride: 'bird', stop: true, at: { pad: 3 }, r: 10, high: 6, text: ['Fly him back to Ines', 'Vlieg hem terug naar Ines'] },
     ],
   },

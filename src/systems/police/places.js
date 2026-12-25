@@ -6,14 +6,14 @@ addStrings('en', { 'police.station': 'Police station', 'police.hospital': 'Hospi
 addStrings('nl', { 'police.station': 'Politiebureau', 'police.hospital': 'Ziekenhuis' })
 
 const STATIONS = [
-  { id: 'washington', name: 'Washington Beach', x: 799, z: 245 },
-  { id: 'vicepoint', name: 'Vice Point', x: 914, z: -747 },
+  { id: 'washington', name: 'Flamingo Beach', x: 799, z: 245 },
+  { id: 'vicepoint', name: 'Neon Point', x: 914, z: -747 },
   { id: 'downtown', name: 'Downtown', x: -287, z: -1019 },
   { id: 'havana', name: 'Little Havana', x: -456, z: 456 },
 ]
 const HOSPITALS = [
   { id: 'oceanbeach', name: 'Ocean Beach', x: 263, z: 748 },
-  { id: 'santamaria', name: 'Vice Point', x: 883, z: -940 },
+  { id: 'santamaria', name: 'Neon Point', x: 883, z: -940 },
   { id: 'schuman', name: 'Downtown', x: -409, z: -1365 },
   { id: 'westhaven', name: 'Little Havana', x: -476, z: 238 },
 ]

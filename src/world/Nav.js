@@ -4,17 +4,17 @@ import { SURF } from './World.js'
 import { fetchAsset } from '../core/assets.js'
 
 const ZONES = [
-  ['Hyman Memorial Stadium', -1200, -1790, -620, -1370],
-  ['Escobar International', -1430, 60, -790, 1520],
-  ['Viceport', -880, 860, -150, 1380],
+  ['Marlin Memorial Stadium', -1200, -1790, -620, -1370],
+  ['Bayside International', -1430, 60, -790, 1520],
+  ['Neonport', -880, 860, -150, 1380],
   ['Little Havana', -860, 60, -400, 860],
   ['Little Haiti', -960, -660, -310, 60],
   ['Downtown', -700, -1870, 190, -660],
-  ['Prawn Island', 270, -1490, 540, -1060],
-  ['Starfish Island', -330, -30, 250, 420],
-  ['Leaf Links', 120, -910, 560, 30],
-  ['Vice Point', 540, -1590, 1060, -110],
-  ['Washington Beach', 370, -110, 1100, 690],
+  ['Coral Island', 270, -1490, 540, -1060],
+  ['Pelican Island', -330, -30, 250, 420],
+  ['Palm Links', 120, -910, 560, 30],
+  ['Neon Point', 540, -1590, 1060, -110],
+  ['Flamingo Beach', 370, -110, 1100, 690],
   ['Ocean Beach', 120, 690, 1100, 1520],
 ]
 
@@ -221,7 +221,7 @@ export class Nav {
 
   zoneAt(x, z) {
     for (const [name, x0, z0, x1, z1] of ZONES) if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return name
-    return this.surfAt(x, z) === 255 ? 'Vice City Bay' : 'Vice City'
+    return this.surfAt(x, z) === 255 ? 'Neon Bay' : 'Neon City'
   }
 }
 

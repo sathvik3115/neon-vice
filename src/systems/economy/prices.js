@@ -1,7 +1,7 @@
 // What things cost: a base price moved by the district, the hour and the day.
 const DISTRICT = {
-  'Ocean Beach': 1.12, 'Vice Point': 1.18, 'Starfish Island': 1.35, 'Washington Beach': 1.08, Downtown: 1.05, 'Prawn Island': 1, 'Little Havana': 0.9,
-  'Little Haiti': 0.82, Viceport: 0.94, 'Escobar International': 1.25, 'Leaf Links': 1.2,
+  'Ocean Beach': 1.12, 'Neon Point': 1.18, 'Pelican Island': 1.35, 'Flamingo Beach': 1.08, Downtown: 1.05, 'Coral Island': 1, 'Little Havana': 0.9,
+  'Little Haiti': 0.82, Neonport: 0.94, 'Bayside International': 1.25, 'Palm Links': 1.2,
 }
 const between = (h, a, b) => (a < b ? h >= a && h < b : h >= a || h < b)
 export const HAPPY = [17, 19]

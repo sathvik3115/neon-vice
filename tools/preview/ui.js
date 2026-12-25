@@ -63,7 +63,7 @@ const missions = [
   { id: 'heist', name: 'Ocean Drive heist', desc: 'Empty the vault and reach the marina before the police do.', modes: ['coop', 'rivals', 'solo'] },
   { id: 'cargo', name: 'Midnight cargo', desc: 'Steal the truck from the docks and keep it in one piece.', modes: ['coop', 'rivals', 'solo'] },
   { id: 'courier', name: 'The courier', desc: 'Three drops, one fast car, eight minutes.', modes: ['coop', 'solo'] },
-  { id: 'turf', name: 'Leaf Links turf war', desc: 'Hold the golf course until the clock runs out.', modes: ['rivals', 'last'] },
+  { id: 'turf', name: 'Palm Links turf war', desc: 'Hold the golf course until the clock runs out.', modes: ['rivals', 'last'] },
   { id: 'rooftop', name: 'Rooftop showdown', desc: 'Close range, high up, nowhere to run.', modes: ['last'] },
 ]
 const names = ['Rico', 'Carmen', 'Dex', 'Lola Vandermeersch', 'Sonny', 'Vega', 'Marlo', 'Nico']

@@ -89,15 +89,15 @@ const RULES = [
   ['gunshop', 3, null, /AMMU(?!NITION)|DT_AMMU_SIGN/, null],
   ['supermarket', 4, null, /SUPERMARKET|SHOP_FRZR|SHOP_VEG/, null],
   ['garage', 5, /ROLLERDOOR_128|DOORS2256HI|INDUSTDOOR|LOADINGDOOR|GRGDOOR|BOW_LOADINGBAY|GARAGEDOOR/, /SPRAYSIGN|GARAGE_SIGNS|CARSHOP|GASSIGN/, null],
-  ['hotel', 6, /ACHOTEL|POSH_HOTEL|OCEANVIEW|NB_HOTEL4ENT|HARRYDOOR/, /HOTELSIGN|ALT_HOTSIGN|NB_HOTEL|HOTELBASE/, ['Ocean Beach', 'Vice Point', 'Downtown']],
+  ['hotel', 6, /ACHOTEL|POSH_HOTEL|OCEANVIEW|NB_HOTEL4ENT|HARRYDOOR/, /HOTELSIGN|ALT_HOTSIGN|NB_HOTEL|HOTELBASE/, ['Ocean Beach', 'Neon Point', 'Downtown']],
   ['nightclub', 3, /BAR_ENTRANCE|STRIPDOOR|CORNERDOOR|BDOOR/, /CLUBWIN|CL_NEON|STRIPLIGHT|VROCK|ASTAGE/, null],
   ['bar', 4, /BAR_ENTRANCE|RESTPINK|CLOSEDDOOR/, /BOW_BAR|TIKIBAR|FPBAR|ROCKCITY|BIKERSHOP/, null],
   ['diner', 4, /RESTAUNT/, /DINER|PIZZA|RESTAURANTOP|OVENSMALL/, null],
   ['cafe', 4, null, /CAFE|COF_SIGN|SHOPCUBAN|CIGARSHOP/, null],
   ['clothes', 5, /SHOPDOOR1|POSHENTRANCE/, /CLOTHES|SUITSHOP|SJMSHOP|SHOPNEWKB|RAFSIGN/, null],
-  ['bank', 3, /POSHENTRANCE|DT_MODERN/, /BANK1|DT_BANK/, ['Downtown', 'Vice Point', 'Washington Beach']],
+  ['bank', 3, /POSHENTRANCE|DT_MODERN/, /BANK1|DT_BANK/, ['Downtown', 'Neon Point', 'Flamingo Beach']],
   ['office', 4, /SCYSCRAP|DT_MODERN|DECODOOR2/, /GLASSOFFICE|OFFICE01|KRLAW|DT_OFFICE/, ['Downtown']],
-  ['gym', 3, /MARINADOOR|DT_GREEN|DECODOOR2256|SHOPDOOR/, /GYM|FITNESS/, ['Washington Beach', 'Vice Point', 'Little Havana']],
+  ['gym', 3, /MARINADOOR|DT_GREEN|DECODOOR2256|SHOPDOOR/, /GYM|FITNESS/, ['Flamingo Beach', 'Neon Point', 'Little Havana']],
   ['safehouse', 6, /RESIDENTIALDOOR|RESIMEX|ACHOTELDOOR1|DT_GREENDOOR|DECODOOR3|PORCHDOOR|DECODOOR2/, /APT_SIGN|SAVEHOUSE|HOTELQUARTER/, null],
 ]
 const HOME = /RESIDENTIALDOOR|PORCHDOOR|DECODOOR1|DECODOOR5|PINKHOUSE|^DOOR1$|STARDOOR|HARRYDOORBOTM|PLAINDOOR|RESIMEX|BIGWOOD|DECODOOR2|MARINADOOR/
@@ -114,7 +114,7 @@ for (const f of found.filter(f => !NEVER.test(f.tex)).sort((a, b) => b.w * b.h -
 const BAD = [[598.87, 1027.24], [-558.92, 115.11], [-1317.84, -39.83], [1277.59, -1007.22], [-496.83, 800.26], [-38.01, -1482.9]]
 const bad = (d) => !d.zone || BAD.some(b => Math.hypot(b[0] - d.x, b[1] - d.z) < 3)
 const NAMES = {
-  policeStation: ['VCPD Precinct'], hospital: ['General Hospital'], gunshop: ['Ammo Depot'],
+  policeStation: ['NVPD Precinct'], hospital: ['General Hospital'], gunshop: ['Ammo Depot'],
   supermarket: ['Sunny Mart'], garage: ['Wrench & Spray'],
   hotel: ['Hotel Paradiso', 'The Flamingo', 'Coral Court Hotel', 'Hotel Marlin', 'Bayshore Grand', 'Hotel Riviera'],
   nightclub: ['Club Neon', 'The Velvet Room', 'Pulse'], bar: ['The Rusty Anchor', 'Tiki Lounge', 'Cactus Bar', 'Lucky Seven'],

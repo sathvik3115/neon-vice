@@ -278,8 +278,8 @@ export function walkGrid(game) {
 export const seeded = (...parts) => rng(hashSeed(parts.join(':')))
 
 const DISTRICT = {
-  'Ocean Beach': 'beach', 'Washington Beach': 'beach', 'Vice Point': 'strip', Downtown: 'downtown', Viceport: 'docks',
-  'Little Havana': 'havana', 'Little Haiti': 'havana', 'Starfish Island': 'rich', 'Leaf Links': 'rich', 'Prawn Island': 'rich',
-  'Escobar International': 'airport', 'Hyman Memorial Stadium': 'downtown',
+  'Ocean Beach': 'beach', 'Flamingo Beach': 'beach', 'Neon Point': 'strip', Downtown: 'downtown', Neonport: 'docks',
+  'Little Havana': 'havana', 'Little Haiti': 'havana', 'Pelican Island': 'rich', 'Palm Links': 'rich', 'Coral Island': 'rich',
+  'Bayside International': 'airport', 'Marlin Memorial Stadium': 'downtown',
 }
 export const districtAt = (nav, x, z) => DISTRICT[nav.zoneAt(x, z)] || 'suburb'
