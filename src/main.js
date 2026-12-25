@@ -78,10 +78,17 @@ async function _startGame(missionId) {
   lobby.hide()
   document.getElementById('loading-screen').style.display = 'flex'
 
-  await engine.loadWorld((loaded, total) => {
-    const pct = Math.round((loaded / total) * 100)
-    document.getElementById('loading-bar-inner').style.width = pct + '%'
-    document.getElementById('loading-text').textContent = `Loading map… ${pct}%`
+  await engine.loadWorld((ev) => {
+    const bar = document.getElementById('loading-bar-inner')
+    const txt = document.getElementById('loading-text')
+    if (ev.type === 'bytes') {
+      if (bar) bar.style.width = ev.pct + '%'
+      if (txt) txt.textContent = `Downloading ${ev.label}… ${ev.mb} / ${ev.totMb} MB`
+    } else {
+      const pct = Math.round((ev.loaded / ev.total) * 100)
+      if (bar) bar.style.width = pct + '%'
+      if (txt) txt.textContent = `Loading map… ${ev.loaded} / ${ev.total} chunks`
+    }
   })
 
   document.getElementById('loading-screen').style.display = 'none'

@@ -35,11 +35,24 @@ export class World {
     this._onProgress = onProgress
     this._onReady = onReady
     let loaded = 0
+    const dlBytes = {}   // chunkId → bytes downloaded
+    const dlTotal = {}   // chunkId → total bytes
+
+    const chunkProgress = (def, dlNow, totalNow) => {
+      dlBytes[def.id] = dlNow
+      dlTotal[def.id] = totalNow
+      const sumDl = Object.values(dlBytes).reduce((a, b) => a + b, 0)
+      const sumTot = Object.values(dlTotal).reduce((a, b) => a + b, 0)
+      const mb = (sumDl / 1048576).toFixed(1)
+      const totMb = (sumTot / 1048576).toFixed(1)
+      const pct = Math.round((sumDl / sumTot) * 100)
+      onProgress?.({ type: 'bytes', label: def.label, mb, totMb, pct })
+    }
 
     // Load chunk 1 first (player start), then others in background
     this._loadChunk(CHUNKS[0], () => {
       loaded++
-      onProgress?.(loaded, CHUNKS.length)
+      onProgress?.({ type: 'chunk', loaded, total: CHUNKS.length })
       if (!this._firstReady) {
         this._firstReady = true
         onReady?.()
@@ -48,13 +61,13 @@ export class World {
       for (let i = 1; i < CHUNKS.length; i++) {
         this._loadChunk(CHUNKS[i], () => {
           loaded++
-          onProgress?.(loaded, CHUNKS.length)
-        })
+          onProgress?.({ type: 'chunk', loaded, total: CHUNKS.length })
+        }, chunkProgress)
       }
-    })
+    }, chunkProgress)
   }
 
-  _loadChunk(def, onDone) {
+  _loadChunk(def, onDone, onChunkProgress) {
     this._loader.load(def.url, (gltf) => {
       const root = gltf.scene
       root.name = `chunk_${def.id}`
@@ -79,7 +92,11 @@ export class World {
       this.chunks.push({ id: def.id, root, meshes, loaded: true })
       this.collidables.push(...meshes)
       onDone?.()
-    }, undefined, (err) => {
+    }, (event) => {
+      if (event.total > 0) {
+        onChunkProgress?.(def, event.loaded, event.total)
+      }
+    }, (err) => {
       console.warn(`[World] Failed to load chunk ${def.id}:`, err.message)
       onDone?.()
     })
