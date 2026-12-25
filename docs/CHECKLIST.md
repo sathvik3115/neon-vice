@@ -29,26 +29,26 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Pick up and drop objects (P2 props)
 - [x] Push, pull and drag objects (P2 props)
 - [x] Sit on chairs, benches and sofas (P1 peds, P3 interiors)
-- [~] Sleep on beds (P3 interiors: safehouse save)
+- [x] Sleep on beds (P3 interiors: safehouse save)
 - [x] Use elevators (P3 interiors)
 - [x] Use stairs naturally
 - [x] Interact with computers and terminals (P3 interiors)
-- [~] Use vending machines (P3 economy)
-- [ ] Buy food and drinks (P3 economy)
-- [ ] Use ATMs (P3 economy)
-- [ ] Interact with shopkeepers (P3 economy)
+- [x] Use vending machines (P3 economy)
+- [x] Buy food and drinks (P3 economy)
+- [x] Use ATMs (P3 economy)
+- [x] Interact with shopkeepers (P3 economy)
 - [~] Open garage doors (P3 economy: garages)
 - [x] Break glass windows (P2 props)
 - [x] Knock on doors (P3 interiors)
 - [~] Ring doorbells (P3 interiors)
-- [ ] Use phones (P3 economy: phone)
+- [x] Use phones (P3 economy: phone)
 - [x] Carry certain objects with proper animations (P2 props, chars)
 
 ## 3. NPCs and pedestrian AI
 - [x] NPCs walking independently around the city
 - [x] Different NPC personalities and behaviours
-- [ ] NPCs having daily routines (P4 routines)
-- [ ] NPCs going to work, shopping and returning home (P4 routines)
+- [x] NPCs having daily routines (P4 routines)
+- [x] NPCs going to work, shopping and returning home (P4 routines)
 - [x] NPCs sitting in restaurants and parks
 - [x] NPCs talking to each other
 - [x] NPCs using mobile phones
@@ -67,7 +67,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] NPCs entering and exiting buildings (P3 interiors)
 - [x] NPCs getting into vehicles
 - [x] NPCs having different clothing and appearances
-- [~] NPCs remembering recent interactions with the player (P4 memory)
+- [x] NPCs remembering recent interactions with the player (P4 memory)
 
 ## 4. Vehicle system and driving
 - [x] Enter and exit vehicles with animations
@@ -90,7 +90,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Vehicle theft and hot-wiring
 - [x] Vehicle destruction and explosions
 - [x] Vehicle repair at garages (P3 economy)
-- [ ] Vehicle customisation (P3 economy)
+- [x] Vehicle customisation (P3 economy)
 - [x] NPC-controlled vehicles
 - [x] Traffic rules and traffic lights
 - [x] Parking and roadside vehicle spawning
@@ -100,23 +100,23 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 
 ## 5. Combat and weapon mechanics
 - [x] Different weapon categories
-- [ ] Weapon switching animations (P3 combat)
+- [x] Weapon switching animations (P3 combat)
 - [x] Weapon aiming and shooting
-- [~] Recoil and weapon sway (P3 combat)
+- [x] Recoil and weapon sway (P3 combat)
 - [x] Reloading animations
 - [x] Bullet impact effects
-- [ ] Bullet penetration for selected materials (P3 combat)
-- [ ] Bullet holes on walls and vehicles (P3 combat)
+- [x] Bullet penetration for selected materials (P3 combat)
+- [x] Bullet holes on walls and vehicles (P3 combat)
 - [x] Muzzle flashes
 - [~] Weapon sound variation (P3 audio)
 - [x] Melee combat
-- [ ] Punching and kicking combinations (P3 combat)
-- [ ] Blocking and dodging (P3 combat)
+- [x] Punching and kicking combinations (P3 combat)
+- [x] Blocking and dodging (P3 combat)
 - [x] Enemy hit reactions
 - [x] Knockback and ragdoll reactions (P2 ragdoll)
-- [ ] NPCs taking cover (P3 combat)
-- [~] Enemy AI searching for the player (P3 combat)
-- [~] Different enemy combat behaviours (P3 combat)
+- [x] NPCs taking cover (P3 combat)
+- [x] Enemy AI searching for the player (P3 combat)
+- [x] Different enemy combat behaviours (P3 combat)
 - [x] Explosions and environmental destruction (P2 props)
 - [x] Weapon inventory and ammunition management
 
@@ -173,7 +173,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Animated water and waves
 - [x] Birds flying
 - [x] Dogs and cats roaming
-- [ ] Rubbish trucks and city maintenance (P4 events)
+- [~] Rubbish trucks and city maintenance (P4 events)
 - [ ] Roadside workers (P4 events)
 - [ ] Construction machinery (P4 events)
 - [ ] Billboards and digital advertisements (P5)
@@ -197,7 +197,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Interior furniture and decorations (P3 interiors)
 - [x] Functional doors and elevators (P3 interiors)
 - [x] NPCs inside buildings (P3 interiors)
-- [~] Functional shop counters (P3 economy)
+- [x] Functional shop counters (P3 economy)
 - [x] Rooftop access
 - [~] Multi-floor navigation (P3 interiors)
 - [x] Different interior lighting (P3 interiors)
@@ -205,57 +205,57 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 
 ## 10. Economy and interactive businesses
 - [x] Player money and wallet
-- [ ] Bank accounts (P3 economy)
-- [ ] ATM withdrawals and deposits (P3 economy)
-- [ ] Purchase clothes (P3 economy)
-- [ ] Purchase weapons (P3 economy)
-- [ ] Purchase vehicles (P3 economy)
-- [ ] Buy food and drinks (P3 economy)
+- [x] Bank accounts (P3 economy)
+- [x] ATM withdrawals and deposits (P3 economy)
+- [x] Purchase clothes (P3 economy)
+- [x] Purchase weapons (P3 economy)
+- [x] Purchase vehicles (P3 economy)
+- [x] Buy food and drinks (P3 economy)
 - [x] Vehicle repair payments (P3 economy)
-- [ ] Property purchasing (P3 economy)
-- [ ] Apartment ownership (P3 economy)
-- [ ] Business ownership (P3 economy)
-- [ ] Shop inventory and pricing (P3 economy)
+- [x] Property purchasing (P3 economy)
+- [x] Apartment ownership (P3 economy)
+- [x] Business ownership (P3 economy)
+- [x] Shop inventory and pricing (P3 economy)
 - [~] Mission rewards (P3 missions)
 - [x] Fines and expenses (P3 police)
-- [ ] Passive income from owned businesses (P3 economy)
-- [ ] Robbable stores and banks (P3 economy)
+- [x] Passive income from owned businesses (P3 economy)
+- [~] Robbable stores and banks (P3 economy)
 
 ## 11. Missions, storyline and side activities
 - [~] Main storyline missions (three staged missions live; story P3 missions)
-- [ ] Side missions (P3 missions)
+- [x] Side missions (P3 missions)
 - [ ] Character interaction missions (P3 missions)
-- [ ] Vehicle delivery missions (P3 missions)
-- [ ] Taxi missions (P3 missions)
-- [ ] Ambulance missions (P3 missions)
-- [ ] Firefighter missions (P3 missions)
-- [ ] Police missions (P3 missions)
-- [ ] Street racing (P3 missions)
-- [ ] Checkpoint challenges (P3 missions)
-- [ ] Time trials (P3 missions)
-- [ ] Hidden collectibles (P3 missions)
+- [x] Vehicle delivery missions (P3 missions)
+- [x] Taxi missions (P3 missions)
+- [x] Ambulance missions (P3 missions)
+- [x] Firefighter missions (P3 missions)
+- [x] Police missions (P3 missions)
+- [x] Street racing (P3 missions)
+- [x] Checkpoint challenges (P3 missions)
+- [x] Time trials (P3 missions)
+- [x] Hidden collectibles (P3 missions)
 - [ ] Treasure hunting (P3 missions)
 - [ ] Property-related missions (P3 economy)
-- [ ] Random world events (P4 events)
-- [ ] Dynamic mission locations (P3 missions)
+- [x] Random world events (P4 events)
+- [~] Dynamic mission locations (P3 missions)
 - [x] Mission checkpoints
 - [~] Mission failure and restart (P3 missions)
 - [ ] Dialogue and cutscenes (P3 missions)
 - [ ] Mission consequences affecting the world (P4)
 
 ## 12. Character customisation and progression
-- [~] Different clothing outfits (P1 chars, P3 economy)
+- [x] Different clothing outfits (P1 chars, P3 economy)
 - [~] Hairstyles and facial hair (P1 chars)
 - [~] Accessories and glasses (P1 chars)
 - [~] Tattoos (P1 chars)
 - [~] Character body customisation (P1 chars)
-- [ ] Skill progression (P4 progression)
-- [ ] Driving skills (P4 progression)
-- [ ] Weapon skills (P4 progression)
+- [x] Skill progression (P4 progression)
+- [x] Driving skills (P4 progression)
+- [x] Weapon skills (P4 progression)
 - [x] Stamina and health
 - [~] Inventory system (weapons live; items P3 economy)
 - [x] Character animations changing with equipment
-- [ ] Save and load player progress (P3 missions)
+- [x] Save and load player progress (P3 missions)
 
 ## 13. Camera and cinematic experience
 - [x] Smooth third-person follow camera
@@ -290,38 +290,38 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Sound changes when entering a vehicle
 
 ## 15. World events and dynamic activities
-- [ ] Random road accidents (P4 events)
+- [x] Random road accidents (P4 events)
 - [~] Police pursuits happening independently (P4 events)
 - [x] NPC arguments and fights
-- [ ] Random street races (P4 events)
+- [x] Random street races (P4 events)
 - [x] Emergency vehicles responding to incidents (P4 events)
-- [ ] Car breakdowns (P4 events)
+- [x] Car breakdowns (P4 events)
 - [ ] Road construction (P4 events)
 - [ ] Street vendors (P4 events)
-- [ ] Public events and celebrations (P4 events)
-- [ ] Random criminal activities (P4 events)
+- [x] Public events and celebrations (P4 events)
+- [x] Random criminal activities (P4 events)
 - [x] Pedestrian gatherings
 - [ ] Traffic jams (P4 events)
 - [ ] Weather-related events (P4 events)
 - [x] NPCs reacting to nearby events
-- [ ] Dynamic world events that can be discovered by the player (P4 events)
+- [x] Dynamic world events that can be discovered by the player (P4 events)
 
 ## 16. Advanced GTA-style immersion
-- [ ] NPC daily schedules and routines (P4)
-- [ ] NPC memory and relationship systems (P4)
-- [ ] Persistent world state (P4)
-- [ ] Dynamic economy (P4)
-- [ ] Faction and gang territories (P4)
-- [ ] Gang rivalries (P4)
-- [ ] NPC reputation system (P4)
-- [ ] Player reputation across districts (P4)
-- [ ] Dynamic territory control (P4)
-- [ ] Procedural random events (P4)
-- [ ] World events influenced by player decisions (P4)
-- [ ] NPCs recognising the player based on previous interactions (P4)
-- [ ] Shops changing inventory based on time (P4)
-- [ ] Buildings changing activity based on time (P4)
-- [~] Dynamic crime and police simulation (P4)
+- [x] NPC daily schedules and routines (P4)
+- [x] NPC memory and relationship systems (P4)
+- [x] Persistent world state (P4)
+- [x] Dynamic economy (P4)
+- [x] Faction and gang territories (P4)
+- [x] Gang rivalries (P4)
+- [x] NPC reputation system (P4)
+- [x] Player reputation across districts (P4)
+- [x] Dynamic territory control (P4)
+- [x] Procedural random events (P4)
+- [~] World events influenced by player decisions (P4)
+- [x] NPCs recognising the player based on previous interactions (P4)
+- [x] Shops changing inventory based on time (P4)
+- [x] Buildings changing activity based on time (P4)
+- [x] Dynamic crime and police simulation (P4)
 
 ## 17. Browser-specific optimisation
 - [x] World streaming based on player location
