@@ -51,7 +51,7 @@ export function countOwners(frames = 10) {
     while (top.parent && top.parent !== g.scene) { inner = top; top = top.parent }
     if (!top.parent) return 'screen'
     const p = people.get(top); if (p) return `people ${p.stand ? 'vendor' : p.group === 'works' ? 'crew' : p.scene && (p.sceneBrain || p.scene.spot) ? 'troupe' : p.res ? 'resident' : p.kind} L${p.vis.lod}`
-    const v = cars.get(top); if (v) return `cars ${v.works ? 'works' : v.kind || 'car'} L${v.visual?.userData?.lod ?? v.visual?.lod ?? '?'}`
+    const v = cars.get(top); if (v) return `cars ${v.works ? 'works' : v.kind || 'car'} L${v._lod ?? '?'}`
     let by = top.userData.__by || top.name || top.type
     if (o.name.startsWith('city-')) by = o.name === 'city-shadow' ? 'city shadow' : 'city sheets'
     else if (by === 'world/World.js') by += o.userData.cutout ? ' cutout' : ' solid'
@@ -72,7 +72,7 @@ export function countOwners(frames = 10) {
     g.renderer.render = function (...a) {
       people.clear(); cars.clear()
       for (const a of g.targets()) people.set(a.vis.root, a)
-      for (const v of g.vehicles.list) { const o = v.root || v.visual?.root || v.visual || v.group; if (o) cars.set(o, v) }
+      for (const v of g.vehicles.list) { const o = v.vis; if (o) cars.set(o, v) }
       rr.apply(this, a)
       if (++n < frames) return
       g.renderer.render = rr; r.renderBufferDirect = real

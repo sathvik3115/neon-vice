@@ -181,6 +181,7 @@ an existing game or a real company.
 | Group voice: `net.voice` (`src/game/Voice.js`), full mesh of media calls, mic off by default, own team only in rivals, keys Y and U, settings `voice`, `voicePtt`; guests cannot send host-only messages (`HOST_ONLY` in `Net.js`) | `src/game/Voice.js`, `src/audio/comms.js`, `src/ui/voice.js`, `tools/voice.mjs` | `audio-handover.md`, Voice |
 | City map and minimap: Atlas tiles from `public/world/atlas.json` (rebuild with `node tools/map/atlas.mjs`), layers, search, markers, routes; old calls kept (`minimap.addArea` takes `layer`) | `src/ui/map/**`, `tools/map/**` | `ui-handover.md` |
 | Walkers: bumps are forgotten (`grid.block(x, z, now)`, `grid.forget`), `grid.hold/release/keep/unkeep`, `peds.things` for round obstacles, stands need 4 m of pavement | `src/systems/peds/**`, `src/systems/vendors/**` | `peds-handover.md` |
+| Triangle budget: city cells behind buildings are not drawn (`src/core/Behind.js`, `renderer.behind.hides(box)`, movers marked in `Vehicles.js`), vehicles share `quality.carTris` nearest first (`vehicle.most`) | `src/core/Behind.js`, `src/world/Batches.js`, `src/game/Vehicles.js`, `tools/perf/**` | `perf-handover.md`, third pass |
 
 ## Reporting
 

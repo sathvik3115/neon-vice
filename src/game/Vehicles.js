@@ -1,6 +1,6 @@
 import { setCarLod } from '../vehicles/CarLOD.js'
 import * as THREE from 'three'
-import { setBender, carLooks, carShade, carProbe, createCarVisual, everyVehicleReady, getCarDef, listCars, disposeCarVisual } from '../vehicles/CarModels.js'
+import { setBender, carLooks, carShade, carProbe, createCarVisual, carTriangles, everyVehicleReady, getCarDef, listCars, disposeCarVisual } from '../vehicles/CarModels.js'
 import { resolveSphere } from '../world/Collision.js'
 import { SURF } from '../world/World.js'
 import { t } from '../ui/i18n.js'
@@ -518,7 +518,7 @@ export class Vehicle {
     const d2 = (this.pos.x - cam.x) ** 2 + (this.pos.z - cam.z) ** 2
     const z2 = d2 * this.game.zoom, [a0, b0] = this.game.quality.car, big = this.def.heavy ? 1.2 : 1, was = this._lod ?? 0
     const n0 = a0 * big * (was > 0 ? 0.93 : 1), f0 = b0 * big * (was > 1 ? 0.95 : 1)
-    const lod = this.driver === this.game.player || z2 < n0 * n0 ? 0 : z2 < f0 * f0 ? 1 : 2
+    const lod = this.driver === this.game.player ? 0 : Math.max(this.most ?? 1, z2 < n0 * n0 ? 0 : z2 < f0 * f0 ? 1 : 2)
     if (lod !== this._lod && setCarLod(this.vis, lod)) this._lod = lod
     this.vis.visible = d2 < (this.kind === 'heli' ? 420 * 420 : 260 * 260)
     // far away and not seen closely: wheels, springs and doors move every fourth frame
@@ -624,6 +624,15 @@ export class Vehicles {
     this.spawnT = 0
     setBender((type, job) => helper.run(type, job))
     this.debris = new Debris(game)
+    // what drives or walks hides nothing (core/Behind.js)
+    if (game.renderer?.behind) game.renderer.behind.movers = (mark) => {
+      const c = game.camera.position
+      for (const v of this.list) {
+        const s = Math.max(Math.abs(v.speed), v.vel.length()), room = 0.3 + s * 0.1
+        if (s > 0.25 && v.pos.distanceToSquared(c) < 6400) mark(v.pos.x, v.pos.y + v.def.height / 2 + 0.2, v.pos.z, v.def.width / 2 + room, v.def.height / 2 + 0.1, v.halfLen + room, Math.sin(v.yaw), Math.cos(v.yaw))
+      }
+      for (const p of game.targets()) if (!p.vehicle && p.vel.lengthSq() > 0.04 && p.pos.distanceToSquared(c) < 900) mark(p.pos.x, p.pos.y + 1.05, p.pos.z, 0.75, 0.95, 0.75, 0, 1)
+    }
     this.timeScale = 1          // below 1 all vehicles move in slow motion (stunt jumps, alone only)
     this.wakes = []
     this.extras = new Extras(game)   // started and stopped by the traffic system
@@ -848,12 +857,38 @@ export class Vehicles {
       const vm = this.isMine(v), om = this.isMine(o)
       if (vm || om) this._contact(v, o, vm, om)
     }
+    this._detail()
     for (const v of list) v.syncVisual(dt)
     this._repaint(dt)
     this.debris.update(dt)
     this._wakes(dt)
     this.extras.update(dt)
     if (g.isHost) this.populate(dt)
+  }
+
+  // Vehicles share an amount of triangles per level: the nearest in view get the full model, then the middle one, the
+  // rest the simplest. One behind a house gets that too, which keeps its shadow.
+  _detail() {
+    const g = this.game, c = g.camera, e = c.matrixWorld.elements, B = g.renderer.behind, near = this._near ??= []
+    const zoom = 1.25 / Math.sqrt(g.zoom), first = g.quality.car[0] * zoom, second = g.quality.car[1] * zoom
+    const side = Math.sqrt(1 + (1 + c.aspect ** 2) / c.projectionMatrix.elements[5] ** 2), wide = Math.cos(Math.min(1.5, Math.acos(1 / side) + 0.2))
+    near.length = 0
+    for (const v of this.list) {
+      const x = v.pos.x - e[12], y = v.pos.y - e[13], z = v.pos.z - e[14], d = Math.sqrt(x * x + z * z), r = v.halfLen + 0.4 + Math.abs(v.speed) * 0.1
+      const hid = !!B && d > r + 2 && d < 260 && B.hides(v.pos.x - r, v.pos.y - 0.3, v.pos.z - r, v.pos.x + r, v.pos.y + v.def.height + 0.4, v.pos.z + r) === 16
+      if (d > second || hid) { v.most = 2; continue }
+      // out of the picture: what is there now will do
+      if (d > r + 2 && -(x * e[8] + y * e[9] + z * e[10]) < Math.sqrt(d * d + y * y) * wide - r) continue
+      v._r = d
+      v._d = v.driver === g.player ? -1 : d * (v.most === 0 ? 0.85 : v.most === 1 ? 0.95 : 1)
+      near.push(v)
+    }
+    near.sort(closer)
+    let [full, middle] = g.quality.carTris
+    for (let i = 0; i < near.length; i++) {
+      const v = near[i], n = carTriangles(v.vis, 0), m = carTriangles(v.vis, 1)
+      if (!i || (v._r < first && full >= n)) { v.most = 0; if (v._r < first) full -= n } else if (middle >= m) { v.most = 1; middle -= m } else v.most = 2
+    }
   }
 
   // helicopter: jump climbs, crouch or sprint descends; on a touch screen holding back while hovering descends too
@@ -933,5 +968,6 @@ export class Vehicles {
 
 const HOVER = { heli: 1, boat: 1, bike: 1 }
 const HELD = { throttle: 0, steer: 0, handbrake: true }
+const closer = (a, b) => a._d - b._d
 const IDLE = { throttle: 0, steer: 0, handbrake: false }
 const STICK = { throttle: 0, steer: 0, up: 0, down: 0 }

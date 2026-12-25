@@ -265,6 +265,7 @@ function prepare(raw, scene, scale = 1) {
     if (list.some(p => p.matrix.elements.some((x, i) => Math.abs(x - first[i]) > 1e-4))) throw new Error(`${raw.id}: ${g} pieces use different quantisation`)
     t.sets[g] = { ...mergeSet(list), views: new Map() }
   }
+  brightRims(t)
   t.colored = !!t.sets.paint?.attrs.color
   t.trim = trimMaterial(t.car)
   const box = new THREE.Box3(), v = new THREE.Vector3(), boxes = {}
@@ -286,6 +287,20 @@ function prepare(raw, scene, scale = 1) {
 }
 
 const metre = (t, attr, i, out) => out.fromBufferAttribute(attr, i).applyMatrix4(t.matrix)
+
+// The middle level has plain discs in its wheels, in the grey of the palette. In the colour of a rim they pass for the
+// real ones, so a car next to a fully detailed one does not stand out.
+const GREY = 2, RIM = 6
+function brightRims(t) {
+  const L = t.sets.lod1, r = (t.raw.wheelRadius || 0) * 0.72, hubs = Object.values(t.raw.wheels || {}), tones = shared.map.image.width, v = new THREE.Vector3()
+  if (!L || !r || t.raw.kind === 'bike') return
+  const { position, uv } = L.attrs
+  for (let i = 0; i < uv.count; i++) {
+    if (Math.floor(uv.getX(i) * tones) !== GREY) continue
+    metre(t, position, i, v)
+    if (hubs.some(h => Math.abs(v.x - h[0]) < 0.3 && (v.y - h[1]) ** 2 + (v.z - h[2]) ** 2 < r * r)) uv.setX(i, (RIM + 0.5) / tones)
+  }
+}
 
 function lampAnchors(t) {
   const L = t.sets.lights, boxes = {}, v = new THREE.Vector3()
@@ -523,6 +538,16 @@ export function setCarLights(visual, { head = false, brake = false, reverse = fa
   set(CH.rvl, L.tl, reverse ? 2.6 : 0); set(CH.rvr, L.tr, reverse ? 2.6 : 0)
   set(CH.red, false, beacon & 1 ? 6 : 0); set(CH.blue, false, beacon & 2 ? 5 : 0)
   set(CH.sign, false, head ? 1.7 : 0); set(CH.brake, false, brake ? 5.5 : 0)
+}
+
+// what a level costs to draw
+export function carTriangles(visual, level) {
+  const { t, movers } = visual.userData.rt
+  if (!t.costs) {
+    t.costs = LEVELS.map(l => l.reduce((n, g) => n + (t.sets[g]?.topo.index.length || 0) / 3, 0))
+    for (const m of movers) t.costs[0] += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3
+  }
+  return t.costs[level]
 }
 
 export function carParts(visual) { const rt = visual.userData.rt; return rt.t.names.filter(n => !rt.gone.has(n)) }

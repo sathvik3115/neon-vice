@@ -4,7 +4,7 @@ const quality = process.argv[2] || 'medium', hours = (process.argv[3] || '16.5')
 const SPOTS = [['ocean drive north', 676, 1000, Math.PI], ['ocean drive south', 676, 1000, 0], ['ocean drive west', 690, 1010, -Math.PI / 2], ['washington', 560, 760, Math.PI], ['havana', -230, 70, 0.6]]
 if (process.env.SPOTS) SPOTS.splice(0, 99, ...JSON.parse(process.env.SPOTS))
 // DAY=3 carnival, DAY=24 holiday; X=<query> anything more
-const o = await open({ quality, hour: hours[0], extra: (process.env.DAY ? `&day=${process.env.DAY}` : '') + (process.env.X || '') })
+const o = await open({ quality, seed: +(process.env.SEED || 7), hour: hours[0], extra: (process.env.DAY ? `&day=${process.env.DAY}` : '') + (process.env.X || '') })
 await o.sleep(9000)
 const sums = []
 for (const h of hours) {

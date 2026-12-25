@@ -5,11 +5,11 @@ import { benchmark } from './benchmark.js'
 
 // body, car: metres at which people and vehicles change to their next detail level. bodyShade, crowdShade: how far
 // people cast their own shadow, and the shadow of a stand-in figure. carShade, propShade: the same for vehicles and loose
-// things. small: reach of small props, as a factor. shadowEvery: the shadow map is drawn every so many frames.
+// things. carTris: triangles for vehicles at full and at middle detail, the nearest in view first. small: reach of small props, as a factor. shadowEvery: the shadow map is drawn every so many frames.
 export const QUALITY = {
-  low: { name: 'low', pr: 1, minPr: 0.55, shadows: 0, post: false, loTex: true, load: 360, peds: 8, cars: 5, aniso: 1, body: [13, 38], car: [13, 48], bodyShade: 0, crowdShade: 0, carShade: 0, propShade: 0, small: 0.6, shadowEvery: 1 },
-  medium: { name: 'medium', pr: 1.25, minPr: 0.6, shadows: 1024, post: true, loTex: false, load: 500, peds: 14, cars: 7, aniso: 4, body: [24, 58], car: [15, 54], bodyShade: 14, crowdShade: 60, carShade: 75, propShade: 32, small: 0.78, shadowEvery: 2 },
-  high: { name: 'high', pr: 1.5, minPr: 0.7, shadows: 2048, post: true, loTex: false, load: 680, peds: 20, cars: 9, aniso: 8, body: [35, 80], car: [28, 90], bodyShade: 24, crowdShade: 85, carShade: 85, propShade: 50, small: 1.4, shadowEvery: 1 },
+  low: { name: 'low', pr: 1, minPr: 0.55, shadows: 0, post: false, loTex: true, load: 360, peds: 8, cars: 5, aniso: 1, body: [13, 38], car: [13, 48], carTris: [30000, 24000], bodyShade: 0, crowdShade: 0, carShade: 0, propShade: 0, small: 0.6, shadowEvery: 1 },
+  medium: { name: 'medium', pr: 1.25, minPr: 0.6, shadows: 1024, post: true, loTex: false, load: 500, peds: 14, cars: 7, aniso: 4, body: [24, 58], car: [15, 54], carTris: [40000, 32000], bodyShade: 14, crowdShade: 60, carShade: 75, propShade: 32, small: 0.78, shadowEvery: 2 },
+  high: { name: 'high', pr: 1.5, minPr: 0.7, shadows: 2048, post: true, loTex: false, load: 680, peds: 20, cars: 9, aniso: 8, body: [35, 80], car: [28, 90], carTris: [120000, 90000], bodyShade: 24, crowdShade: 85, carShade: 85, propShade: 50, small: 1.4, shadowEvery: 1 },
 }
 
 // 'auto' asks a short benchmark (core/benchmark.js), once per graphics card and browser
@@ -53,7 +53,7 @@ export class Renderer {
     this._fast = 0
     this.fps = 60
     r.setDrawingBufferSize(innerWidth, innerHeight, this.pr)
-    if (quality.post) this.post = new Post(r, 4)
+    if (quality.post) { this.post = new Post(r, 4); this.behind = r.behind = this.post.behind }
     this.resize()
     this.timer = new GpuTimer(r.getContext())
     window.addEventListener('resize', () => this.resize())
@@ -98,6 +98,7 @@ export class Renderer {
     if (this._resizeNext) { this._resizeNext = false; this.resize() }
     this.three.info.reset()
     this.instances.update(camera, this.focus)
+    this.behind?.update(camera)
     const timed = this.timer.begin()
     if (this.post) this.post.render(scene, camera, this.hurt)
     else this.three.render(scene, camera)

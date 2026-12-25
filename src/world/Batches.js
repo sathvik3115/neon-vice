@@ -149,7 +149,7 @@ export class Batches {
 
   // tile: { cells: [box...], batches: [{ strip, pos, nrm, uv, layer, index, runs: [first, count per cell...] }], shade }
   add(tile) {
-    const t = { boxes: tile.cells.map((b) => (b ? new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])) : null)), seen: new Uint8Array(tile.cells.length), any: false, d: 0, parts: new Map(), shade: tile.shade, slot: null }
+    const t = { boxes: tile.cells.map((b) => (b ? new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])) : null)), seen: new Uint8Array(tile.cells.length), hid: new Uint8Array(tile.cells.length), hidN: 0, inside: tile.inside, any: false, d: 0, parts: new Map(), shade: tile.shade, slot: null }
     t.box = new THREE.Box3()
     for (const b of t.boxes) if (b) t.box.union(b)
     for (const b of tile.batches) {
@@ -196,14 +196,16 @@ export class Batches {
     this.frame = n; this.eye = camera
     _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const e = camera.matrixWorld.elements, x = e[12], y = e[13], z = e[14], end = fog ? fog.far : 1e9, thick = end * 0.88, leaves = end * 0.8
+    const B = renderer.behind?.n && renderer.behind.camera === camera ? renderer.behind : null
     for (const t of this.tiles) {
       const b = t.box
       t.d = away(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z))
       t.any = t.d < this.reach && _frustum.intersectsBox(b)
       const deep = away(Math.max(x - b.min.x, b.max.x - x), Math.max(z - b.min.z, b.max.z - z)) > leaves
+      if (t.any && B && t.hidN !== B.n) this._hide(t, B)
       if (t.any) for (let i = 0; i < t.boxes.length; i++) {
         const c = t.boxes[i]
-        t.seen[i] = c && _frustum.intersectsBox(c) ? 1 : 0
+        t.seen[i] = c && !(B && t.hid[i] && !(t.hid[i] & B.fresh)) && _frustum.intersectsBox(c) ? 1 : 0
         if (!deep || !t.seen[i]) continue
         const d = away(Math.max(c.min.x - x, 0, x - c.max.x), Math.max(c.min.z - z, 0, z - c.max.z)), up = c.max.y - y
         if (d > thick && up < d * (d > end ? 0.07 : 0.045)) t.seen[i] = 0
@@ -211,6 +213,25 @@ export class Batches {
       }
     }
     this.tiles.sort(nearer)
+  }
+
+  // cells behind houses, asked once for every new depth map (core/Behind.js)
+  _hide(t, B) {
+    t.hidN = B.n
+    for (let i = 0; i < t.boxes.length; i++) { const c = t.boxes[i]; t.hid[i] = c ? B.hides(c.min.x, c.min.y, c.min.z, c.max.x, c.max.y, c.max.z) || this._within(t.inside?.[i], B) : 0 }
+  }
+
+  // hidden when all that stands in it is. The part that was seen last is asked first.
+  _within(a, B) {
+    if (!a) return 0
+    let sides = 16
+    for (let o = 0; o < a.length; o += 6) {
+      const h = B.hides(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5])
+      if (h) { sides |= h; continue }
+      if (o) for (let k = 0; k < 6; k++) { const v = a[k]; a[k] = a[o + k]; a[o + k] = v }
+      return 0
+    }
+    return sides
   }
 
   _fill(s) {

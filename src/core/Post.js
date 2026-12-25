@@ -3,11 +3,13 @@
 import * as THREE from 'three'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
+import { Behind } from './Behind.js'
 
 export class Post {
   constructor(renderer, samples) {
     this.r = renderer
-    this.scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples })
+    this.scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) })
+    this.behind = new Behind(renderer, this.scene.depthTexture)
     this.bloom = new Glow(new THREE.Vector2(4, 4), 0.32, 0.55, 0.92)
     this.uniforms = { tScene: { value: this.scene.texture }, tGlow: { value: this.bloom.result }, uGlow: { value: 1 }, uVignette: { value: 0.22 }, uSat: { value: 1.1 }, uHurt: { value: 0 } }
     this.last = new FullScreenQuad(new THREE.ShaderMaterial({
@@ -36,6 +38,7 @@ export class Post {
     const r = this.r
     r.setRenderTarget(this.scene)
     r.render(scene, camera)
+    this.behind.capture(camera)
     this.uniforms.uGlow.value = this.bloom.enabled ? 1 : 0
     if (this.bloom.enabled) this.bloom.draw(r, this.scene.texture)
     this.uniforms.uHurt.value = hurt

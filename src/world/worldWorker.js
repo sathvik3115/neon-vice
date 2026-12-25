@@ -42,6 +42,25 @@ function cut(parts) {
   return boxes
 }
 
+// Tight boxes round what stands in each cell, for the question whether houses hide it: a tree in one corner does not
+// make the whole cell as high as itself. Large pieces, mostly ground, get a box of their own.
+const SPOTS = 4
+function spots(parts, boxes) {
+  const m = SPOTS * SPOTS + 1, all = boxes.map((b) => b && new Float32Array(m * 6).map((_, i) => (i % 6 < 3 ? Infinity : -Infinity)))
+  for (const { pos, index, runs } of parts) for (let k = 0; k < boxes.length; k++) {
+    const b = boxes[k], w = b && Math.max(1, b[3] - b[0]), l = b && Math.max(1, b[5] - b[2]), big = b && Math.max(w, l) / SPOTS * 1.2
+    for (let t = runs[2 * k], e = t + runs[2 * k + 1]; t < e; t += 3) {
+      const p = index[t] * 3, q = index[t + 1] * 3, r = index[t + 2] * 3
+      const x0 = Math.min(pos[p], pos[q], pos[r]), x1 = Math.max(pos[p], pos[q], pos[r]), z0 = Math.min(pos[p + 2], pos[q + 2], pos[r + 2]), z1 = Math.max(pos[p + 2], pos[q + 2], pos[r + 2])
+      const i = x1 - x0 > big || z1 - z0 > big ? m - 1 : Math.min(SPOTS - 1, ((x0 + x1) / 2 - b[0]) / w * SPOTS | 0) + SPOTS * Math.min(SPOTS - 1, ((z0 + z1) / 2 - b[2]) / l * SPOTS | 0)
+      const a = all[k], o = i * 6
+      a[o] = Math.min(a[o], x0); a[o + 1] = Math.min(a[o + 1], pos[p + 1], pos[q + 1], pos[r + 1]); a[o + 2] = Math.min(a[o + 2], z0)
+      a[o + 3] = Math.max(a[o + 3], x1); a[o + 4] = Math.max(a[o + 4], pos[p + 1], pos[q + 1], pos[r + 1]); a[o + 5] = Math.max(a[o + 5], z1)
+    }
+  }
+  return all.map((a) => { if (!a) return null; const out = []; for (let i = 0; i < a.length; i += 6) if (a[i] <= a[i + 3]) out.push(...a.subarray(i, i + 6)); return Float32Array.from(out) })
+}
+
 // What casts shadows: every solid sheet in one piece, positions only. The shadow map draws the sides that face away from
 // the sun, so level ground and flat roofs seen from above never show in it and are left out.
 function shadeOf(parts) {
@@ -103,7 +122,7 @@ async function loadTile({ url, key }) {
     colVerts += b.vcount; colTris += tris
     out.push({ strip: b.strip, pos, nrm, uv, layer, index })
   }
-  const cells = cut(out), shade = shadeOf(out.filter(p => !strips[p.strip].cutout))
+  const cells = cut(out), inside = spots(out, cells), shade = shadeOf(out.filter(p => !strips[p.strip].cutout))
   for (const p of out) transfer.push(p.pos.buffer, p.nrm.buffer, p.uv.buffer, p.layer.buffer, p.index.buffer, p.runs.buffer)
   transfer.push(shade.pos.buffer, shade.index.buffer, shade.runs.buffer)
 
@@ -131,7 +150,7 @@ async function loadTile({ url, key }) {
     collision = { pos: cpos, surf: csurf, index: ser.index, roots: ser.roots }
     transfer.push(cpos.buffer, csurf.buffer, ser.index.buffer, ...ser.roots)
   }
-  return [{ key, batches: out, cells, shade, collision }, transfer]
+  return [{ key, batches: out, cells, inside, shade, collision }, transfer]
 }
 
 async function loadStrip({ url, size, cols, n }) {
