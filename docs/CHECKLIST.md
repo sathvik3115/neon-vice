@@ -4,23 +4,23 @@ The owner's feature list, tracked. `[x]` live, `[~]` partly there, `[ ]` not yet
 builder carries it (P1 to P6 follow the owner's priority order). The lead session keeps this file current.
 
 ## 1. Player movement and character physics
-- [~] Realistic walking, jogging, sprinting and stopping animations (P1 move, chars)
-- [ ] Smooth acceleration and deceleration while running (P1 move)
-- [ ] Character momentum and inertia (P1 move)
-- [ ] Realistic turning and direction changes (P1 move)
-- [~] Jumping with proper landing physics (P1 move)
-- [~] Crouching and stealth movement (P1 move)
-- [ ] Climbing ladders and fences (P1 move)
-- [ ] Vaulting over walls and obstacles (P1 move)
-- [ ] Mantling onto ledges and rooftops (P1 move)
-- [ ] Sliding under obstacles (P1 move)
-- [ ] Falling and ragdoll physics (P1 move, chars)
-- [ ] Different animations for walking on different surfaces (P1 move)
+- [x] Realistic walking, jogging, sprinting and stopping animations
+- [x] Smooth acceleration and deceleration while running
+- [x] Character momentum and inertia
+- [x] Realistic turning and direction changes
+- [x] Jumping with proper landing physics
+- [x] Crouching and stealth movement
+- [x] Climbing ladders and fences
+- [x] Vaulting over walls and obstacles
+- [x] Mantling onto ledges and rooftops
+- [x] Sliding under obstacles
+- [x] Falling and ragdoll physics
+- [~] Different animations for walking on different surfaces (P1 move)
 - [x] Footstep sounds based on surface material
-- [ ] Character reacting to collisions with objects (P1 move)
-- [~] Swimming and underwater movement (P1 move)
-- [ ] Getting injured and limping (P1 move)
-- [ ] Context-sensitive movement animations (P1 move)
+- [x] Character reacting to collisions with objects
+- [x] Swimming and underwater movement
+- [x] Getting injured and limping
+- [x] Context-sensitive movement animations
 
 ## 2. Character interactions with the world
 - [ ] Open and close doors manually (P3 interiors)
@@ -31,7 +31,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Sit on chairs, benches and sofas (P1 peds, P3 interiors)
 - [ ] Sleep on beds (P3 interiors: safehouse save)
 - [ ] Use elevators (P3 interiors)
-- [~] Use stairs naturally (P1 move)
+- [x] Use stairs naturally
 - [ ] Interact with computers and terminals (P3 interiors)
 - [ ] Use vending machines (P3 economy)
 - [ ] Buy food and drinks (P3 economy)
@@ -65,17 +65,17 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] NPCs arguing and having conversations (P1 peds)
 - [ ] NPCs reacting to weather (P1 peds, weather)
 - [ ] NPCs entering and exiting buildings (P3 interiors)
-- [ ] NPCs getting into vehicles (P1 traffic, peds)
+- [~] NPCs getting into vehicles (P1 traffic, peds)
 - [x] NPCs having different clothing and appearances
 - [ ] NPCs remembering recent interactions with the player (P4 memory)
 
 ## 4. Vehicle system and driving
-- [~] Enter and exit vehicles with animations (P1 move)
+- [x] Enter and exit vehicles with animations
 - [~] Different vehicle classes: sports, sedan, SUV, bikes, trucks (cars live; bikes and trucks P2 cars)
-- [~] Realistic vehicle acceleration and braking (P1 traffic)
-- [ ] Vehicle weight and suspension (P1 traffic)
-- [~] Realistic steering and tyre grip (P1 traffic)
-- [~] Vehicle drifting and handbrake turns (P1 traffic)
+- [x] Realistic vehicle acceleration and braking
+- [x] Vehicle weight and suspension
+- [x] Realistic steering and tyre grip
+- [x] Vehicle drifting and handbrake turns
 - [x] Vehicle collisions with other cars
 - [ ] Car deformation and damage (P2 cars)
 - [ ] Broken windows and headlights (P2 cars)
@@ -87,12 +87,12 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [~] Functional reverse lights and brake lights (brake lights live)
 - [ ] Functional doors and boots (P2 cars)
 - [x] Vehicle radio
-- [~] Vehicle theft and hot-wiring (P1 traffic: carjacking)
+- [x] Vehicle theft and hot-wiring
 - [x] Vehicle destruction and explosions
 - [ ] Vehicle repair at garages (P3 economy)
 - [ ] Vehicle customisation (P3 economy)
-- [ ] NPC-controlled vehicles (P1 traffic)
-- [ ] Traffic rules and traffic lights (P1 traffic)
+- [x] NPC-controlled vehicles
+- [x] Traffic rules and traffic lights
 - [x] Parking and roadside vehicle spawning
 - [ ] Motorcycles with rider animations (P2 cars, chars)
 - [ ] Boats and water vehicles (P2 cars)
@@ -121,10 +121,10 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Weapon inventory and ammunition management
 
 ## 6. Ragdoll, physics and destruction
-- [ ] Full-body ragdoll physics (P1 chars, P2 props)
-- [ ] Characters falling naturally after impacts (P2)
+- [x] Full-body ragdoll physics
+- [x] Characters falling naturally after impacts
 - [ ] Physics-based collision reactions (P2)
-- [ ] Characters stumbling after being pushed (P1 move)
+- [x] Characters stumbling after being pushed
 - [ ] Objects falling when hit (P2 props)
 - [ ] Furniture moving when pushed (P2 props)
 - [ ] Breakable glass (P2 props)
@@ -133,14 +133,14 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Objects rolling and bouncing naturally (P2 props)
 - [ ] Explosive force affecting nearby objects (P2 props)
 - [ ] Vehicles pushing objects (P2 props)
-- [ ] Physical interaction between characters (P1 move)
+- [~] Physical interaction between characters (P1 move)
 - [ ] Dynamic rope and chain physics (P5)
 - [ ] Objects settling naturally after falling (P2 props)
 - [ ] Different material-based impact reactions (P2 props)
 
 ## 7. Police, wanted level and law enforcement
 - [~] Wanted-level system, 1 to 6 stars (5 live; P3 police)
-- [ ] Police patrol vehicles (P1 traffic, P3 police)
+- [~] Police patrol vehicles (P1 traffic, P3 police)
 - [~] Police officers walking around (P3 police)
 - [x] Police responding to crimes
 - [~] Police chasing the player (on foot live; cars P3 police)
@@ -164,7 +164,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Wind affecting trees and vegetation (P1 env)
 - [ ] Moving clouds (P1 env)
 - [x] Dynamic shadows
-- [ ] Traffic lights with functional logic (P1 traffic)
+- [x] Traffic lights with functional logic
 - [ ] Streetlights turning on at night (P1 env)
 - [ ] Animated shop signs (P1 env)
 - [ ] Neon lighting (P1 env)
@@ -198,7 +198,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Functional doors and elevators (P3 interiors)
 - [ ] NPCs inside buildings (P3 interiors)
 - [ ] Functional shop counters (P3 economy)
-- [~] Rooftop access (P1 move: climbing)
+- [x] Rooftop access
 - [ ] Multi-floor navigation (P3 interiors)
 - [ ] Different interior lighting (P3 interiors)
 - [ ] Interior-specific ambient audio (P3 audio)
@@ -244,15 +244,15 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Mission consequences affecting the world (P4)
 
 ## 12. Character customisation and progression
-- [ ] Different clothing outfits (P1 chars, P3 economy)
-- [ ] Hairstyles and facial hair (P1 chars)
-- [ ] Accessories and glasses (P1 chars)
-- [ ] Tattoos (P1 chars)
-- [ ] Character body customisation (P1 chars)
+- [~] Different clothing outfits (P1 chars, P3 economy)
+- [~] Hairstyles and facial hair (P1 chars)
+- [~] Accessories and glasses (P1 chars)
+- [~] Tattoos (P1 chars)
+- [~] Character body customisation (P1 chars)
 - [ ] Skill progression (P4 progression)
 - [ ] Driving skills (P4 progression)
 - [ ] Weapon skills (P4 progression)
-- [~] Stamina and health (P1 move)
+- [x] Stamina and health
 - [~] Inventory system (weapons live; items P3 economy)
 - [x] Character animations changing with equipment
 - [ ] Save and load player progress (P3 missions)
@@ -260,16 +260,16 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 ## 13. Camera and cinematic experience
 - [x] Smooth third-person follow camera
 - [x] Camera collision avoidance
-- [ ] Camera lag and inertia (P1 move)
-- [ ] Camera adjustments during running (P1 move)
-- [~] Camera adjustments during combat (P1 move)
-- [ ] Different vehicle cameras (P1 move)
-- [ ] Cinematic mission cameras (P1 move)
-- [ ] Smooth transitions between walking and driving (P1 move)
+- [x] Camera lag and inertia
+- [x] Camera adjustments during running
+- [x] Camera adjustments during combat
+- [x] Different vehicle cameras
+- [x] Cinematic mission cameras
+- [x] Smooth transitions between walking and driving
 - [x] Camera shake during explosions
-- [~] Camera response to nearby impacts (P1 move)
-- [ ] First-person camera option (P1 move)
-- [ ] Interior camera behaviour (P1 move)
+- [x] Camera response to nearby impacts
+- [x] First-person camera option
+- [~] Interior camera behaviour (P1 move)
 
 ## 14. Audio and immersion
 - [x] 3D positional audio
@@ -332,7 +332,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Simplified collision meshes
 - [~] Physics simulation only for nearby objects (P2, P6)
 - [x] NPC simulation using different levels of detail
-- [ ] Traffic simulation with lightweight AI (P1 traffic)
+- [x] Traffic simulation with lightweight AI
 - [ ] Background NPC simulation using simplified logic (P4)
 - [x] Texture compression
 - [x] Shadow quality scaling
