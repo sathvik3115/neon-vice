@@ -2,6 +2,8 @@
 import { fetchAsset } from '../../core/assets.js'
 import { ATLAS } from './version.js'
 import { decode, paint, landPath, SEA } from './atlas.js'
+// inlined into the bundle: a separate file would be one more download from the slow host, after the game is already up
+import TilerWorker from './tiler.worker.js?worker&inline'
 
 export const PX = 512
 const LEVELS = [0.25, 0.5, 1, 2, 4, 8]     // points a metre
@@ -34,12 +36,12 @@ export class Tiles {
   _start(d) {
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return
     try {
-      const w = new Worker(new URL('./tiler.worker.js', import.meta.url), { type: 'module' })
+      const w = new TilerWorker()
       w.onmessage = ({ data }) => { this.sent--; if (data.bmp) this._put(data.key, data.bmp); else this._self(); this._send() }
       w.onerror = (e) => { console.warn('[map] tiles', e.message || 'worker failed'); this._self() }
       w.postMessage({ atlas: d })
       this.worker = w
-      // the worker's own file may never arrive on a bad line: then the page draws the tiles itself
+      // a worker that never answers (blocked by a browser setting, say): then the page draws the tiles itself
       setTimeout(() => { if (this.worker === w && !this.map.size) { console.warn('[map] tiles', 'worker silent'); this._self() } }, 8000)
     } catch { this.worker = null }
   }
