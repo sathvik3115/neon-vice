@@ -66,6 +66,8 @@ export const beatModes = {
       S.say('hello', n)
       return
     }
+    // peds: a player talks to them (city/talk.js)
+    if (c.do === 'hear') { stop(n); n.emote = c.beatT > c.hearT ? c.nod : null; n.gaze = c.pal; if (c.pal?.alive) turn(n, c.pal.pos, dt, npcs); if (c.beatT <= 0 || !c.pal?.alive || dist(c.pal.pos, n.pos) > 7) { c.do = null; c.pal = null; n.gaze = null; n.emote = null } return }
     if (c.do === 'watch') { stop(n); n.yaw += Math.sin(S.game.time * 0.6 + n.seed) * 0.35 * dt; if (c.beatT <= 0) { c.do = null; n.emote = null } return }
     const r = R(), pal = r < 0.35 ? near(S, n, 11) : null
     if (pal) { c.do = 'talk'; c.pal = pal; c.beatT = 7 + R() * 7; return }

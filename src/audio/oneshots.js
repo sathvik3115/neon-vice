@@ -1,11 +1,12 @@
 // Every one-shot effect. A recipe draws into `out` from time t; the bank renders the variants
 // to buffers once and scales each to peak 1, so `level` is the real loudness control.
-import { RATE, rng, mtof, gain, filter, shaper, panner, tone, hiss, fm, noises } from './dsp.js'
-import { renderSound } from './render.js'
+import { mtof, gain, filter, shaper, panner, tone, hiss, fm } from './dsp.js'
+import { Bank } from './bank.js'
 import { metal, click, voice, brass, kick, gated, snare, tom, room } from './parts.js'
 import { MORE } from './more.js'
 import { ACTION } from './action.js'
 import { TOWN } from './town.js'
+import { WAVE5 } from './wave5.js'
 
 function gun(c, o, t, r, s) {
   const j = 0.94 + r() * 0.12
@@ -196,7 +197,7 @@ for (const k in STEPS) add('step:' + k, STEPS[k])
 export const STEP_OF = ['step:hard', 'step:tarmac', 'step:pave', 'step:grass', 'step:sand', 'step:dirt', 'step:water', 'step:tarmac']
 export const FLOORS = { wood: 'step:wood', tile: 'step:tile', carpet: 'step:carpet' }
 
-Object.assign(SOUNDS, MORE, ACTION, TOWN)
+Object.assign(SOUNDS, MORE, ACTION, TOWN, WAVE5)
 
 // names whose recipe depends on the options passed to play()
 const heavy = (v) => (v === 'heavy' || v === 'large' || v === 'big' || (typeof v === 'number' && v > 0.5) ? 1 : 0)
@@ -215,31 +216,12 @@ export const ROUTE = {
 // what a place sounds like is added to these by Audio.js
 export const TAILS = { pistol: [1, 1], smg: [0.7, 1.25], shotgun: [1, 0.74], rifle: [1, 0.9], explosionSmall: [1, 0.66], explosion: [1, 0.5] }
 
-export const LATEST_NAMES = [...Object.keys(ACTION), ...Object.keys(TOWN)]
+export const LATEST_NAMES = [...Object.keys(ACTION), ...Object.keys(TOWN), ...Object.keys(WAVE5)]
 export const PUBLIC_NAMES = ['pistol', 'smg', 'shotgun', 'rifle', 'empty', 'reload', 'punch', 'step', 'land', 'hurt', 'death', 'pickup', 'cash', 'door', 'horn', 'crash', 'thud', 'explosion', 'splash', 'siren', 'objective', 'missionStart', 'missionPassed', 'missionFailed', 'click', 'hover']
 
-const FIRST = ['click', 'hover', 'pistol', 'smg', 'rifle', 'shotgun', 'step:hard', 'step:tarmac', 'step:pave', 'door', 'missionStart']
-
-const seedOf = (name, v) => { let s = 17 + v * 7919; for (let i = 0; i < name.length; i++) s = (s * 31 + name.charCodeAt(i)) | 0; return s }
+// made first and never dropped
+const FIRST = ['click', 'hover', 'pistol', 'smg', 'rifle', 'shotgun', 'empty', 'reload', 'step:hard', 'step:tarmac', 'step:pave', 'punch', 'land', 'hurt', 'door', 'thud', 'pickup', 'horn', 'tail:open', 'tail:room']
 
 let _bank = null
-// Map name -> AudioBuffer[]. Everyday sounds fill in at load (`ready`), `lazy` ones on first use through want().
-export function bank() {
-  if (_bank) return _bank
-  const map = new Map(), jobs = new Map()
-  noises()
-  map.want = (name) => {
-    if (!jobs.has(name)) jobs.set(name, (async () => {
-      const d = SOUNDS[name]
-      for (let v = 0; v < (d.n || 1); v++) {
-        try { const b = await renderSound(d, seedOf(name, v)); if (!map.has(name)) map.set(name, []); map.get(name).push(b) } catch (e) { map.error = e }
-      }
-      return map.get(name)
-    })())
-    return jobs.get(name)
-  }
-  const names = [...FIRST, ...Object.keys(SOUNDS).filter((n) => !FIRST.includes(n) && !SOUNDS[n].lazy)]
-  map.ready = (async () => { for (const n of names) await map.want(n); return map })()
-  map.all = () => Promise.all(Object.keys(SOUNDS).map((n) => map.want(n)))
-  return (_bank = map)
-}
+// name -> AudioBuffer[], see bank.js
+export const bank = () => (_bank ||= new Bank(SOUNDS, FIRST))

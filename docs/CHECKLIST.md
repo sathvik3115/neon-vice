@@ -80,7 +80,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Car deformation and damage (P2 cars)
 - [x] Broken windows and headlights (P2 cars)
 - [x] Tyre punctures (P2 cars)
-- [~] Vehicle engine overheating (P2 cars)
+- [x] Vehicle engine overheating (polish cars; gauge, steam, power loss)
 - [x] Vehicle fuel system (P2 cars)
 - [x] Vehicle horn
 - [x] Working headlights and indicators (headlights live; indicators P2 cars)
@@ -134,7 +134,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Explosive force affecting nearby objects (P2 props)
 - [x] Vehicles pushing objects (P2 props)
 - [x] Physical interaction between characters
-- [ ] Dynamic rope and chain physics (P5)
+- [x] Dynamic rope and chain physics (polish cars; tow cable, crane loads, hanging signs, mooring lines)
 - [x] Objects settling naturally after falling (P2 props)
 - [x] Different material-based impact reactions (P2 props)
 
@@ -219,7 +219,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Mission rewards (P3 missions)
 - [x] Fines and expenses (P3 police)
 - [x] Passive income from owned businesses (P3 economy)
-- [~] Robbable stores and banks (P3 economy)
+- [x] Robbable stores and banks (polish peds; tills saved and shared)
 
 ## 11. Missions, storyline and side activities
 - [x] Main storyline missions (three staged missions live; story P3 missions)
@@ -237,7 +237,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Treasure hunting (P3 missions)
 - [x] Property-related missions (P3 economy)
 - [x] Random world events (P4 events)
-- [~] Dynamic mission locations (P3 missions)
+- [x] Dynamic mission locations (polish chars; lobby missions and phone jobs vary their places)
 - [x] Mission checkpoints
 - [x] Mission failure and restart (P3 missions)
 - [x] Dialogue and cutscenes (P3 missions)
@@ -245,15 +245,15 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 
 ## 12. Character customisation and progression
 - [x] Different clothing outfits (P1 chars, P3 economy)
-- [~] Hairstyles and facial hair (P1 chars)
-- [~] Accessories and glasses (P1 chars)
-- [~] Tattoos (P1 chars)
-- [~] Character body customisation (P1 chars)
+- [x] Hairstyles and facial hair (polish chars)
+- [x] Accessories and glasses (polish chars)
+- [x] Tattoos (polish chars)
+- [x] Character body customisation (polish chars)
 - [x] Skill progression (P4 progression)
 - [x] Driving skills (P4 progression)
 - [x] Weapon skills (P4 progression)
 - [x] Stamina and health
-- [~] Inventory system (weapons live; items P3 economy)
+- [x] Inventory system (polish ui; weapons, food, keys, things)
 - [x] Character animations changing with equipment
 - [x] Save and load player progress (P3 missions)
 
@@ -338,7 +338,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Shadow quality scaling
 - [x] Dynamic resolution scaling
 - [x] Adaptive graphics settings
-- [~] Object pooling (P6)
+- [x] Object pooling (polish cars; hot paths of shots, sparks, debris, pickups)
 - [x] Asynchronous asset loading
 - [x] Asset streaming and caching
 - [x] Frame-rate monitoring and adaptive performance

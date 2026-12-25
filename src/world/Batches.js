@@ -69,7 +69,7 @@ class Free {
 }
 
 // vertices and indices of many pieces in one geometry
-class Arena {
+export class Arena {
   constructor(mesh, layout, vertices, indices) {
     this.mesh = mesh; this.layout = layout
     this.v = new Free(vertices); this.i = new Free(indices)
@@ -142,7 +142,7 @@ export class Batches {
     mesh.receiveShadow = true
     mesh.userData.cutout = cutout
     mesh.visible = false
-    mesh.onBeforeRender = (r, scene, camera) => { this._look(r, camera); this._fill(this.sheets[id]) }
+    mesh.onBeforeRender = (r, scene, camera) => { this._look(r, camera, scene.fog); this._fill(this.sheets[id]) }
     this.group.add(mesh)
     this.sheets[id] = { mesh, arena: null, parts: 0 }
   }
@@ -188,17 +188,27 @@ export class Batches {
   }
 
   // once per picture: what does this camera see, nearest tiles first
-  _look(renderer, camera) {
+  // Fog hides the ground and low houses at the very end, and leaves of trees a little before that; only what stands up
+  // against the sky is still drawn there.
+  _look(renderer, camera, fog) {
     const n = renderer.info.render.frame
     if (n === this.frame && camera === this.eye) return
     this.frame = n; this.eye = camera
     _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const e = camera.matrixWorld.elements, x = e[12], z = e[14]
+    const e = camera.matrixWorld.elements, x = e[12], y = e[13], z = e[14], end = fog ? fog.far : 1e9, thick = end * 0.88, leaves = end * 0.8
     for (const t of this.tiles) {
       const b = t.box
-      t.d = Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z))
+      t.d = away(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z))
       t.any = t.d < this.reach && _frustum.intersectsBox(b)
-      if (t.any) for (let i = 0; i < t.boxes.length; i++) t.seen[i] = t.boxes[i] && _frustum.intersectsBox(t.boxes[i]) ? 1 : 0
+      const deep = away(Math.max(x - b.min.x, b.max.x - x), Math.max(z - b.min.z, b.max.z - z)) > leaves
+      if (t.any) for (let i = 0; i < t.boxes.length; i++) {
+        const c = t.boxes[i]
+        t.seen[i] = c && _frustum.intersectsBox(c) ? 1 : 0
+        if (!deep || !t.seen[i]) continue
+        const d = away(Math.max(c.min.x - x, 0, x - c.max.x), Math.max(c.min.z - z, 0, z - c.max.z)), up = c.max.y - y
+        if (d > thick && up < d * (d > end ? 0.07 : 0.045)) t.seen[i] = 0
+        else if (d > leaves) t.seen[i] = 2 // without leaves
+      }
     }
     this.tiles.sort(nearer)
   }
@@ -209,11 +219,11 @@ export class Batches {
     for (const t of this.tiles) {
       if (!t.any) continue
       const p = t.parts.get(id)
-      if (p) this._runs(m, p.runs, p.slot.i, t.seen)
+      if (p) this._runs(m, p.runs, p.slot.i, t.seen, m.userData.cutout ? 1 : 2)
     }
   }
 
-  _runs(mesh, runs, at, seen) { for (let i = 0; i < seen.length; i++) if (seen[i] && runs[2 * i + 1]) mesh.range(at + runs[2 * i], runs[2 * i + 1]) }
+  _runs(mesh, runs, at, seen, most) { for (let i = 0; i < seen.length; i++) if (seen[i] && seen[i] <= most && runs[2 * i + 1]) mesh.range(at + runs[2 * i], runs[2 * i + 1]) }
 
   _cast(light) {
     this.shade.reset()
@@ -227,3 +237,4 @@ export class Batches {
   dispose() { for (const s of this.sheets) s?.mesh.geometry.dispose(); this.shade.geometry.dispose() }
 }
 const nearer = (a, b) => a.d - b.d
+const away = (x, z) => Math.sqrt(x * x + z * z) // Math.hypot makes an object for every number

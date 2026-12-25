@@ -36,6 +36,8 @@ export class Stage {
     this.canvas?.remove()
   }
 
+  view(name) { this.api?.view?.(name) }
+
   look(id) { if (this.host) this.api?.setLook(id) }
 
   // Frees the 3D context while a match runs; the next mount builds a new one.

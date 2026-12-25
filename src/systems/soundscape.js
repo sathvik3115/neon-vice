@@ -1,10 +1,14 @@
 // Turns what happens in the game into sound, so that no other system has to know the names. Every machine listens for itself.
 // The parts live in soundscape/: fight.js (bullets, blows, grenades), cars.js (damage, alarms, services), city.js (rooms,
-// crowds, gangs, world events). game.audio does the playing.
+// crowds, gangs, world events), works.js (machines, water, big buildings), year.js (special days, storms, food stands),
+// tale.js (music for the story). game.audio does the playing.
 import { addStrings, t } from '../ui/i18n.js'
 import { Fight } from './soundscape/fight.js'
 import { Cars } from './soundscape/cars.js'
 import { City } from './soundscape/city.js'
+import { Works } from './soundscape/works.js'
+import { Year } from './soundscape/year.js'
+import { Tale } from './soundscape/tale.js'
 
 addStrings('en', { 'audio.police': 'Police radio', 'audio.ambulance': 'Ambulance radio', 'audio.fire': 'Fire brigade radio' })
 addStrings('nl', { 'audio.police': 'Politieradio', 'audio.ambulance': 'Ambulanceradio', 'audio.fire': 'Brandweerradio' })
@@ -16,7 +20,7 @@ export default class Soundscape {
 
   constructor(game) {
     this.game = game
-    this.parts = [new Fight(this), new Cars(this), new City(this)]
+    this.parts = [new Fight(this), new Cars(this), new City(this), new Works(this), new Year(this), new Tale(this)]
     this.offs = []; this.later = []; this.on = false; this.ms = 0
     this.onKey = (e) => this._key(e)
   }

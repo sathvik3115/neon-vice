@@ -6,7 +6,7 @@ const _v = new THREE.Vector3()
 const _local = new THREE.Vector3()
 const _gr = {}
 
-export const TEAM_COLOR = { 1: 0x19d3ff, 2: 0xff3d7f }
+export const TEAM_COLOR = { 1: 0xff3d7f, 2: 0x19d3ff } // ui: Flamingos pink, Kingfishers cyan, as in every menu
 
 // Anything humanoid in the world: local player, remote players, pedestrians, enemies, police.
 export class Actor {

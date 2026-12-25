@@ -161,6 +161,17 @@ an existing game or a real company.
 | Indoors: fire stations (`game.places.fireStations`), malls (`mall-1`, `mallSmall-1`), rooms with floors (`room.route`), police indoors, doorbells, garage doors, indoor camera, gait per surface | `src/systems/interiors/**`, `police/indoors.js`, `src/game/move/gait.js`, `CameraRig.js` | `interiors-handover.md` |
 | Street life: `game.vendors`, `game.residents` (420 records that become actors near a player), conversations, chases without the player, guests' reputation | `src/systems/vendors.js`, `residents.js` and folders, `src/systems/peds/**` | `peds-handover.md` |
 
+### Built in the polish wave
+
+| Thing | Where | Note to read |
+| --- | --- | --- |
+| Character customisation: 28 options (`src/chars/custom.js`), editor on the character screen, barbers and tattoo parlours, looks saved and sent to other players | `src/chars/**`, `src/ui/screens/customise.js`, `src/systems/economy/parlours.js` | `chars-handover.md` |
+| Mission places that vary, story scenes cleared of weather and calendar events, match teams named Flamingos and Kingfishers | `src/game/Missions.js`, `src/systems/story/**` | `story-handover.md` |
+| Hold-ups: `economy.holdups` (tills decided by the host, saved and shared), events `holdUp` (start, alarm, gun) and `robbed` with `alarm`; officers answer talk; ice cream van in traffic | `src/systems/economy/holdups.js`, `vendors/**`, `city/talk.js`, `police/beat.js` | `peds-handover.md` |
+| Engine heat (`vehicle.temp`, 1 is boiling), ropes (`game.ropes`: tow trucks, crane loads, signs, mooring lines), pooled effects (`src/core/Slots.js`), police after roadblocks | `src/game/vehicles/Engine.js`, `src/game/Ropes.js`, `src/systems/ropes.js` | `perf-handover.md`, second pass |
+| Sound: buffers made on demand and dropped when unheard (`src/audio/bank.js`), wave 5 and story sounds, music moods `scene`, `tension`, `chase`, `finale` | `src/audio/**`, `src/systems/soundscape/**` | `audio-handover.md` |
+| Interface: inventory (`ui.bag`, key `I`), news and calendar on the phone, map icons for wave 5 places, engine heat bar, results in each player's language | `src/ui/**` | `ui-handover.md` |
+
 ## Reporting
 
 End with: what works (and how you checked it), what does not, every file you touched, every hook you needed that

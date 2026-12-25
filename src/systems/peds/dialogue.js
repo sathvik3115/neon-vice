@@ -105,6 +105,14 @@ const TALK = {
 }
 // answers to a player: re.<kind>
 const RE = {
+  cophi: [['Morning, noon or night: behave.', 'Ochtend, middag of avond: gedraag je.'], ['Move along, nothing to see. Yet.', 'Doorlopen, niets te zien. Nog niet.'], ['Quiet shift. Keep it that way.', 'Rustige dienst. Hou dat zo.'], ['NVPD. How can I help?', 'NVPD. Waarmee kan ik helpen?']],
+  copfond: [['There is our helper! The coffee is on me.', 'Daar is onze helper! De koffie is van mij.'], ['The station still talks about what you did.', 'Op het bureau hebben ze het nog over wat jij deed.']],
+  copcold: [['I know your face. From the wall at the station.', 'Ik ken jouw gezicht. Van de muur op het bureau.'], ['Hands where I can see them. And walk on.', 'Handen waar ik ze kan zien. En doorlopen.']],
+  copwarn: [['Say that again and you explain it at the station.', 'Zeg dat nog eens en je legt het uit op het bureau.'], ['That was your one free insult.', 'Dat was je ene gratis belediging.']],
+  copfine: [['That is it. Insulting an officer!', 'Nu is het genoeg. Belediging van een agent!'], ['Right, that will cost you!', 'Goed, dat gaat je geld kosten!']],
+  copcalm: [['Nothing on the radio. Enjoy it while it lasts.', 'Niets op de radio. Geniet ervan zolang het duurt.'], ['All quiet here. I do not trust it.', 'Alles rustig hier. Ik vertrouw het niet.']],
+  copnews: [['You did not hear it from me. {what}.', 'Je hebt het niet van mij. {what}.'], ['Busy day in {zone}. {what}.', 'Drukke dag in {zone}. {what}.']],
+  copfear: [['People in {zone} are scared. We walk extra rounds here.', 'De mensen in {zone} zijn bang. Wij lopen hier extra rondes.']],
   greet: [['Hello to you too.', 'Jij ook hallo.'], ['Hi. Do I know you?', 'Hoi. Ken ik jou?'], ['Good day!', 'Goeiedag!'], ['Hey. Nice shirt.', 'Hé. Leuk shirt.'], ['All good here. You?', 'Alles goed hier. Met jou?']],
   again: [['Hello again.', 'Hallo, daar ben je weer.'], ['You said that already.', 'Dat zei je al.'], ['Still hello.', 'Nog steeds hallo.']],
   tourist: [['Hello! We are here for a week!', 'Hallo! Wij zijn hier een week!'], ['Oh, a real local!', 'O, een echte inwoner!']],
@@ -134,7 +142,7 @@ export const TURNS = {}, ANSWERS = {}
 for (const k in TALK) { TURNS[k] = TALK[k].map(s => s.length); TALK[k].forEach((s, i) => s.forEach(([a, b], n) => { en[`talk.${k}.${i}.${n}`] = a; nl[`talk.${k}.${i}.${n}`] = b })) }
 for (const k in RE) { ANSWERS[k] = RE[k].length; RE[k].forEach(([a, b], i) => { en[`re.${k}.${i}`] = a; nl[`re.${k}.${i}`] = b }) }
 const UI = {
-  talk: ['Talk', 'Praten'], talkto: ['Talk to {name}', 'Praat met {name}'], stranger: ['A passer-by', 'Een voorbijganger'], sub: ['What do you say?', 'Wat zeg je?'], where: ['Where do you want to go?', 'Waar wil je heen?'],
+  talk: ['Talk', 'Praten'], officer: ['Police officer', 'Politieagent'], tocop: ['Talk to the officer', 'Praat met de agent'], trouble: ['Any trouble around here?', 'Is er iets aan de hand hier?'], talkto: ['Talk to {name}', 'Praat met {name}'], stranger: ['A passer-by', 'Een voorbijganger'], sub: ['What do you say?', 'Wat zeg je?'], where: ['Where do you want to go?', 'Waar wil je heen?'],
   hi: ['Say hello', 'Groeten'], insult: ['Insult', 'Beledigen'], ask: ['Ask the way', 'De weg vragen'], give: ['Give the flowers', 'De bloemen geven'], bye: ['Never mind', 'Laat maar'], marked: ['Marked on your map: {place}', 'Op je kaart gezet: {place}'],
   'to.food': ['Something to eat', 'Iets te eten'], 'to.hospital': ['A hospital', 'Een ziekenhuis'], 'to.police': ['The police station', 'Het politiebureau'], 'to.guns': ['A gun shop', 'Een wapenwinkel'], 'to.clothes': ['A clothes shop', 'Een kledingwinkel'], 'to.bank': ['A bank', 'Een bank'], 'to.night': ['A bar or club', 'Een bar of club'],
   'dir.0': ['north', 'noorden'], 'dir.1': ['north-east', 'noordoosten'], 'dir.2': ['east', 'oosten'], 'dir.3': ['south-east', 'zuidoosten'], 'dir.4': ['south', 'zuiden'], 'dir.5': ['south-west', 'zuidwesten'], 'dir.6': ['west', 'westen'], 'dir.7': ['north-west', 'noordwesten'],

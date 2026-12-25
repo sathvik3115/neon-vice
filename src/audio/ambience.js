@@ -1,5 +1,7 @@
 // City bed, surf, crickets, gulls, distant traffic and the murmur of a crowd.
-import { RATE, rng, clamp, makeBuffer, gain, filter, panner, noises, Glide } from './dsp.js'
+import { rng, clamp, makeBuffer, gain, filter, panner, noises, Glide, keep } from './dsp.js'
+
+const RATE = 32000
 
 let _crickets = null
 export function crickets() {
@@ -16,7 +18,7 @@ export function crickets() {
       }
     }
   }
-  return (_crickets = makeBuffer(chans))
+  return (_crickets = keep(makeBuffer(chans, RATE)))
 }
 
 const RING = []

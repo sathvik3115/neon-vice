@@ -58,6 +58,7 @@ export class Hud {
     this.starEls = [0, 1, 2, 3, 4, 5].map(() => icon('star'))
     this.stars.append(...this.starEls)
     this.feed = h('div.feed')
+    this.warnBox = h('div.warns', { 'aria-live': 'polite' })
 
     this.tA = this._teamBox(1)
     this.tB = this._teamBox(2)
@@ -94,9 +95,10 @@ export class Hud {
     this.gear = h('div.gear', { hidden: true })
     this.vHealth = bar('vh', 'engine')
     this.vFuel = bar('vf', 'fuel')
+    this.vTemp = bar('vt', 'warn') // engine heat, shown only once it runs hot
     this.lights = lampOf('lamp')
     this.siren = lampOf('siren')
-    this.vstat = h('div.vstat', { hidden: true }, this.siren, this.lights, this.vHealth.el, this.vFuel.el)
+    this.vstat = h('div.vstat', { hidden: true }, this.siren, this.lights, this.vHealth.el, this.vFuel.el, this.vTemp.el)
     this.speedo = h('div.speedo', { hidden: true },
       h('div.vinfo', null, this.vname, this.radioRow, this.vstat),
       h('div.dial', null, this.gauge, h('div.dnum', null, this.speed, h('small', { t: 'hud.kmh' })), this.gear))
@@ -105,7 +107,9 @@ export class Hud {
     this.hint = h('div.hint', { hidden: true })
     this.sub = h('div.subt', { hidden: true, 'aria-live': 'polite' })
     this.subNext = null
-    this.low = h('div.lc', null, this.sub, this.prompt, this.hint)
+    this.robFill = h('i')
+    this.rob = h('div.robbar', { hidden: true }, icon('cash'), h('div', null, h('b', { t: 'rob.hold' }), h('div.obar', null, this.robFill)))
+    this.low = h('div.lc', null, this.sub, this.rob, this.prompt, this.hint)
     this.black = h('div.black')
     this.cinema = false
     this.dark = false
@@ -115,7 +119,7 @@ export class Hud {
       this.vig, this.dmg, this.cross, this.hit,
       this.tl = h('div.tl', null, this.obj, this.toasts),
       this.teams,
-      h('div.tr', null, h('div.money', null, this.cash, this.cashDelta), h('div.sub1', null, this.stars, this.weather, this.clock), this.feed),
+      h('div.tr', null, h('div.money', null, this.cash, this.cashDelta), h('div.sub1', null, this.stars, this.weather, this.clock), this.warnBox, this.feed),
       this.chatBox,
       h('div.bl', null, ui.minimap.el, h('div.vitals', null, this.zone, this.air.el, this.armor.el, this.hp.el, this.stam)),
       h('div.br', null, this.weapon, this.speedo),
@@ -191,6 +195,7 @@ export class Hud {
     const gps = Number.isFinite(s.gps) ? (s.gps < 1000 ? Math.round(s.gps / 10) * 10 : Math.round(s.gps / 100) * 100) : null
     if (this._ch('gps', gps)) this._gps(gps)
     this._objective(s.objective)
+    this._robbery()
     this.ui.link.tick()
     this._teams(s.teams)
 
@@ -314,6 +319,8 @@ export class Hud {
     if (this._ch('vhp', hp)) { this.vHealth.el.hidden = hp === null; if (hp !== null) this._fill(this.vHealth, hp, 25) }
     const fuel = Number.isFinite(d.fuel) ? Math.round(clamp(d.fuel, 0, 1) * 100) : null
     if (this._ch('vfuel', fuel)) { this.vFuel.el.hidden = fuel === null; if (fuel !== null) this._fill(this.vFuel, fuel, 15) }
+    const temp = d.temp > 0.6 ? Math.round(clamp(d.temp, 0, 1) * 100) : null
+    if (this._ch('vtemp', temp)) { this.vTemp.el.hidden = temp === null; if (temp !== null) { this._fill(this.vTemp, temp, -1); this.vTemp.el.classList.toggle('nv-low', temp >= 80) } }
     if (this._ch('lights', d.lights)) { this.lights.hidden = d.lights == null; this.lights.classList.toggle('nv-on', !!d.lights) }
     if (this._ch('siren', d.siren)) { this.siren.hidden = d.siren == null; this.siren.classList.toggle('nv-on', !!d.siren) }
   }
@@ -368,6 +375,9 @@ export class Hud {
       this._say(next)
     }, l.s * 1000)
   }
+
+  // True while somebody's words are on the screen (the audio system turns the music down for it).
+  get talking() { return !this.sub.hidden }
 
   clearSubtitle() {
     clearTimeout(this._subT)
@@ -443,6 +453,21 @@ export class Hud {
     }
   }
 
+  // Holding up a shop: what to do on the way in, a bar while the clerk empties the till, and what it gave.
+  _robbery() {
+    const g = this.ui.link.game
+    const r = g?.economy?.holdUp?.() || null
+    const k = r ? Math.round(r.k * 50) / 50 : 0
+    if (this._ch('robk', k)) {
+      this.rob.hidden = !k
+      this.robFill.style.transform = `scaleX(${k})`
+    }
+    if (this._ch('robin', r?.id || '')) {
+      const w = r && g.local?.inv?.def
+      if (r && !r.done && !this.robTold && w && !w.melee && !w.thrown) { this.robTold = true; this.notify(t('rob.how'), 'info') }
+    }
+  }
+
   _teams(tm) {
     if (this._ch('tm', !!tm)) this.teams.hidden = !tm
     if (!tm) return
@@ -473,6 +498,14 @@ export class Hud {
   }
 
   notify(text, kind = 'info') { this._toast(h('div.toast.k-' + kind, null, h('span', null, text)), 4200) }
+
+  // A weather warning under the clock: { icon, title, text, kind: 'warn' | 'ok', seconds }
+  warn({ icon: ic = 'warn', title, text, kind = 'warn', seconds = 9 }) {
+    const el = h('div.warn.w-' + kind, { role: 'status' }, icon(ic), h('div', null, h('b', null, title), text && h('span', null, text)))
+    this.warnBox.append(el)
+    while (this.warnBox.childElementCount > 2) this.warnBox.firstChild.remove()
+    setTimeout(() => { el.classList.add('nv-out'); setTimeout(() => el.remove(), 350) }, seconds * 1000)
+  }
 
   sms(from, text) {
     this._toast(h('div.toast.sms', null, icon('brick'), h('div', null, h('b', null, from), h('span', null, text))), 7000)

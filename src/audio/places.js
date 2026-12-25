@@ -25,6 +25,9 @@ export const PLACES = {
   clothes: room({ small: 0.16, out: 0.3, reach: 24, floor: 'carpet', bed: [['bed:vent', 0.5], ['bed:muzak', 0.55]], spots: [['spot:hangers', 6, 16, 0.9], ['till', 25, 60, 0.3]] }),
   office: room({ small: 0.14, out: 0.2, wall: 460, reach: 30, floor: 'carpet', bed: [['bed:vent', 1]], spots: [['spot:typing', 2, 7, 0.9], ['phoneRing', 18, 45, 0.4]] }),
   hotel: room({ small: 0.08, large: 0.2, out: 0.24, wall: 480, reach: 34, floor: 'carpet', bed: [['bed:vent', 0.6], ['bed:muzak', 0.5]], spots: [['spot:bell', 30, 80, 1], ['phoneRing', 40, 100, 0.3]] }),
+  mall: room({ small: 0.03, large: 0.34, out: 0.2, wall: 460, reach: 60, floor: 'tile', bed: [['bed:mall', 1], ['bed:muzak', 0.35]], spots: [['spot:tannoy', 30, 75, 0.7], ['till', 14, 34, 0.25], ['spot:dishes', 12, 30, 0.35]] }),
+  mallSmall: room({ small: 0.08, large: 0.24, out: 0.26, wall: 520, reach: 42, floor: 'tile', bed: [['bed:mall', 0.6], ['bed:muzak', 0.4]], spots: [['till', 12, 30, 0.3], ['spot:hangers', 14, 34, 0.4], ['spot:bell', 40, 90, 0.4]] }),
+  fireStation: room({ small: 0.08, large: 0.24, out: 0.4, wall: 800, reach: 44, floor: 'tile', bed: [['bed:station', 1]], spots: [['radio', 16, 40, 0.35], ['spot:tools', 14, 36, 0.6], ['phoneRing', 60, 140, 0.3]] }),
   safehouse: room({ out: 0.42, wall: 700, bed: [['bed:fridge', 0.5]] }),
 }
 

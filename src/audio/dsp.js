@@ -23,6 +23,10 @@ export function makeBuffer(data, rate = RATE) {
   return b
 }
 
+// buffers that are made once and stay: noise, rooms, engines, sirens
+export const kept = { bytes: 0 }
+export const keep = (b) => { kept.bytes += b.length * b.numberOfChannels * 4; return b }
+
 let _noise = null
 export function noises() {
   if (_noise) return _noise
@@ -44,7 +48,7 @@ export function noises() {
   // crossfade the seams so the loops do not tick
   const f = 2400
   for (const d of [pink, brown]) for (let i = 0; i < f; i++) { const k = i / f; d[n - f + i] = d[n - f + i] * (1 - k) + d[0] * k }
-  _noise = { white: makeBuffer(white), pink: makeBuffer(pink), brown: makeBuffer(brown) }
+  _noise = { white: keep(makeBuffer(white)), pink: keep(makeBuffer(pink)), brown: keep(makeBuffer(brown)) }
   return _noise
 }
 
@@ -70,22 +74,22 @@ export function ceilingCurve(knee = 0.72, ceil = 0.97) {
   return c
 }
 
-export function impulse(seconds, { decay = 3, pre = 0, lp = 0.35, gate = 0, seed = 7, slaps = [] } = {}) {
-  const n = Math.floor(seconds * RATE), r = rng(seed)
+export function impulse(seconds, { decay = 3, pre = 0, lp = 0.35, gate = 0, seed = 7, slaps = [], rate = RATE } = {}) {
+  const n = Math.floor(seconds * rate), r = rng(seed), step = RATE / rate
   const out = []
   for (let c = 0; c < 2; c++) {
-    const d = new Float32Array(n), p = Math.floor(pre * RATE)
+    const d = new Float32Array(n), p = Math.floor(pre * rate)
     let y = 0
     for (let i = p; i < n; i++) {
       const t = (i - p) / (n - p)
       // the tail gets darker as it decays, a gated one stays bright and then stops dead
-      const k = gate ? lp : lp * (1 - t * 0.75)
+      const b = gate ? lp : lp * (1 - t * 0.75), k = step === 1 ? b : 1 - Math.pow(1 - b, step)
       y += ((r() * 2 - 1) - y) * k
       const e = gate ? (1 - t * (1 - gate)) * (t > 0.94 ? (1 - t) / 0.06 : 1) : Math.exp(-decay * 2.3 * t)
       d[i] = y * e
     }
     for (const [at, g] of slaps) {
-      const s = Math.floor((at + (c ? 0.006 : 0)) * RATE)
+      const s = Math.floor((at + (c ? 0.006 : 0)) * rate)
       for (let i = 0; i < 260 && s + i < n; i++) d[s + i] += (r() * 2 - 1) * g * (1 - i / 260)
     }
     let e = 0
@@ -94,13 +98,13 @@ export function impulse(seconds, { decay = 3, pre = 0, lp = 0.35, gate = 0, seed
     for (let i = 0; i < n; i++) d[i] *= s
     out.push(d)
   }
-  return makeBuffer(out)
+  return makeBuffer(out, rate)
 }
 
 export function gain(ctx, v, to) { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g }
 export function filter(ctx, type, f, q, to) {
   const b = ctx.createBiquadFilter()
-  b.type = type; b.frequency.value = f; if (q != null) b.Q.value = q
+  b.type = type; b.frequency.value = Math.min(f, ctx.sampleRate * 0.49); if (q != null) b.Q.value = q
   if (to) b.connect(to)
   return b
 }

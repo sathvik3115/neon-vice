@@ -53,7 +53,7 @@ export class Sites {
     S.mesh = new THREE.Mesh(m.geo, this.w.solidMat); S.mesh.name = 'site-' + def.id; S.mesh.receiveShadow = true
     S.signs = new THREE.Mesh(m.signs, signMaterial(g.quality.name === 'low')); S.signs.name = 'site-signs'
     S.root.add(S.mesh, S.signs)
-    if (m.jib) { S.jib = new THREE.Mesh(m.jib.geo, this.w.solidMat); S.jib.position.set(m.jib.x, m.jib.y, m.jib.z); S.jib.name = 'site-jib'; S.root.add(S.jib) }
+    if (m.jib) { S.jib = new THREE.Mesh(m.jib.geo, this.w.solidMat); S.jib.position.set(m.jib.x, m.jib.y, m.jib.z); S.jib.name = 'site-jib'; S.load = m.jib.load; S.root.add(S.jib) }
     // the levelled ground with sloping sides
     const X = def.w / 2, Z = def.d / 2, e = 0.9, deep = y - S.low + 0.25
     const skirt = new THREE.BufferGeometry(), v = [], quad = (a, b, c, d) => v.push(...a, ...b, ...c, ...a, ...c, ...d), T = [[-X, 0, Z], [X, 0, Z], [X, 0, -Z], [-X, 0, -Z]], B = [[-X - e, -deep, Z + e], [X + e, -deep, Z + e], [X + e, -deep, -Z - e], [-X - e, -deep, -Z - e]]

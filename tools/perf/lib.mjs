@@ -1,6 +1,6 @@
 import { chromium } from 'playwright-core'
 export const OUT = 'tools/preview/out/'
-export const URL0 = process.env.URL0 || 'http://localhost:3128/'
+export const URL0 = process.env.URL0 || 'http://localhost:3142/'
 
 // runs before the page's own code: repeatable random numbers, no hot reload, and a note on who put what in the scene
 function prepare(seed) {
@@ -50,8 +50,8 @@ export function countOwners(frames = 10) {
     let top = o, inner = null
     while (top.parent && top.parent !== g.scene) { inner = top; top = top.parent }
     if (!top.parent) return 'screen'
-    const p = people.get(top); if (p) return `people ${p.kind} L${p.vis.lod}`
-    const v = cars.get(top); if (v) return `cars ${v.kind || 'car'} L${v.visual?.userData?.lod ?? v.visual?.lod ?? '?'}`
+    const p = people.get(top); if (p) return `people ${p.stand ? 'vendor' : p.group === 'works' ? 'crew' : p.scene && (p.sceneBrain || p.scene.spot) ? 'troupe' : p.res ? 'resident' : p.kind} L${p.vis.lod}`
+    const v = cars.get(top); if (v) return `cars ${v.works ? 'works' : v.kind || 'car'} L${v.visual?.userData?.lod ?? v.visual?.lod ?? '?'}`
     let by = top.userData.__by || top.name || top.type
     if (o.name.startsWith('city-')) by = o.name === 'city-shadow' ? 'city shadow' : 'city sheets'
     else if (by === 'world/World.js') by += o.userData.cutout ? ' cutout' : ' solid'

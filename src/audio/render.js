@@ -1,9 +1,9 @@
-import { RATE, rng, gain, filter, makeBuffer } from './dsp.js'
+import { rng, gain, filter, makeBuffer } from './dsp.js'
 
 // Renders one recipe to a buffer. `loop` recipes get their tail folded over the head; `beat` marks
 // periodic ones, whose head and tail are in phase and need a linear fold.
 export async function renderSound(d, seed, normalise = true) {
-  const rate = d.rate || RATE, fold = d.loop ? d.fold ?? 0.4 : 0, dur = d.dur + fold
+  const rate = d.rate || 32000, fold = d.loop ? d.fold ?? 0.4 : 0, dur = d.dur + fold
   const c = new OfflineAudioContext(d.stereo ? 2 : 1, Math.ceil(dur * rate), rate)
   // keep subsonic drift out of the mix, and fade the last 20 ms so nothing is cut off
   const out = filter(c, 'highpass', 24, 0.7), fade = gain(c, 1, c.destination)

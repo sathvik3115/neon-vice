@@ -1,5 +1,5 @@
 import { h, btn, clear } from '../dom.js'
-import { t } from '../i18n.js'
+import { say, t } from '../i18n.js'
 import { icon } from '../icons.js'
 import { scoreTable } from '../scoreboard.js'
 
@@ -37,15 +37,15 @@ export class ResultsScreen {
   set(o) {
     this.o = o
     const w = o.winnerTeam
-    this.title.textContent = o.title || t('results.title')
-    this.sub.textContent = o.subtitle || ''
-    this.sub.hidden = !o.subtitle
-    this.win.hidden = !(w === 1 || w === 2)
+    this.title.textContent = say(o.titleKey, o.title) || t('results.title')
+    this.sub.textContent = say(o.subtitleKey, o.subtitle)
+    this.sub.hidden = !this.sub.textContent
+    this.win.hidden = !(w === 1 || w === 2) || !!o.titleKey   // the title names the winners already
     this.win.className = 'nv-rwin nv-t' + w
     if (w) this.win.textContent = t('results.winner', { team: t('team.' + w) })
     clear(this.stats)
     this.stats.hidden = !o.stats?.length
-    for (const s of o.stats || []) this.stats.append(h('div.rstat', null, h('b', null, s.value), h('span', null, s.label)))
+    for (const s of o.stats || []) this.stats.append(h('div.rstat', null, h('b', null, s.value), h('span', null, say(s.key, s.label))))
     clear(this.table)
     this.table.hidden = !o.rows?.length
     if (o.rows?.length) this.table.append(scoreTable([...o.rows], w))

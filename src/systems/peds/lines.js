@@ -57,7 +57,7 @@ const LINES = {
 // the sound to ask for, for each kind of line
 export const VOICE_KIND = {
   row: 'angry', shout: 'greet', again: 'greet', fond: 'greet', cold: 'annoyed', hurt: 'annoyed', back: 'angry', revenge: 'angry', noway: 'annoyed', thankyou: 'greet', flowers: 'greet', ganggift: 'greet',
-  cry: 'greet', order: 'chat', served: 'greet', ruined: 'angry', refuse: 'annoyed', greet: 'greet', thanks: 'greet', annoyed: 'annoyed', scared: 'scared', plead: 'scared', recognise: 'scared', angry: 'angry', argue: 'angry', pain: 'pain',
+  cry: 'cry'/* nv-audio */, order: 'chat', served: 'greet', ruined: 'angry', refuse: 'annoyed', greet: 'greet', thanks: 'greet', annoyed: 'annoyed', scared: 'scared', plead: 'scared', recognise: 'scared', angry: 'angry', argue: 'angry', pain: 'pain',
   thrown: 'annoyed', tidy: 'annoyed', gangwar: 'angry', gangwarn: 'annoyed', gangwarn0: 'annoyed', gangidle: 'chat', gangfriend: 'greet', insult: 'angry', payback: 'angry', heard: 'annoyed', helpme: 'scared', saved: 'greet', protest: 'cheer', camera: 'greet', stranded: 'annoyed', dodge: 'annoyed', cheer: 'cheer', gawk: 'scared', body: 'scared', police: 'chat', chat: 'chat', phone: 'chat', hail: 'annoyed', rain: 'annoyed', dog: 'chat',
 }
 const en = {}, nl = {}, count = {}, last = {}

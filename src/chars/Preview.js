@@ -94,6 +94,7 @@ export class CharacterPreview {
     if (this.disposed) return
     look = typeof look === 'string' || look == null ? characterLook(look) : look.look ?? look
     this._clear()
+    this.look = look
     const h = (this.char = new Humanoid(look))
     h.mesh.material = this.bodyMat
     h.lookAt(this.camera.position)
@@ -110,12 +111,30 @@ export class CharacterPreview {
     const c = this.camera
     c.aspect = w / h
     // Whole figure and stage in view, whatever the shape
-    const f = Math.tan((c.fov * Math.PI) / 360), dist = Math.max(1.13 / f, 0.8 / (f * c.aspect)) + 0.35
-    c.position.set(0, 1.25, dist)
-    c.lookAt(0, 0.97, 0)
+    const f = Math.tan((c.fov * Math.PI) / 360)
+    this.far = { d: Math.max(1.13 / f, 0.8 / (f * c.aspect)) + 0.35, y: 1.25, t: 0.97 }
+    this.near = Math.max(0.36 / f, 0.33 / (f * c.aspect)) + 0.2
     c.updateProjectionMatrix()
-    this.char?.lookAt(c.position)
+    this._aim(1)
     if (!this.raf) this._frame(0)
+  }
+
+  // 'body' turns round slowly; 'head' comes close and only sways, so the face stays in sight
+  view(name) {
+    if (this.close === (name === 'head')) return
+    this.close = name === 'head'
+    this.sway = 0
+    if (this.close) { this.turn = Math.atan2(Math.sin(this.turn), Math.cos(this.turn)); this.spin = 0 }
+    if (!this.raf) { this._aim(1); this._frame(0) }
+  }
+
+  _aim(k) {
+    if (!this.far) return
+    const c = this.camera, h = this.look?.height ?? 1.8, to = this.close ? { d: this.near, y: h * 0.945, t: h * 0.925 } : this.far, a = (this.at ??= { ...to })
+    for (const q in to) a[q] += (to[q] - a[q]) * k
+    c.position.set(0, a.y, a.d)
+    c.lookAt(0, a.t, 0)
+    this.char?.lookAt(c.position)
   }
 
   start() {
@@ -133,7 +152,11 @@ export class CharacterPreview {
   _frame(dt) {
     const h = this.char
     if (h) {
-      if (!this.drag) {
+      if (dt > 0) this._aim(1 - Math.exp(-dt * 7))
+      if (!this.drag && this.close) {
+        this.sway += dt
+        this.turn += (Math.sin(this.sway * 0.7) * 0.75 + 0.2 - this.turn) * (1 - Math.exp(-dt * 2.2))
+      } else if (!this.drag) {
         this.spin += (TURN - this.spin) * (1 - Math.exp(-dt * 1.4))
         this.turn += this.spin * dt
       }

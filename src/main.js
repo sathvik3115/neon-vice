@@ -64,7 +64,7 @@ async function boot() {
     if (q.has('god')) game.debug.god = true
     if (q.has('pos')) { const [x, z] = q.get('pos').split(',').map(Number); game.local.teleport(x, (game.nav.heightAt(x, z) ?? 5) + 1.5, z, 0) }
   }
-  try { game.audio = audioMod.createAudio(); game.applySettings() } catch (e) { console.warn('[audio]', e) }
+  try { game.audio = audioMod.createAudio(game.quality?.name)/* nv-audio: memory budget */; game.applySettings() } catch (e) { console.warn('[audio]', e) }
 }
 
 ui.on('solo', ({ name, missionId, character }) => {

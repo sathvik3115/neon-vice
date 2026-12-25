@@ -1,6 +1,8 @@
 // Rooms and what leaks out of them, street events, gangs at war, shops that were robbed.
 const R = Math.random
 const LOOP = { busker: ['busker', 1], protest: ['chant', 1], parade: ['parade', 1] }
+// the stages of the special days come as parades with a name of their own
+const STAGE = { 'season-carnival': ['carnivalBand', 1], 'season-festival': ['festivalBand', 1] }
 // [event, phase]: what bystanders do about it
 const REACT = {
   fight: { fight: 'crowdGasp', done: 'crowdBoo' }, crash: { start: 'crowdGasp' }, driveby: { shooting: 'crowdGasp' }, mugging: { start: 'crowdGasp', done: 'crowdClap' }, fire: { start: 'crowdGasp', done: 'crowdClap' },
@@ -18,13 +20,13 @@ export class City {
     on('interiorLeft', () => { this.scan = 0; if (this.bell) this.bell.until = Math.min(this.bell.until, g.time + 1) })
     on('worldEvent', (e) => this._event(e))
     on('gangFight', ({ npc, on: yes }) => { if (yes && npc) this.gangs.add(npc); else this.gangs.delete(npc) })
-    on('robbed', ({ npc, place }) => { if (!place || !npc?.pos) return; this._quiet(); this.bell = { h: S.play('alarmBell', { loop: true, key: 'robbery', pos: { x: npc.pos.x, y: npc.pos.y + 2, z: npc.pos.z } }), until: g.time + 25 } })
+    on('robbed', ({ npc, place, alarm }) => { if (place == null || !alarm || !npc?.pos) return; this._quiet(); this.bell = { h: S.play('alarmBell', { loop: true, key: 'robbery', pos: { x: npc.pos.x, y: npc.pos.y + 2, z: npc.pos.z } }), until: g.time + 25 } })
   }
   stop() { for (const a of this.acts.values()) a.h?.stop?.(); this.acts.clear(); this.gangs.clear(); this._door(null); this.row?.stop?.(); this.row = null; this._quiet() }
   _quiet() { this.bell?.h?.stop?.(); this.bell = null }
 
   _event({ id, kind, at, phase }) {
-    const S = this.S, l = LOOP[kind], over = phase === 'end' || phase === 'done' || phase === 'failed', brawl = kind === 'fight' && phase === 'fight'
+    const S = this.S, l = STAGE[id] || LOOP[kind], over = phase === 'end' || phase === 'done' || phase === 'failed', brawl = kind === 'fight' && phase === 'fight'
     const what = REACT[kind]?.[phase]
     if (what && at && S.away(at) < 75) S.after(0.25 + R() * 0.4, () => S.play(what, { pos: { x: at.x, y: at.y + 1.5, z: at.z } }))
     if (over) { this.acts.get(id)?.h?.stop?.(); this.acts.delete(id); return }

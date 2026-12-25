@@ -7,7 +7,11 @@ import { PLACES } from '../../src/audio/places.js'
 import { PROFILES, sirenLoop } from '../../src/audio/engine.js'
 import { STATIONS, playerFor, compose, SONG_BARS } from '../../src/audio/radio.js'
 import Soundscape from '../../src/systems/soundscape.js'
+import { MOODS } from '../../src/audio/score.js'
+import { Bank, LIMITS } from '../../src/audio/bank.js'
 import { createMixer } from '../../src/audio/mixer.js'
+// the checks compare every take, so nothing is thinned out or dropped here
+bank().keep = true
 
 const TOP = { compact: 47, sedan: 45, suv: 42, van: 39, muscle: 53, sport: 56, hyper: 62, bike: 58, diesel: 31, outboard: 27, truck: 31, bus: 27, boat: 27, heli: 48 }
 const KINDS = ['bike', 'truck', 'bus', 'boat', 'heli']
@@ -178,7 +182,7 @@ function pitchOf(buf) {
   return all.sort((a, b) => a - b)[all.length >> 1] || 0
 }
 
-const GROUPS = ['shots', 'more1', 'more2', 'more3', 'new1', 'new2', 'new3', 'voices', 'weather', 'places', 'held', 'music', 'distance', 'radio', 'engines', 'vehicles', 'world', 'service', 'rooms', 'scape', 'mix', 'safety']
+const GROUPS = ['shots', 'more1', 'more2', 'more3', 'new1', 'new2', 'new3', 'voices', 'weather', 'places', 'held', 'music', 'distance', 'radio', 'engines', 'vehicles', 'world', 'service', 'rooms', 'scape', 'scape2', 'memory', 'mix', 'safety']
 // runs the named groups; check.mjs gives each its own page so they render side by side
 async function check(groups = GROUPS, onBuffer = async () => {}) {
   const want = (g) => groups.includes(g)
@@ -322,6 +326,16 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
     that('gunfire near the player is enough', shot.player)
     that('dynamicMusic off keeps it silent', !off.player && !off.calls.includes('chaseStart'))
     that('the radio has the car to itself', !car.player)
+    const moods = {}
+    for (const m of Object.keys(MOODS)) {
+      let name = null, at = -1, dial = null
+      const x = await scene(13, (sys, g, t, dt) => { g.ui = { settings: { get: () => true } }; g.player.vehicle ||= g.car('sedan', { driver: g.player }); if (t === 0) sys.dial.pos = 0; if (t > 2 && t < 9) sys.setMood(m); else sys.setMood(null); sys.update(dt, g); if (t > 5 && t < 8) { name = sys.score.mood; dial = sys.dial.held } if (t > 12) at = sys.score.bed ? 1 : 0 }, { volumes: { master: 1, sfx: 0, music: 1 } })
+      moods[m] = stats(cut(x, 5, 9)).rms
+      await row('mood ' + m, cut(x, 5, 9), { min: 0.01 }); that(`${m} plays in a car, holds the radio back and ends`, name === m && dial === true && at === 0)
+    }
+    that('a chase is louder than a tail', moods.chase > moods.tension + 2 && moods.finale > moods.tension + 2, Object.entries(moods).map(([k, v]) => `${k} ${f(v)}`).join(', '))
+    let turned = null
+    await scene(5, (sys, g, t, dt) => { g.player.vehicle ||= g.car('sedan', { driver: g.player }); if (t === 0) sys.dial.pos = 0; sys.setMood('chase'); if (Math.abs(t - 3) < 0.012) { sys.dial.next?.(); sys._tuned() } sys.update(dt, g); if (t > 3.5) turned = sys.dial.held }, QUIET); that('turning the dial brings the radio back', turned === false)
     that('obeys the music volume', Math.abs(stats(cut(mute.x, 6, 9)).rms - c) < 1.5, `${f(stats(cut(mute.x, 6, 9)).rms)} dB with music at 0`)
   }
 
@@ -341,7 +355,7 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
     await row('truck braking, then reversing', truck.x)
     that('air brakes and reversing beeper', truck.calls.includes('airBrake') && truck.calls.filter((n) => n === 'reverseBeep').length > 1, truck.calls.join(', '))
     const cab = await heard({ kind: 'sedan', secs: 12, car: { beacon: true, indicator: 1 } })
-    that('indicator ticks, police radio chatters', cab.calls.filter((n) => n.startsWith('indicator')).length > 20 && cab.calls.includes('radio'), `${cab.calls.filter((n) => n.startsWith('indicator')).length} ticks in 12 s`)
+    that('indicator ticks, police radio chatters', cab.calls.filter((n) => n.startsWith('indicator')).length > 20 && cab.calls.some((n) => n === 'radio' || n === 'dispatch'), `${cab.calls.filter((n) => n.startsWith('indicator')).length} ticks in 12 s`)
     const sea = await heard({ kind: 'boat', car: { speed: 20 } }, (c, g) => { g.carControl.throttle = 0.8 }); that('hull slaps at speed', sea.calls.includes('slap'))
   }
 
@@ -409,7 +423,7 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
 
   if (want('rooms')) {
     head('Rooms, shots and surfaces')
-    const TYPES = ['bank', 'bar', 'cafe', 'clothes', 'diner', 'garage', 'gunshop', 'gym', 'hospital', 'hotel', 'office', 'policeStation', 'safehouse', 'supermarket']
+    const TYPES = ['bank', 'bar', 'cafe', 'clothes', 'diner', 'garage', 'gunshop', 'gym', 'hospital', 'hotel', 'office', 'policeStation', 'safehouse', 'supermarket', 'mall', 'mallSmall', 'fireStation']
     that('every place type has a preset', TYPES.every((n) => PLACES[n]?.indoors)); that('every bed and spot exists', TYPES.every((n) => [...(PLACES[n].bed || []), ...(PLACES[n].spots || [])].every(([k]) => k === 'bark' || SOUNDS[k])))
     for (const n of TYPES) { const x = await scene(6, (sys, g, t, dt) => { if (t === 0) sys.setEnvironment(n); sys.update(dt, g) }, { ...QUIET, need: (PLACES[n].bed || []).map((q) => q[0]) }); await row('room ' + n, cut(x, 1, 6), { min: 0.002 }) }
     const heard = async (env, name, o, need = []) => { let ids = []; await single(0.3, (sys) => { sys.setEnvironment(env); sys.play(name, o); ids = sys.voices.map((v) => v.id) }, need); return ids }
@@ -469,6 +483,70 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
     that('a flat tyre flaps and a dying engine knocks and misfires', held.includes('tyreFlap') && held.includes('engineKnock') && c.calls.includes('misfire'), held.join(', ')); that('a repaired car is quiet again', after === 0, `${after} left`)
     const talk = await play(8, (g, t, sys) => { g.ui.hud._subT = t > 3 && t < 6 ? 1 : 0; if (t === 0) sys.dial.pos = 0; g.player.vehicle ||= g.car('sedan', { driver: g.player }) }); void talk
     const loud = (p, q) => stats(cut(talk.x, p, q)).rms; that('subtitles duck the music', loud(4, 5.8) < loud(1.5, 2.9) - 3, `${f(loud(1.5, 2.9))} dB, ${f(loud(4, 5.8))} dB while talking`)
+  }
+
+  if (want('scape2')) {
+    head('Soundscape: machines, seasons, storms and story')
+    const play = async (secs, script) => { const calls = [], moods = []; let S = null, held = new Set(), left = null; await scene(secs, (sys, g, t, dt) => {
+      if (t === 0) {
+        const map = {}
+        g.events = { on: (n, fn) => { (map[n] ||= []).push(fn); return () => {} }, emit: (n, e) => { for (const fn of map[n] || []) fn(e) } }
+        g.audio = { play: (n, p) => { calls.push(n); const l = p?.loop; if (l) held.add(n); return { set() {}, stop() { if (l) held.delete(n) } } }, swap: (o, n) => { calls.push(n) }, setMood: (m) => moods.push(m), setDay: (d) => { g.dayTold = d }, setEnvironment() {}, setTalking() {}, radio: { setLabels() {} }, system: { world: { amb: { crowd: 2 } } } }
+        g.camera.position = { x: 0, y: 2, z: 6 }; g.npcs.byId = new Map(); g.ui = { hud: {}, settings: { get: () => true } }; g.systems = { get: () => null }; g.quality = { name: 'high' }; g.sky.hour = 10
+        g.interiors = { list: [{ type: 'policeStation', at: [60, 4, 60, 0] }, { type: 'hospital', at: [-90, 4, 0, 0] }], current: null, rooms: new Map(), fronts: { list: [] }, time: 0 }
+        g.player.pos = { x: 0, y: 1, z: 6 }
+        S = new Soundscape(g); S.start()
+      }
+      g.time = t; g.interiors.time = t; script(g, t, held); S.update(dt) }, QUIET); S.stop(); left = held.size; return { calls, moods, S, left } }
+    const P = (x, z) => ({ x, y: 1, z }), on = {}, note = (held, k) => { for (const n of held) (on[k] ||= new Set()).add(n) }
+    let v = {}
+    const a = await play(16, (g, t, held) => {
+      if (t === 0) {
+        v = { truck: g.car('truck', { id: 1, carId: 'firetruck' }), whisk: g.car('van', { id: 2, carId: 'whisk', speed: 3, pos: P(8, 0) }), mix: g.car('truck', { id: 3, carId: 'tumbler', signal: 3, driver: null, pos: P(0, 9) }), back: g.car('truck', { id: 4, carId: 'gravelback', reverse: true, speed: 0.2, driver: null, pos: P(-8, 0) }), hot: g.car('sedan', { id: 5, pos: P(4, 4) }) }
+        g.vehicles.list = Object.values(v)
+        g.roadworks = { works: { list: new Map([['a', { id: 'a', kind: 'dig', noise: P(20, 0) }], ['b', { id: 'b', kind: 'pave', noise: P(-20, 0) }]]) } }
+        g.npcs.list = [{ alive: true, emote: 'sweep', pos: P(22, 2) }]
+        g.interiors.fronts.list = [{ id: 'f', kind: 'fire', at: [5, 0, 5], until: 4 }]
+        g.weatherEvents = { stalls: { hot: [{ v: v.hot, why: 'heat' }] }, active: (k) => k === 'flood', depthAt: () => 0.2 }
+      }
+      if (t > 2) v.truck.sirenOn = true
+      if (t > 5) { g.player.vehicle = v.hot; v.hot.speed = 12 }
+      note(held, t < 14 ? 'day' : 'late'); if (t > 14) g.vehicles.list = []
+    })
+    const day = on.day || new Set(), miss = (set, l) => l.filter((n) => !set.has(n))
+    const m1 = miss(day, ['compressor', 'tarMachine', 'jackhammer', 'sweeper', 'mixerDrum', 'steam', 'wading']); that('machines, water and steam are held', !m1.length, m1.join(', ') || [...day].join(', '))
+    that('the hammer works in bursts', a.calls.filter((n) => n === 'jackhammer').length > 1, `${a.calls.filter((n) => n === 'jackhammer').length} bursts`)
+    that('an engine starts its siren once, the bay door closes, a truck beeps backwards', a.calls.filter((n) => n === 'sirenStart').length === 1 && a.calls.includes('bayDoor') && a.calls.filter((n) => n === 'reverseBeep').length > 8)
+    const b = await play(9, (g, t, held) => {
+      const day = t < 3 ? 'marathon' : t < 6 ? 'holiday' : 'none'
+      if (t === 0) { g.seasons = { is: (id) => id === g.day }; g.vendors = { near: () => ({ x: 0, y: 1, z: 0, manned: t < 99 }) }; g.npcs.list = [0, 1, 2, 3].map((i) => ({ alive: true, emote: 'clap', pos: P(i, 0) })); g.weatherEvents = { active: (k) => k === 'hurricane' && g.day === 'none' && g.time > 6, depthAt: () => 0, stalls: {} } }
+      g.day = day
+      const c = day === 'holiday' ? { x: 702, y: 6, z: 950 } : { x: 0, y: 2, z: 6 }; Object.assign(g.camera.position, c)
+      if (Math.abs(t - 1) < 0.012) { g.events.emit('worldEvent', { id: 'season-carnival', kind: 'parade', at: P(5, 5), phase: 'start' }); g.events.emit('firework', { x: 30, y: 90, z: 0 }) }
+      if (Math.abs(t - 2) < 0.012) g.events.emit('worldEvent', { id: 'season-carnival', kind: 'parade', at: P(5, 5), phase: 'end' })
+      note(held, day); if (day === 'holiday') on.told = g.dayTold
+    })
+    that('marathon, food stand and carnival band', !miss(on.marathon, ['marathonCheer', 'queueTalk', 'carnivalBand']).length && !b.calls.includes('parade'), [...on.marathon].join(', ')); that('bells on the winter market, and the radio joins in', on.holiday.has('holidayBells') && on.told === 'holiday', [...on.holiday].join(', '))
+    that('the storm siren sounds from the roofs', on.none?.has('stormSiren') && !on.none.has('carnivalBand')); that('people cheer the fireworks', b.calls.includes('crowdCheer') || b.calls.includes('crowdClap'))
+    const c = await play(8, (g, t) => { const st = (k, id = 'x', state = 'play') => ({ on: true, cinema: { active: false }, run: { state, stage: { k }, m: { id } } }); g.story = t < 1 ? { on: true, cinema: { active: true } } : t < 2 ? st('tail') : t < 3 ? st('chase') : t < 4 ? st('kill', 'starfish') : t < 5 ? st('chase', 'x', 'failed') : t < 6 ? { on: true, cinema: { active: false }, run: null, view: { kind: ['tail', 'x'] } } : st('goto') })
+    that('the story sets the music', c.moods.join() === [null, 'scene', 'tension', 'chase', 'finale', null, 'tension', null].slice(c.moods[0] === null ? 0 : 1).join(), c.moods.map(String).join(', '))
+    that('nothing stumbles and nothing is left', ![a, b, c].some((q) => q.S.errors) && a.left + b.left + c.left === 0, [a, b, c].flatMap((q) => [...(q.S.errors || [])]).join('; ') || `${a.left + b.left + c.left} left`)
+  }
+
+  if (want('memory')) {
+    head('Memory')
+    for (const q of ['low', 'high']) {
+      const B = new Bank(SOUNDS, ['pistol', 'uiPick', 'nope']); B.setLimit(q)
+      await B.ready
+      const warm = B.bytes, L = LIMITS[q]
+      let over = 0
+      // every sound there is, one after the other, with the clock a minute further each time
+      for (const n of Object.keys(SOUNDS)) { await B.want(n); for (const [k, t] of B.used) B.used.set(k, t - 60); B.trim(new Set(['fire'])); over = Math.max(over, B.bytes) }
+      const real = [...B.values()].flat().reduce((s, x) => s + x.length * x.numberOfChannels * 4, 0)
+      that(`${q}: every sound used once stays within the budget`, over < L.budget + 3e6 && B.freed > 20, `${(warm / 1e6).toFixed(1)} MB warm, ${(over / 1e6).toFixed(1)} at most of ${L.budget / 1e6}, ${B.freed} dropped`)
+      that(`${q}: the count matches what is held, busy and everyday sounds stay`, Math.abs(real - B.bytes) < 1 && B.has('fire') && B.has('pistol'))
+      const gone = Object.keys(SOUNDS).find((n) => !B.has(n)); const again = await B.head(gone); that(`${q}: a dropped sound comes back`, again?.[0]?.length > 0, gone)
+    }
   }
 
   if (want('mix')) {

@@ -181,8 +181,9 @@ export class Unit {
   }
 
   mount() {
-    const v = this.v, out = this.crew.filter(n => n.alive && n.vehicle !== v)
-    if ((out.length && this.t < 8) || !v.driver?.alive) { if (this.t > 14) this.S.disband(this); return }
+    // a car across the road waits longer for its crew: nobody else will move it
+    const v = this.v, out = this.crew.filter(n => n.alive && n.vehicle !== v), wait = this.blocked && !this.target?.wanted ? 35 : 8
+    if ((out.length && this.t < wait) || !v.driver?.alive) { if (this.t > wait + 6) this.S.disband(this); return }
     for (const n of out) { n.cop.unit = null; n.cop.mode = n.cop.calm ? 'beat' : 'hunt'; this.crew.splice(this.crew.indexOf(n), 1) }
     this.drive.jams = 0
     this.t = 0

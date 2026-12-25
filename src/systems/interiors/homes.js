@@ -76,7 +76,7 @@ export class Homes {
     const g = this.game, d = this.sys.homes[i], p = g.player?.pos
     if (!d || !p) return
     const pos = { x: d[0], y: d[1] + 1.4, z: d[2] }, near = Math.hypot(p.x - d[0], p.z - d[2]) < 8
-    if (what === 'bell') { g.audio?.play('spot:bell', { pos, volume: 0.9 }); return }
+    if (what === 'bell') { /* nv-audio */ g.audio?.play('doorbell', { pos, volume: 0.9 }); return }
     if (!near) return
     if (what === 'none') return g.ui.hud.notify(t('in.nobody'), 'info')
     g.audio?.play('bark', { pos, kind: 'chat', voice: 0.7 + (i % 7) * 0.09, volume: 0.6 })

@@ -21,7 +21,8 @@ export class WeatherBed {
     [g, this.gHowl] = layer(outside); this.pipe = filter(ctx, 'bandpass', 560, 11, g); this.fHowl = new Glide(this.pipe.frequency, 560); src(N.pink, this.pipe, 0.9);
     [g, this.gLeaf] = layer(outside); src(N.white, filter(ctx, 'bandpass', 4600, 0.5, g), 1.6)
   }
-  addLoop(which, buf) { const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(this[which]); s.start(); this.srcs.push(s) }
+  addLoop(which, buf) { const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(this[which]); s.start(); this.srcs.push(s); (this.wetLoops ||= []).push(s) }
+  dropLoops() { for (const s of this.wetLoops || []) { try { s.stop() } catch (e) { /* already stopped */ } s.disconnect(); this.srcs.splice(this.srcs.indexOf(s), 1) } this.wetLoops = null }
 
   update(dt, game, L, now, inCar, indoors) {
     const w = game.weather, v = w?.wind

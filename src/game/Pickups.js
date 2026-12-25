@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { createPickupModel } from '../chars/WeaponModels.js'
 import { MASK } from '../world/Nav.js'
 
-const SEEN = 95
+const SEEN = 95, SPARE = 10   // models of one kind kept for the next one
 
 // World pickups: weapons, health, armour, cash, ammo and mission packages. The host decides who gets one.
 export class Pickups {
@@ -11,11 +11,24 @@ export class Pickups {
     this.list = []
     this.byId = new Map()
     this.seq = 0
+    this.spare = new Map()
+  }
+
+  _model(kind) {
+    const m = this.spare.get(kind)?.pop() || createPickupModel(kind)
+    m.visible = true
+    return m
+  }
+  _keep(p) {
+    let l = this.spare.get(p.kind)
+    if (!l) this.spare.set(p.kind, l = [])
+    if (l.length < SPARE) l.push(p.model)
+    p.model = null
   }
 
   add(kind, x, y, z, opts = {}) {
     const id = opts.id || 'p' + (++this.seq)
-    const model = createPickupModel(kind)
+    const model = this._model(kind)
     model.position.set(x, y + 0.75, z)
     this.game.scene.add(model)
     const p = { id, kind, pos: new THREE.Vector3(x, y, z), model, active: true, respawn: opts.respawn ?? 0, timer: 0, value: opts.value, tag: opts.tag || null, ttl: opts.ttl ?? 0, settled: false }
@@ -31,6 +44,7 @@ export class Pickups {
     this.list.splice(i, 1)
     this.byId.delete(p.id)
     this.game.scene.remove(p.model)
+    this._keep(p)
     if (!silent) this.game.net?.sendPickupRemove(p)
   }
 

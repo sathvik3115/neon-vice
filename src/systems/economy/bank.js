@@ -1,5 +1,6 @@
 // The bank: a balance that death, fines and hospitals cannot touch, cash machines, the counter and a statement.
 import { t } from '../../ui/i18n.js'
+import { money } from '../../ui/dom.js' // ui: amounts in the player's own notation
 
 const RATE = 0.004, MOST = 400, KEEP = 24
 const STEPS = [100, 500, 1000, 5000]
@@ -49,7 +50,7 @@ export class Bank {
     }
   }
   statement() {
-    return { title: t('eco.bank.log'), subtitle: t('eco.bank.balance', { n: this.n }), items: this.log.map((e) => ({ icon: e.n >= 0 ? 'plus' : 'minus', label: `${e.n >= 0 ? '+' : '-'}$${Math.abs(e.n)}  ${t('eco.log.' + e.k)}`, detail: [t('eco.day', { n: e.d }) + ', ' + e.h, e.w].filter(Boolean).join(', ') })) }
+    return { title: t('eco.bank.log'), subtitle: t('eco.bank.balance', { n: this.n }), items: this.log.map((e) => ({ icon: e.n >= 0 ? 'plus' : 'minus', label: `${e.n >= 0 ? '+' : ''}${money(e.n)}  ${t('eco.log.' + e.k)}`, detail: [t('eco.day', { n: e.d }) + ', ' + e.h, e.w].filter(Boolean).join(', ') })) }
   }
 
   save() { return { n: this.n, log: this.log } }

@@ -127,7 +127,7 @@ export class MenuPanel {
       this.list.append(row)
       return row
     })
-    if (!this.items.length) this.list.append(h('p.none', { t: 'panel.empty' }))
+    if (!this.items.length) this.list.append(this.o?.empty ? h('p.none', null, this.o.empty) : h('p.none', { t: 'panel.empty' }))
   }
 
   // A row to type in: item.input = { value, max, placeholder, upper, strip (RegExp of what is not allowed), onSubmit(text) }. Enter or the button hands the text over;

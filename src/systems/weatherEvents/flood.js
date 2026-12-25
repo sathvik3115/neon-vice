@@ -96,7 +96,7 @@ export class Flood extends Happening {
       if (!(deep > 0.05)) continue
       // whoever drives here feels it
       if (v === g.player.vehicle && v.driver === g.player && sp > 2.5) { const k = Math.max(0.2, 1 - dt * deep * (0.9 + sp * 0.16)); v.vel.x *= k; v.vel.z *= k }
-      if (!this.seen.has(v)) { if (sp > 5) { this.seen.add(v); g.audio?.play('splash', { pos: v.pos, volume: Math.min(1, sp / 14) }); g.events.emit('floodDrive', { vehicle: v, depth: deep, speed: sp }) } } else if (sp < 1) this.seen.delete(v)
+      if (!this.seen.has(v)) { if (sp > 5) { this.seen.add(v); /* nv-audio */ g.audio?.play('deepWater', { pos: v.pos, volume: Math.min(1, sp / 14) }); g.events.emit('floodDrive', { vehicle: v, depth: deep, speed: sp }) } } else if (sp < 1) this.seen.delete(v)
       if (!spray || !(sp > 3)) continue
       const s = Math.sin(v.yaw), k = Math.cos(v.yaw), f = Math.min(1, sp / 15)
       for (const side of [-1, 1]) for (const l of [v.halfLen * 0.6, -v.halfLen * 0.6]) {

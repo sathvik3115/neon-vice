@@ -4,7 +4,7 @@ import * as THREE from 'three'
 
 const CAP = { low: 70, medium: 170, high: 300 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _hit = {}
-const R = Math.random
+const R = Math.random, P = new Float64Array(11)
 
 class Pool {
   constructor(scene, geo, mat, cap) {
@@ -17,14 +17,14 @@ class Pool {
     this.next = 0
   }
   // pos, vel, turn, spin, size, floor, life, 0
-  put(x, y, z, vx, vy, vz, sx, sy, sz, floor, life, color, spin = 14) {
+  // the numbers come through P: handed over one by one each would be an object of its own
+  put(color) {
     let i = this.live
     if (i >= this.cap) { i = this.next; this.next = (i + 1) % this.cap } else this.live++
     const d = this.d, o = i * 18
-    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = vx; d[o + 4] = vy; d[o + 5] = vz
-    d[o + 6] = R() * 6.28; d[o + 7] = R() * 6.28; d[o + 8] = R() * 6.28
-    d[o + 9] = (R() - 0.5) * spin; d[o + 10] = (R() - 0.5) * spin; d[o + 11] = (R() - 0.5) * spin
-    d[o + 12] = sx; d[o + 13] = sy; d[o + 14] = sz; d[o + 15] = floor + 0.012; d[o + 16] = life; d[o + 17] = 0
+    for (let k = 0; k < 6; k++) d[o + k] = P[k]
+    for (let k = 6; k < 9; k++) { d[o + k] = R() * 6.28; d[o + k + 3] = (R() - 0.5) * 14; d[o + k + 6] = P[k] }
+    d[o + 15] = P[9] + 0.012; d[o + 16] = P[10]; d[o + 17] = 0
     this.mesh.setColorAt(i, _c.set(color)); this.mesh.instanceColor.needsUpdate = true
   }
   update(dt, wind) {
@@ -76,12 +76,12 @@ export class Debris {
     const floor = this.floor(x, y, z), n = Math.round(Math.min(46, 12 + w * h * 16) * this.glass.cap / 170)
     for (let i = 0; i < n; i++) {
       const a = (R() - 0.5) * w, b = (R() - 0.5) * h, k = 0.25 + R() * 0.75, s = 0.06 + R() * R() * 0.2
-      this.glass.put(x + nz * a, y + b, z - nx * a, vx * k + (R() - 0.5) * 1.6, vy * k + (R() - 0.3) * 1.5, vz * k + (R() - 0.5) * 1.6, s, 1, s * (0.7 + R() * 0.8), floor, 5 + R() * 4, 0xffffff)
+      P[0] = x + nz * a; P[1] = y + b; P[2] = z - nx * a; P[3] = vx * k + (R() - 0.5) * 1.6; P[4] = vy * k + (R() - 0.3) * 1.5; P[5] = vz * k + (R() - 0.5) * 1.6; P[6] = s; P[7] = 1; P[8] = s * (0.7 + R() * 0.8); P[9] = floor; P[10] = 5 + R() * 4; this.glass.put(0xffffff)
     }
   }
   crumbs(x, y, z, n, size, vx, vy, vz, color) {
     const floor = this.floor(x, y, z)
-    for (let i = 0; i < n; i++) { const s = size * (0.5 + R()); this.glass.put(x, y, z, vx * 0.4 + (R() - 0.5) * 4, vy * 0.4 + R() * 2.5, vz * 0.4 + (R() - 0.5) * 4, s, 1, s, floor, 4 + R() * 4, color) }
+    for (let i = 0; i < n; i++) { const s = size * (0.5 + R()); P[0] = x; P[1] = y; P[2] = z; P[3] = vx * 0.4 + (R() - 0.5) * 4; P[4] = vy * 0.4 + R() * 2.5; P[5] = vz * 0.4 + (R() - 0.5) * 4; P[6] = s; P[7] = 1; P[8] = s; P[9] = floor; P[10] = 4 + R() * 4; this.glass.put(color) }
   }
   // splinters: n pieces of about `long` metres out of a box of half size (hx, hy, hz)
   splinter(x, y, z, hx, hy, hz, n, long, vx, vy, vz, colors, force = 3) {
@@ -89,7 +89,7 @@ export class Debris {
     n = Math.max(3, Math.round(n * Math.min(1.3, this.bits.cap / 170)))
     for (let i = 0; i < n; i++) {
       const a = R() * 2 - 1, b = R() * 2 - 1, c = R() * 2 - 1, l = long * (0.35 + R() * 0.75)
-      this.bits.put(x + a * hx, y + b * hy, z + c * hz, vx * 0.6 + a * force, vy * 0.5 + 1 + R() * force * 0.7, vz * 0.6 + c * force, l, 0.018 + R() * 0.012, 0.045 + R() * 0.06, floor, 6 + R() * 5, colors[i % colors.length])
+      P[0] = x + a * hx; P[1] = y + b * hy; P[2] = z + c * hz; P[3] = vx * 0.6 + a * force; P[4] = vy * 0.5 + 1 + R() * force * 0.7; P[5] = vz * 0.6 + c * force; P[6] = l; P[7] = 0.018 + R() * 0.012; P[8] = 0.045 + R() * 0.06; P[9] = floor; P[10] = 6 + R() * 5; this.bits.put(colors[i % colors.length])
     }
   }
   update(dt) { this.glass.update(dt); this.bits.update(dt) }

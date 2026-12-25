@@ -2,6 +2,7 @@ import { h, btn, clear, tx, reveal } from '../dom.js'
 import { t } from '../i18n.js'
 import { icon } from '../icons.js'
 import { step } from '../nav.js'
+import { Customiser } from './customise.js' // chars
 
 const COLS = 2
 
@@ -25,21 +26,27 @@ export class CharacterScreen {
     const arrow = (d) => h('button.carrow.' + (d < 0 ? 'cprev' : 'cnext'), { type: 'button', aria: d < 0 ? 'char.prev' : 'char.next', on: { click: () => this.step(d) } }, icon('back'))
     const key = (k, label) => h('span', null, k.map((x) => (x[0] === '@' ? h('kbd', { t: 'controls.key.' + x.slice(1) }) : h('kbd', null, x))), h('span', { t: label }))
     this.missionKey = key(['Q', 'E'], 'char.keyMission')
+    // chars: the editor takes the place of the roster
+    this.edit = new Customiser(ui)
+    this.editBtn = btn('ghost.cuopen', 'char.custom', () => this._edit(!this.edit.isOpen), icon('person'))
+    this.pickKeys = h('span.cukeys', null, key(['←', '→'], 'char.keyMove'), this.missionKey, key(['C'], 'char.custom'), key(['@enter'], 'char.keyStart'), key(['@esc'], 'char.keyBack'))
+    this.editKeys = h('span.cukeys', { hidden: true }, key(['↑', '↓'], 'char.keyRow'), key(['←', '→'], 'char.keyChange'), key(['Q', 'E'], 'char.keyGroup'), key(['@enter'], 'char.done'))
     this.el = h('div.screen.chars', { hidden: true },
       h('header.chead', null, btn('ghost', 'common.back', () => this.close(), icon('back')), h('h1', { t: 'char.title' })),
       h('div.cmain', null,
-        this.roster,
+        this.roster, this.edit.el,
         h('section.cstage', null, this.host, arrow(-1), arrow(1), h('div.cinfo', { 'aria-live': 'polite' }, this.name, this.tag)),
-        h('aside.cside', null, this.mbox, this.go)),
-      h('footer.keyhelp', null, key(['←', '→'], 'char.keyMove'), this.missionKey, key(['@enter'], 'char.keyStart'), key(['@esc'], 'char.keyBack')))
+        h('aside.cside', null, this.mbox, this.editBtn, this.go)),
+      h('footer.keyhelp', null, this.pickKeys, this.editKeys))
     this.el.addEventListener('mousedown', (e) => e.preventDefault())
     this.layer = {
       el: this.el,
-      move: (dx, dy) => this._pick(step(this._index(), dx, dy, this.ui.characters.length, COLS)),
-      pick: () => this._go(),
-      back: () => this.close(),
-      tab: (d) => this._stepMission(d),
-      selected: () => this.cards[this._index()],
+      move: (dx, dy) => (this.edit.isOpen ? this.edit.move(dx, dy) : this._pick(step(this._index(), dx, dy, this.ui.characters.length, COLS))),
+      pick: () => (this.edit.isOpen ? this._edit(false) : this._go()),
+      back: () => (this.edit.isOpen ? this._edit(false) : this.close()),
+      tab: (d) => (this.edit.isOpen ? this.edit.stepTab(d) : this._stepMission(d)),
+      key: (code) => { if (code === 'KeyC' || code === 'KeyX') this._edit(!this.edit.isOpen) },
+      selected: () => (this.edit.isOpen ? this.edit.rows[this.edit.sel] : this.cards[this._index()]),
     }
   }
 
@@ -60,8 +67,17 @@ export class CharacterScreen {
     this.ui.root.classList.add('nv-choosing')
   }
 
+  _edit(on) {
+    if (on === this.edit.isOpen) return
+    this.roster.hidden = on
+    this.pickKeys.hidden = on; this.editKeys.hidden = !on
+    tx(this.editBtn.querySelector('span'), on ? 'char.done' : 'char.custom')
+    if (on) this.edit.open(); else { this.edit.close(); this._paint(false) }
+  }
+
   close() {
     if (!this.isOpen) return false
+    if (this.edit.isOpen) this._edit(false)
     this.el.hidden = true
     this.ui.nav.remove(this.layer)
     this.ui.stage.unmount(this.host)
@@ -70,17 +86,23 @@ export class CharacterScreen {
     return true
   }
 
-  relang() { if (this.isOpen) this._render() }
+  relang() { if (this.isOpen) { this._render(); this.edit.changed() } }
 
   // The setting changed, here or in the lobby picker.
-  changed() { if (this.isOpen) this._paint(true) }
+  changed() {
+    if (!this.isOpen) return
+    const id = this.ui.characterId
+    this._paint(id !== this.shown)
+    this.shown = id
+    this.edit.changed()
+  }
 
   step(d) {
     const n = this.ui.characters.length
     if (n) this._pick((this._index() + d + n) % n)
   }
 
-  _index() { return this.ui.characters.findIndex((c) => c.id === this.ui.character) }
+  _index() { return this.ui.characters.findIndex((c) => c.id === this.ui.characterId) }
 
   _pick(i) {
     const c = this.ui.characters[i]
@@ -130,8 +152,8 @@ export class CharacterScreen {
       el.setAttribute('aria-selected', String(i === j))
     })
     if (!c) return
-    this.cards[i].focus({ preventScroll: true })
-    reveal(this.cards[i], this.roster)
+    if (!this.edit.isOpen) { this.cards[i].focus({ preventScroll: true }); reveal(this.cards[i], this.roster) }
+    this.cards[i].classList.toggle('nv-own', this.ui.character !== c.id)
     this.name.textContent = t(c.name)
     this.tag.textContent = t(c.tagline || '')
     if (animate) this.name.animate([{ opacity: 0, transform: 'translateY(.25em)' }, { opacity: 1, transform: 'none' }], 200)

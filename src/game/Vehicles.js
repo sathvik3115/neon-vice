@@ -14,6 +14,7 @@ import { Extras } from './vehicles/Extras.js'
 import * as Bike from './vehicles/bike.js'
 import * as Boat from './vehicles/boat.js'
 import * as Heli from './vehicles/heli.js'
+import * as Engine from './vehicles/Engine.js'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const _f = new THREE.Vector3(), _u = new THREE.Vector3()
@@ -87,6 +88,8 @@ export class Vehicle {
     this._wk = Object.keys(this.def.wheels || {})
     for (const k of this._wk) { const w = this.vis.userData.wheels[k]; if (w) { w.rotation.order = 'YXZ'; this._wb[k] = w.position.y } }
     this.fuel = 0.45 + Math.random() * 0.55   // 0 empty to 1 full
+    this.temp = 0              // engine, 1 = the water boils (vehicles/Engine.js)
+    this.boiled = false
     this.gear = 0
     this.throttle = 0
     this.signal = 0            // blinkers: 1 left, 2 right, 3 both
@@ -220,7 +223,7 @@ export class Vehicle {
   char() { this.dmg.burnt = true; this.dmg.fire = 0; this.dmg.dirty = true }
 
   // what the engine delivers now: 0 without fuel, key or driver's luck
-  engineOn(ctl) { return this.wrecked || this.sunk || this.fuel <= 0 || this.hotwire ? 0 : this.dmg.power }
+  engineOn(ctl) { return this.wrecked || this.sunk || this.fuel <= 0 || this.hotwire ? 0 : this.dmg.power * Engine.strength(this) }
 
   // fuel, heat and gear on the machine that simulates
   _engine(dt) {
@@ -232,6 +235,7 @@ export class Vehicle {
       if (was > 0 && this.fuel === 0) this.game.vehicles.onDry(this)
     }
     this.dmg.engine(dt, t)
+    Engine.heat(this, dt)
     if (this.kind === 'boat' || this.kind === 'heli') { this.gear = null; return }
     const r = Math.abs(this.speed) / def.topSpeed
     if (this.speed < -0.5) this.gear = -1
@@ -335,7 +339,7 @@ export class Vehicle {
           const pull = def.accel * throttle * (1 - Math.pow(Math.min(1, Math.max(0, vf) / top), 1.6)) * (offroad ? 0.78 : 1), max = 14 * mu
           vf += Math.min(pull, max) * dt
           // strong engines spin the rear wheels when pulling away
-          if (throttle > 0.9 && vf < 10 && !bike && pull > max * 0.56) this.burn = 1 - vf / 10
+          if (ctl.throttle > 0.9 && throttle > 0.4 && vf < 10 && !bike && pull > max * 0.56) this.burn = 1 - vf / 10
         } else { vf = Math.min(0, vf + 18 * mu * def.stop * dt); this.brake = true }
       } else if (throttle < 0) {
         if (vf > 0.6) { vf = Math.max(0, vf + 24 * mu * def.stop * throttle * dt); this.brake = true }
@@ -539,6 +543,7 @@ export class Vehicle {
       this._suspend(dt)
       this.move?.visual?.(this, dt)
       this.body.update(dt)
+      if (this.temp > 0.75) Engine.steam(this, dt)
     }
   }
 
@@ -561,6 +566,7 @@ export class Vehicle {
     if (m.fire) s.fi = r2(m.fire)
     if (doors) s.dr = doors
     if (this.signal) s.in = this.signal
+    if (this.temp > 0.75) s.tp = this.boiled ? 2 : r2(this.temp)
     if (this.locked) s.lk = 1
     if (this.hotwire) s.hw = 1
     if (this.alarm > 0) s.al = Math.ceil(this.alarm)
@@ -588,6 +594,7 @@ export class Vehicle {
     this.locked = !!s.lk
     this.hotwire = !!s.hw
     this.throttle = s.th || 0
+    this.boiled = s.tp === 2; this.temp = this.boiled ? 1 : s.tp || Math.min(this.temp, 0.7)
     if (!s.al) this.alarm = 0; else if (!(this.alarm > 0)) this.alarm = s.al
     this.body.bits = s.dr || 0
     const seen = this._told, key = s.x ? s.x.join() : ''
@@ -680,6 +687,7 @@ export class Vehicles {
   repair(v) {
     if (v.wrecked) return false
     v.hp = 1000
+    v.temp = Math.min(v.temp, 0.4); v.boiled = false; v.warned = false
     v.dmg.repair()
     v._told = ''
     v.active = true; v.idle = 0

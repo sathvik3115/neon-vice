@@ -35,7 +35,7 @@ export default class Seasons {
     this.remote = null; this.t = 0; this.toldT = 4; this.day_ = 0
     this.decor = new Map(); this.troupes = new Map(); this.base = g.pedDensity; this.gift = 0
     this.flag = q.has('day') ? +q.get('day') : 0
-    this.appOff = g.phoneApps?.add({ id: 'calendar', icon: 'mission', label: () => t('season.app'), open: () => this._page() })
+    this.appOff = g.phoneApps?.add({ id: 'calendar', icon: 'calendar', label: () => t('season.app'), open: () => this._page() })
   }
 
   stop() {
@@ -147,7 +147,7 @@ export default class Seasons {
 
   _confetti(dt) {
     const g = this.game, c = g.camera.position
-    if (!(Math.abs(c.x - 690) < 60) || !(Math.abs(c.z - 895) < 125) || g.player.pos.y > 500) return
+    if (g.story?.cinema.active /* story */ || !(Math.abs(c.x - 690) < 60) || !(Math.abs(c.z - 895) < 125) || g.player.pos.y > 500) return
     this.gift += dt * (g.quality.name === 'low' ? 10 : 26)
     while (this.gift > 1) { this.gift--; const a = R() * 6.28, r = 3 + R() * 16; g.fx.particle(c.x + Math.cos(a) * r, c.y + 3 + R() * 4, c.z + Math.sin(a) * r, (R() - 0.5) * 1.2, -0.7 - R(), (R() - 0.5) * 1.2, 4, 0.1, pick([0xff3d7f, 0xffd23e, 0x2ec4b6, 0x7a5cff, 0x38c8ff]), 1, 0.1) }
   }
@@ -155,6 +155,14 @@ export default class Seasons {
   // ---- the calendar on the phone ----
   _page() {
     const g = this.game
+    // ui: on the phone's own screen; the wide list stays as the fallback
+    if (g.ui.phone.page) return g.ui.phone.page(() => ({
+      title: t('season.title') + '  ' + t('season.sub', { n: this.day }),
+      rows: this.next(6).map(({ e, day }) => {
+        const n = day - this.day, now = this.is(e.id)
+        return { icon: e.spot ? 'pin' : 'calendar', head: t('season.n.' + e.id), meta: now ? t('season.now') : n <= 0 ? t('season.today', { h: hhmm(e.from) }) : n === 1 ? t('season.tomorrow') : t('season.indays', { n }), text: t('season.d.' + e.id), now, fn: e.spot ? () => { g.waypoint = { x: e.spot[0], z: e.spot[1] }; g.ui.hud.notify(t('season.route'), 'info') } : null }
+      }),
+    }))
     g.economy.menu.open(() => ({
       title: t('season.title'), subtitle: t('season.sub', { n: this.day }), cash: null,
       items: this.next(6).map(({ e, day }) => {

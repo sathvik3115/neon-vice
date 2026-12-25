@@ -223,7 +223,7 @@ export class Run {
   view() {
     const s = this.stage, m = this.m
     if (this.state !== 'play' || !s) return null
-    return { title: [m.nameKey, m.vars], text: s.key ? [s.key, m.vars] : '', note: this.note || (s.noteKey ? [s.noteKey, m.vars] : ''), list: this.list, at: this.at, blips: this.blips, uses: this.uses, props: this.props, timer: this.left === null ? null : Math.ceil(this.left), up: false, far: this.far }
+    return { title: [m.nameKey, m.vars], text: s.key ? [s.key, m.vars] : '', note: this.note || (s.noteKey ? [s.noteKey, m.vars] : ''), list: this.list, at: this.at, blips: this.blips, uses: this.uses, props: this.props, timer: this.left === null ? null : Math.ceil(this.left), up: false, far: this.far, kind: [s.k, m.id]/* nv-audio: music for guests */ }
   }
 
   clear(keep = false) {

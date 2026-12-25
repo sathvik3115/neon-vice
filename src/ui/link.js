@@ -55,6 +55,14 @@ export class Link {
     return g.local.inv.select(id) || drawn
   }
 
+  // The same from the inventory, which is a modal itself.
+  arm(id) {
+    const g = this.game
+    if (!this.live || g.local.handsFull || (g.player.vehicle && !DRIVE_BY.has(id))) return 'bag.incar'
+    if (g.local.gun) g.local.gun.away = false
+    return g.local.inv.select(id)
+  }
+
   // Only alone: with others in the match the clock is not ours.
   slow(on) { if (this.game) this.game.timeScale = on && !this.game.net ? SLOW : 1 }
 
@@ -68,6 +76,14 @@ export class Link {
   }
 
   release() { for (const k of [...this.held]) this.hold(k, false) }
+
+  // Greet or insult whoever is in front of the player, without the list panel in between.
+  say(what) {
+    const T = this.game?.city?.talk
+    if (T?.partner?.alive && T._ask) T._ask(what, T.partner)
+  }
+
+  radio(d) { const r = this.game?.audio?.radio; if (d < 0 && r?.previous) r.previous(); else r?.next?.() }
 
   // For keys that a system listens to by itself.
   key(code) { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true })) }
@@ -86,7 +102,7 @@ export class Link {
     const v = a.vehicle
     const busy = !!l.handsFull
     const driver = !!v && a.seat === 0
-    const s = { view: true, job: null }
+    const s = { view: true, job: null, act: g.interact?.current?.act || null }
     const races = g.races?.active
     if (races || g.jobs?.active) s.job = 'stop'
     else if (driver && g.jobs?.kindFor?.(v) && !g.jobs.guide?.busy && !g.jobs.guide?.owner && !g.interact?.current) s.job = 'start'
@@ -96,7 +112,7 @@ export class Link {
       s.driver = driver
       s.signal = driver && road ? v.signal || 0 : null
       s.siren = driver && v.beacon ? !!v.sirenOn : null
-      s.radio = driver && s.siren === null && !!g.audio?.radio
+      s.radio = !!g.audio?.radio
       s.shoot = v.kind !== 'heli' && [...DRIVE_BY].some((id) => l.inv.has(id))
       s.cannon = v.carId === 'firetruck' && !!g.jobs?.active
       return s

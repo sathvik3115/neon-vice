@@ -75,6 +75,7 @@ export class Cinema {
     const g = this.game
     for (const n of [...g.npcs.list]) if (n.kind === 'ped' && !n.group && !n.vehicle && flat(n.pos, b) < r && Math.abs(n.pos.y - b.y) < 5) g.npcs.remove(n)
     if (r < 9) return
+    g.weatherEvents?.calm(b)
     for (const v of [...g.vehicles.list]) if (!v.mission && !v.occupants.some(Boolean) && flat(v.pos, b) < 6.5 && Math.abs(v.pos.y - b.y) < 5 && b.y < 500) { if (v.bay) v.bay.car = null; g.net?.sendVehicleRemove(v); g.vehicles.remove(v) }
   }
 
@@ -197,6 +198,7 @@ export class Cinema {
     if (this.on) return
     g.cam.release(0)
     g.ui.hud.letterbox(false)
+    g.ui.phone.release()
     if (g.player) { g.player.emote = null; if (g.player.alive) g.player.hp = C.hp }
     if (g.local) g.local.frozen = false
   }

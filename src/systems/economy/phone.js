@@ -1,6 +1,7 @@
 // What the player's phone can do. Other systems add an app with
 // game.phoneApps.add({ id, icon, label: string | () => string, badge?: () => number | string, open() }) -> remove()
 import { t } from '../../ui/i18n.js'
+import { money } from '../../ui/dom.js' // ui: amounts in the player's own notation
 
 export class PhoneApps {
   constructor(eco) {
@@ -34,21 +35,21 @@ export class PhoneApps {
 
   bank() {
     const B = this.eco.bank, s = B.statement()
-    return { title: t('eco.app.bank'), subtitle: t('eco.bank.both', { n: B.n, cash: this.game.local.cash }), items: s.items }
+    return { title: t('eco.app.bank'), subtitle: t('eco.bank.both', { n: B.n, cash: this.game.local.cash }), items: s.items, empty: t('eco.bank.none') /* ui */ }
   }
   cars() {
     const G = this.eco.garage, g = this.game
     return {
-      title: t('eco.app.cars'), subtitle: t('eco.gar.mine', { n: G.cars.length, max: G.room() }), cash: null,
+      title: t('eco.app.cars'), subtitle: t('eco.gar.mine', { n: G.cars.length, max: G.room() }), cash: null, empty: t('eco.gar.none'), // ui
       items: G.cars.map((c) => ({ icon: 'car', label: G.name(c) + (c.plate ? '  ' + c.plate : ''), detail: t('eco.gar.st.' + c.st), fn: () => { const v = G.live(c), at = v ? [v.pos.x, 0, v.pos.z] : c.at; if (c.st !== 'out' || !at) return; g.waypoint = { x: at[0], z: at[2] }; g.ui.hud.notify(t('eco.waypoint', { name: G.name(c) }), 'info'); this.eco.menu.close() } })),
     }
   }
   stats() {
     const g = this.game, n = (id) => g.stats.get(id), km = (id) => (n(id) / 1000).toFixed(1) + ' km', s = n('time')
-    const val = { time: `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`, walked: km('walked'), driven: km('driven'), sailed: km('sailed'), flown: km('flown'), earned: '$' + Math.round(n('earned')), spent: '$' + Math.round(n('spent')), hits: n('shots') ? `${n('hits')} (${Math.min(100, Math.round(n('hits') / n('shots') * 100))}%)` : '0' }
+    const val = { time: `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`, walked: km('walked'), driven: km('driven'), sailed: km('sailed'), flown: km('flown'), earned: money(Math.round(n('earned'))), spent: money(Math.round(n('spent'))), hits: n('shots') ? `${n('hits')} (${Math.min(100, Math.round(n('hits') / n('shots') * 100))}%)` : '0' }
     const ICON = { driving: 'car', shooting: 'pistol', stamina: 'heart', strength: 'fist', flying: 'star' }
     return {
-      title: t('eco.app.stats'), subtitle: t('eco.day', { n: this.eco.day }), columns: 2, cash: null,
+      title: t('eco.app.stats'), subtitle: t('eco.day', { n: this.eco.day }), cash: null,
       items: [
         ...g.skills.ids.map((id) => { const p = Math.round(g.skills.get(id) * 100); return { icon: ICON[id], label: `${t('eco.skill.' + id)}  ${p}%`, detail: t('eco.skill.' + id + '.d') } }),
         ...g.stats.ids.map((id) => ({ icon: 'stats', label: String(val[id] ?? Math.round(n(id))), detail: t('eco.stat.' + id) })),

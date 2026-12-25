@@ -94,7 +94,7 @@ export class Uses {
       case 'liftcall': g.audio?.play('click', { pos }); return this.sys.lift(id, null, u.floor)
       case 'knock': return this.sys.knock(pos)
       case 'pole': return this.pole(u)
-      case 'firebell': { const w = g.audio?.play('alarmBell', { loop: true, pos, volume: 0.9 }); this.busyT = g.time + 4; this.sys.later(3.5, () => { w?.stop?.(); if (this.list.length) hud.notify(t('in.drill'), 'info') }); return this.sys.drill() }
+      case 'firebell': { const w = /* nv-audio */ g.audio?.play('fireBell', { loop: true, pos, volume: 0.9 }); this.busyT = g.time + 4; this.sys.later(3.5, () => { w?.stop?.(); if (this.list.length) hud.notify(t('in.drill'), 'info') }); return this.sys.drill() }
       case 'bell': g.audio?.play('phoneRing', { pos, volume: 0.35 }); { const a = this.staff(); if (a) this.sys.call(a) } return
       case 'phone': return this.phone()
       case 'atm': g.audio?.play('atm', { pos }); return this.panel('in.atm.title', [t('in.atm.cash', { n: g.local.cash }), t('in.atm.down')])
@@ -170,7 +170,7 @@ export class Uses {
     let k = 0
     top.addScaledVector(_w.set(foot.x - top.x, 0, foot.z - top.z).normalize(), 0.34)
     this.busyT = g.time + T + 0.6; a.emote = 'handsup'; this.sys.tell({ em: 'handsup', s: T })
-    g.audio?.play('whoosh', { pos: a.pos, volume: 0.5 })
+    /* nv-audio */ g.audio?.play('poleSlide', { pos: a.pos, volume: 0.9 })
     l.mover.update = (dt) => {
       k += dt
       const q = Math.min(1, k / T), y = top.y + (foot.y - top.y) * q * q * (1.6 - 0.6 * q)

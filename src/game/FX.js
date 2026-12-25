@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 const MAX_P = 700
 const MAX_T = 48
-const _c = new THREE.Color()
+const _c = new THREE.Color(), PLAIN = {}
 
 // Pooled particles, bullet tracers, muzzle flashes and world markers.
 export class FX {
@@ -71,27 +71,37 @@ export class FX {
     this.pSize[i] = size; this.pLife[i] = life; this.pMax[i] = life; this.pGrav[i] = gravity; this.pGrow[i] = grow
   }
 
-  burst(p, n, speed, life, size, color, opts = {}) {
-    const { up = 0, gravity = 0, grow = 0, alpha = 1, dir = null, spread = 1 } = opts
-    for (let i = 0; i < n; i++) {
+  burst(p, n, speed, life, size, color, o = PLAIN) { this._burst(p, n, speed, life, size, color, o.dir || null, o.up || 0, o.gravity || 0, o.alpha ?? 1, o.grow || 0, o.spread ?? 1) }
+  _burst(p, n, speed, life, size, color, dir, up, gravity, alpha, grow, spread = 1) {
+    // written straight into the arrays: numbers handed to another function would each be an object of their own
+    const { pPos, pVel, pCol, pSize, pLife, pMax, pGrav, pGrow } = this
+    _c.setHex(color)
+    for (let j = 0; j < n; j++) {
       let vx = (Math.random() - 0.5) * 2, vy = (Math.random() - 0.5) * 2, vz = (Math.random() - 0.5) * 2
-      const l = Math.hypot(vx, vy, vz) || 1
+      const l = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1
       const s = speed * (0.4 + Math.random() * 0.6) / l
       vx *= s * spread; vy *= s * spread; vz *= s * spread
       if (dir) { vx += dir.x * speed; vy += dir.y * speed; vz += dir.z * speed }
-      this.particle(p.x, p.y, p.z, vx, vy + up, vz, life * (0.6 + Math.random() * 0.4), size * (0.7 + Math.random() * 0.6), color, alpha, gravity, grow)
+      const i = this.pNext, a = i * 3, c = i * 4
+      this.pNext = (i + 1) % MAX_P
+      pPos[a] = p.x; pPos[a + 1] = p.y; pPos[a + 2] = p.z
+      pVel[a] = vx; pVel[a + 1] = vy + up; pVel[a + 2] = vz
+      pCol[c] = _c.r; pCol[c + 1] = _c.g; pCol[c + 2] = _c.b; pCol[c + 3] = alpha
+      pLife[i] = pMax[i] = life * (0.6 + Math.random() * 0.4); pSize[i] = size * (0.7 + Math.random() * 0.6); pGrav[i] = gravity; pGrow[i] = grow
     }
   }
 
   tracer(a, b) {
     const i = this.tNext
     this.tNext = (i + 1) % MAX_T
-    this.tPos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6)
+    const t = this.tPos, k = i * 6
+    t[k] = a.x; t[k + 1] = a.y; t[k + 2] = a.z; t[k + 3] = b.x; t[k + 4] = b.y; t[k + 5] = b.z
     this.tLife[i] = 0.07
   }
 
   muzzle(p) {
-    const f = this.flashes.find(f => f.t <= 0) || this.flashes[0]
+    let f = this.flashes[0]
+    for (let i = 0; i < this.flashes.length; i++) if (this.flashes[i].t <= 0) { f = this.flashes[i]; break }
     f.m.position.copy(p)
     f.m.scale.setScalar(0.7 + Math.random() * 0.8)
     f.m.visible = true
@@ -103,13 +113,13 @@ export class FX {
 
   impact(p, n, surf = 0) {
     const col = surf === 3 ? 0x6f8a3a : surf === 4 ? 0xd8cfae : surf === 5 ? 0x8a7458 : 0xb8b4aa
-    this.burst(p, 6, 2.2, 0.45, 0.12, col, { dir: n, gravity: 6, alpha: 0.9 })
-    this.burst(p, 2, 4, 0.12, 0.07, 0xffe6a0, { dir: n })
+    this._burst(p, 6, 2.2, 0.45, 0.12, col, n, 0, 6, 0.9, 0)
+    this._burst(p, 2, 4, 0.12, 0.07, 0xffe6a0, n, 0, 0, 1, 0)
   }
 
-  blood(p, dir) { this.burst(p, 7, 2, 0.4, 0.1, 0xb01525, { dir, gravity: 9, alpha: 0.95 }) }
+  blood(p, dir) { this._burst(p, 7, 2, 0.4, 0.1, 0xb01525, dir, 0, 9, 0.95, 0) }
 
-  spark(p, n) { this.burst(p, 8, 5, 0.25, 0.06, 0xffd27a, { dir: n, gravity: 9 }) }
+  spark(p, n) { this._burst(p, 8, 5, 0.25, 0.06, 0xffd27a, n, 0, 9, 1, 0) }
 
   smoke(p, dark = false, size = 0.7) {
     this.particle(p.x + (Math.random() - 0.5) * 0.3, p.y, p.z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.4, 1.4 + Math.random(), (Math.random() - 0.5) * 0.4, 1.6, size, dark ? 0x1c1c1c : 0x9a9a9a, dark ? 0.75 : 0.45, -0.3, 1.2)
@@ -120,6 +130,7 @@ export class FX {
   splash(p) { this.burst(p, 14, 3.5, 0.7, 0.2, 0xcfefff, { up: 3, gravity: 9, alpha: 0.8 }) }
 
   explosion(p) {
+    this.onBoom?.(p)
     this.burst(p, 40, 9, 0.7, 1.4, 0xffa23a, { up: 3, alpha: 0.95, grow: 2 })
     this.burst(p, 26, 5, 1.6, 2.2, 0x222222, { up: 4, alpha: 0.8, grow: 2.5, gravity: -1 })
     this.burst(p, 30, 16, 0.9, 0.12, 0xffe6a0, { up: 4, gravity: 12 })

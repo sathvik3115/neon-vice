@@ -31,7 +31,7 @@ export class Marks {
     for (const m of [this.holes, this.brass]) { m.frustumCulled = false; m.count = 0; m.raycast = () => {}; game.scene.add(m) }
     this.holes.renderOrder = 2
     this.next = 0; this.cap = n
-    this.shells = Array.from({ length: 36 }, () => ({ t: 9, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, w: 0, floor: 0, k: 1, rang: false }))
+    this.shells = Array.from({ length: 36 }, () => ({ t: 9, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, w: 0, floor: 0, k: 1, rang: false, at: new THREE.Vector3() }))
     this.shell = 0; this.flying = 0
   }
 
@@ -69,7 +69,7 @@ export class Marks {
         s.vy -= 14 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.r += s.w * dt
         if (s.y < s.floor + 0.008) {
           s.y = s.floor + 0.008; s.vy = -s.vy * 0.35; s.vx *= 0.5; s.vz *= 0.5; s.w *= 0.5
-          if (!s.rang) { s.rang = true; this.game.audio?.play('shell', { pos: _p.set(s.x, s.y, s.z).clone(), volume: 0.25 }) }
+          if (!s.rang) { s.rang = true; this.game.audio?.play('shell', { pos: s.at.set(s.x, s.y, s.z), volume: 0.25 }) }
         }
       } else if (s.lay === s.t) continue
       _q.setFromEuler(_e.set(lie ? Math.PI / 2 : s.r, s.r * 0.7, 0))

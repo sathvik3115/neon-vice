@@ -83,6 +83,8 @@ export const KEYBOARD_HELP = [
     ['controls.slide', ['@shift', '~then', 'C']],
     ['controls.swim', ['@space', 'C']],
     ['controls.use', ['E']],
+    ['controls.talk', ['E']],
+    ['controls.doorbell', ['E']],
     ['controls.camera', ['V']],
   ]],
   ['controls.combat', [
@@ -97,6 +99,7 @@ export const KEYBOARD_HELP = [
     ['controls.wheel', ['~hold', 'Q']],
     ['controls.switchWeapon', ['Q', '@wheel', '1-5']],
     ['controls.holster', ['H']],
+    ['controls.holdUp', ['@rmb']],
   ]],
   ['controls.driving', [
     ['controls.enterExit', ['F']],
@@ -105,7 +108,8 @@ export const KEYBOARD_HELP = [
     ['controls.handbrake', ['@space']],
     ['controls.driveBy', ['@rmb', '~and', '@lmb']],
     ['controls.horn', ['H']],
-    ['controls.radio', ['X']],
+    ['controls.radio', ['X', ']']],
+    ['controls.radioBack', ['[']],
     ['controls.camera', ['V']],
     ['controls.lookBack', ['~hold', 'B']],
     ['controls.blinkers', [',', '.']],
@@ -130,6 +134,8 @@ export const KEYBOARD_HELP = [
   ]],
   ['controls.phoneMap', [
     ['controls.phone', ['N']],
+    ['controls.bag', ['I']],
+    ['controls.bagDrop', ['X']],
     ['controls.choose', ['@arrows', '@enter']],
     ['controls.backKey', ['@esc']],
     ['controls.map', ['M']],
@@ -144,6 +150,7 @@ export const KEYBOARD_HELP = [
   ['controls.general', [
     ['controls.scoreboard', ['~hold', '@tab']],
     ['controls.chat', ['T', '@enter']],
+    ['controls.skip', ['@space', '@enter']],
     ['controls.pause', ['@esc', 'P']],
   ]],
 ]
@@ -151,7 +158,7 @@ export const KEYBOARD_HELP = [
 const TOUCH_HELP = [
   ['controls.onFoot', [
     ['controls.move', null, 'move'], ['controls.sprint', 'sprint', 'sprint'], ['controls.look', null, 'look'],
-    ['controls.jumpClimb', 'jump', 'tap'], ['controls.crouch', 'crouch', 'toggle'], ['controls.use', 'hand', 'use'], ['controls.camera', 'view', 'tap'],
+    ['controls.jumpClimb', 'jump', 'tap'], ['controls.crouch', 'crouch', 'toggle'], ['controls.use', 'hand', 'use'], ['controls.doorbell', 'bell', 'tap'], ['controls.talk', 'wave', 'talk'], ['controls.camera', 'view', 'tap'],
   ]],
   ['controls.combat', [
     ['controls.attack', 'fire', 'fire'], ['controls.aim', 'aim', 'toggle'], ['controls.guard', 'guard', 'guard'], ['controls.kick', 'kick', 'tap'],
@@ -160,11 +167,11 @@ const TOUCH_HELP = [
   ]],
   ['controls.driving', [
     ['controls.enterExit', 'door', 'tap'], ['controls.steer', null, 'steer'], ['controls.pedals', 'gas', 'pedals'], ['controls.handbrake', 'handbrake', 'hold'],
-    ['controls.horn', 'horn', 'tap'], ['controls.radio', 'radio', 'tap'], ['controls.lookBack', 'lookback', 'hold'], ['controls.blinkers', 'left', 'blink'],
+    ['controls.horn', 'horn', 'tap'], ['controls.radio', 'radio', 'dial'], ['controls.lookBack', 'lookback', 'hold'], ['controls.blinkers', 'left', 'blink'],
     ['controls.siren', 'siren', 'tap'], ['controls.hotwire', 'hand', 'hold'],
   ]],
   ['controls.heli', [['controls.climb', 'up', 'hold'], ['controls.descend', 'down', 'hold'], ['controls.tilt', 'gas', 'pedals']]],
-  ['controls.phoneMap', [['controls.phone', 'brick', 'tap'], ['controls.map', 'map', 'map'], ['controls.waypoint', 'pin', 'waypoint']]],
+  ['controls.phoneMap', [['controls.phone', 'brick', 'tap'], ['controls.bag', 'bag', 'tap'], ['controls.map', 'map', 'map'], ['controls.waypoint', 'pin', 'waypoint']]],
   ['controls.jobs', [['controls.job', 'job', 'tap']]],
   ['controls.general', [['controls.chat', 'chat', 'tap'], ['controls.pause', 'pause', 'tap']]],
 ]

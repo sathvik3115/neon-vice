@@ -25,7 +25,7 @@ import { characterLook } from '../chars/presets.js'
 import { prepareCarLods } from '../vehicles/CarLOD.js'
 import { Emitter, Interactions, Modal, SaveStore } from './Ext.js'
 import { Systems } from './Systems.js'
-import { addStrings, t as tr } from '../ui/i18n.js'
+import { addStrings, say, t as tr } from '../ui/i18n.js'
 
 addStrings('en', { 'hud.wantedLost': 'Wanted level lost' })
 addStrings('nl', { 'hud.wantedLost': 'Je wordt niet meer gezocht' })
@@ -34,6 +34,12 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 const _hit = {}
 const _trace = { dist: 0, actor: null, zone: null, vehicle: null, world: false, normal: new THREE.Vector3(), surf: 0 }
 const MENU_SPOTS = [[690, 1010, 60], [-230, 190, 70], [-250, -1250, 120], [620, -600, 60]]
+
+// the next one, from number i on, that stands within r metres of (x, z)
+function beside(at, n, i, x, z, r) {
+  for (; i < n; i++) { const dx = at[i * 2] - x, dz = at[i * 2 + 1] - z; if (dx * dx + dz * dz <= r * r) return i }
+  return -1
+}
 
 export class Game {
   constructor({ canvas, ui, input, audio = null }) {
@@ -245,11 +251,11 @@ export class Game {
     this.input.exitLock()
     const mine = this.player?.team
     const won = r.winnerTeam ? r.winnerTeam === mine : r.passed
-    this.ui.hud.banner(r.title, r.subtitle || '', r.winnerTeam ? (won ? 'win' : 'lose') : (r.passed ? 'passed' : 'failed'))
+    this.ui.hud.banner(say(r.titleKey, r.title), say(r.subtitleKey, r.subtitle), /* ui: in this player's language */ r.winnerTeam ? (won ? 'win' : 'lose') : (r.passed ? 'passed' : 'failed'))
     this.audio?.play(won ? 'missionPassed' : 'missionFailed')
     setTimeout(() => {
       if (this.state !== 'ended') return
-      this.ui.showResults({ title: r.title, subtitle: r.subtitle, winnerTeam: r.winnerTeam || null, rows: this.scoreRows(), stats: r.stats || [] })
+      this.ui.showResults({ title: r.title, subtitle: r.subtitle, titleKey: r.titleKey, subtitleKey: r.subtitleKey, winnerTeam: r.winnerTeam || null, rows: this.scoreRows(), stats: r.stats || [] })
     }, 3200)
   }
 
@@ -263,11 +269,11 @@ export class Game {
   }
 
   targets() {
-    const l = this._targets
+    const l = this._targets, npcs = this.npcs.list
     l.length = 0
     if (this.player) l.push(this.player)
-    for (const p of this.remotePlayers.values()) l.push(p)
-    for (const n of this.npcs.list) l.push(n)
+    if (this.remotePlayers.size) for (const p of this.remotePlayers.values()) l.push(p)
+    for (let i = 0; i < npcs.length; i++) l.push(npcs[i])
     return l
   }
 
@@ -496,6 +502,7 @@ export class Game {
     const o = this._vh || (this._vh = {})
     o.health = Math.max(0, car.hp / 1000)
     o.fuel = car.fuel ?? null
+    o.temp = car.temp || 0 // engine heat, 1 = boiling
     o.gear = car.gear ?? (car.speed < -0.5 ? -1 : null)
     o.lights = this.sky.night > 0.3 ? true : null
     o.siren = car.beacon ? !!car.sirenOn : null
@@ -512,7 +519,7 @@ export class Game {
 
   _grant(kind, value) {
     const l = this.local, a = this.player, hud = this.ui.hud
-    if (kind.startsWith('weapon:')) { const id = kind.slice(7); l.inv.give(id); l.inv.select(id); hud.notify(weaponName(id), 'ok') }
+    if (kind.startsWith('weapon:')) { const id = kind.slice(7); l.inv.give(id, Number.isFinite(value) ? value : undefined); /* ui: a dropped weapon keeps its own ammunition */ l.inv.select(id); hud.notify(weaponName(id), 'ok') }
     else if (kind === 'health') a.hp = Math.min(a.maxHp, a.hp + 60)
     else if (kind === 'armor') a.armor = 100
     else if (kind === 'ammo') l.inv.addAmmo(0.5)
@@ -536,14 +543,16 @@ export class Game {
 
   // cars run people over; the car's simulator decides
   _carsVsActors() {
-    const me = this.net?.id ?? null
-    for (const v of this.vehicles.list) {
-      const mine = v.owner === me || (v.owner === null && this.isHost)
-      const sp = v.vel.length()
-      for (const t of this.targets()) {
-        if (!t.alive || t.vehicle) continue
-        const dx = t.pos.x - v.pos.x, dz = t.pos.z - v.pos.z
-        if (!(dx * dx + dz * dz <= (v.halfLen + 1.5) ** 2)) continue
+    const me = this.net?.id ?? null, all = this.targets(), n = all.length, cars = this.vehicles.list
+    if (!this._at || this._at.length < n * 2) this._at = new Float64Array(n * 2 + 64)
+    const at = this._at
+    for (let i = 0; i < n; i++) { const t = all[i], on = t.alive && !t.vehicle; at[i * 2] = on ? t.pos.x : NaN; at[i * 2 + 1] = t.pos.z }
+    for (let c = 0; c < cars.length; c++) {
+      const v = cars[c]
+      for (let i = beside(at, n, 0, v.pos.x, v.pos.z, v.halfLen + 1.5); i >= 0; i = beside(at, n, i + 1, v.pos.x, v.pos.z, v.halfLen + 1.5)) {
+        const t = all[i]
+        if (!t?.alive || t.vehicle) continue
+        const mine = v.owner === me || (v.owner === null && this.isHost), sp = v.vel.length()
         _a.set(t.pos.x, t.pos.y + 0.6, t.pos.z)
         const l = v.contains(_a, 0.32)
         if (!l) continue

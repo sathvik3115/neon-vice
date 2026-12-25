@@ -34,7 +34,7 @@ export default class Vendors {
     if (g.city) g.city.news = this.news
     this.van = new Van(this)
     this.first = 6
-    this.blip = (l) => { if (g.time < this.mapT) for (const s of this.shared) l.push({ x: s.x, z: s.z, kind: 'food' }) }
+    this.blip = (l) => { if (g.time < this.mapT) for (const s of this.shared) l.push({ x: s.x, z: s.z, kind: 'vendor', label: name(s).replace(/^./, (c) => c.toUpperCase()) }) } // ui: own map icon
     g.blipSources?.add(this.blip)
     this.offs = [g.events.on('robbed', (e) => { const s = e.npc?.stand; if (s && g.isHost) { s.shut = this.clock + 14; this.leave(s) } }), g.events.on('npcKilled', ({ npc }) => { const s = npc?.stand; if (s && g.isHost) { s.shut = this.clock + 22; s.vendor = null; this._disperse(s); this.changed = true } })]
   }
@@ -51,7 +51,12 @@ export default class Vendors {
   // behind the loading screen
   warm() {
     if (!this.on) return []
-    for (const k in CARTS) KINDS[k].ready ||= geometryOf(k)
+    const S = this.game.props?.on ? this.game.props.stock : null
+    for (const k in CARTS) {
+      if (S?.kinds[k]) continue
+      KINDS[k].ready ||= geometryOf(k)
+      if (S) { const mesh = S._mesh(k, KINDS[k].max || 8); mesh.count = 0; mesh.visible = false; S.kinds[k] = { mesh, list: [] } }
+    }
     this.van.build()
     return this.van.mesh.parent ? [] : [this.van.mesh]
   }
@@ -138,12 +143,19 @@ export default class Vendors {
   // the kiosk habit and passers-by: stand in line. Returns a task or null
   join(a, p, s = null) {
     const c = this.game.npcs.crowd
-    if (!s) { let bd = 40; for (const q of this.live) { if (!q.vendor || !q.open || q.line.length >= QUEUE) continue; const d = Math.hypot(q.x - a.pos.x, q.z - a.pos.z); if (d < bd) { bd = d; s = q } } }
-    if (!s || s.line.length >= QUEUE || s.line.includes(a) || p.lead || p.mates || !c.maySearch()) return null
-    const q = this._place(s, s.line.length), path = c.path(a, p, q.x, q.z)
+    if (!s) { let bd = 36; for (const q of this.live) { if (!q.vendor || !q.open || q.line.length >= QUEUE) continue; const d = Math.hypot(q.x - a.pos.x, q.z - a.pos.z); if (d < bd) { bd = d; s = q } } }
+    if (!s || s.line.length >= QUEUE || s.line.includes(a) || p.lead || p.mates || !c.maySearch() || !this.handy(a, s.x, s.z)) return null
+    const q = this._place(s, s.line.length), path = c.path(a, p, q.x, q.z, 900)   // a short walk or none: a long search costs a frame
     if (!path) return null
     s.line.push(a)
     return { path, ...q, acts: [[null, 1e9]] }
+  }
+  // on the same pavement? Looking for a way across the street costs a frame and mostly fails
+  handy(a, x, z) {
+    const G = this.game.npcs.crowd.grid, dx = x - a.pos.x, dz = z - a.pos.z, n = Math.ceil(Math.hypot(dx, dz) / 1.4)
+    let road = 0
+    for (let i = 1; i < n; i++) if (G.isRoad(G.at(a.pos.x + dx * i / n, a.pos.z + dz * i / n)) && ++road > 1) return false
+    return true
   }
   _place(s, i) { const l = LINE[Math.min(i, 2)], q = this.at(s, l[0], l[1]), n = i ? this.at(s, ...LINE[i - 1]) : s; return { x: q.x, z: q.z, yaw: Math.atan2(n.x - q.x, n.z - q.z) } }
 
@@ -205,7 +217,7 @@ export default class Vendors {
     if ((s.callT -= dt) <= 0 && s.vendor && s.open) {
       s.callT = 2 + R() * 4
       if (s.line.length >= (g.weather?.rain > 0.3 ? 1 : QUEUE) || d > 80) return
-      const l = c.walkers.filter(a => { const q = a.ped; return q && !a.stand && !a.gang && !a.scene && !a.brain && q.mode === 'calm' && q.task?.id === 'stroll' && !q.crossing && !(q.boughtT > g.time) && Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < 30 && Math.abs(a.pos.y - s.y) < 2 })
+      const l = c.walkers.filter(a => { const q = a.ped; return q && !a.stand && !a.gang && !a.scene && !a.brain && q.mode === 'calm' && q.task?.id === 'stroll' && !q.crossing && !(q.boughtT > g.time) && Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < 38 && Math.abs(a.pos.y - s.y) < 2 && this.handy(a, s.x, s.z) })
       const a = l.length ? one(l) : null, job = a && this.join(a, a.ped, s)
       if (job) { a.ped.boughtT = g.time + 180; const i = s.line.length - 1; start(a, a.ped, 'queue', job); a.ped.task.i0 = i }
     }
@@ -243,6 +255,7 @@ export default class Vendors {
     g.audio?.play('till', { pos: me.pos })
     me.vis.reach?.()
     this._ask('buy', s.id, i)
+    if (hp && g.economy.bag?.keep('vend.i.' + i, hp, sound)) return   // ui: kept when not hungry
     if (hp) { this.eatT = g.time + 0.5; this.meal = [hp, sound] } else if (i === 'paper') g.economy.menu.open(() => this.news.page())
     else if (i === 'map') { this.mapT = g.time + 300; hud.notify(t('vend.mapped'), 'ok') } else if (i === 'flamingo') hud.notify(t('vend.proud'), 'ok')
     else if (i === 'bouquet' || i === 'rose') { this.gift = i; hud.notify(t('vend.hold'), 'info') }
@@ -274,6 +287,7 @@ export default class Vendors {
     for (const [id, i] of this.items) if (!ids.has(id)) { i.remove(); this.items.delete(id) }
     for (const s of l) if (!this.items.has(s.id)) this.items.set(s.id, g.interact.add({
       pos: () => { const q = this.shared.find(e => e.id === s.id); if (!q) return null; const p = this.at(q, 0, 0.75); _p.x = p.x; _p.y = q.y; _p.z = p.z; return _p },
+      act: 'buy', // ui: the touch button shows a stand
       radius: 1.9, label: () => { const q = this.shared.find(e => e.id === s.id); return q?.manned ? t('vend.buy', { name: name(q) }) : t('vend.take') },
       canUse: () => { const q = this.shared.find(e => e.id === s.id); return !!q && !g.player.aiming && (q.manned || q.id !== 'van') }, onUse: () => this._hello(s.id),
     }))

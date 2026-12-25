@@ -161,9 +161,8 @@ export class Yard {
     q.box(1.8, 1.9, 2.2, CON2, 0, 0.9, -B + 1.3).box(1.2, 1, 1.6, RED, 0, 2.2, -B + 4)
     j.bar([0, 5.8, 0], [0, 2.75, L * 0.62], 0.06, DARK).bar([0, 5.8, 0], [0, 1.75, -B + 1], 0.06, DARK)
     const hz = 16, drop = 14
-    q.box(1.1, 0.3, 1.2, DARK, 0, 1.35, hz).box(0.04, drop, 0.04, DARK, 0.2, 1.2 - drop / 2, hz).box(0.04, drop, 0.04, DARK, -0.2, 1.2 - drop / 2, hz).box(0.5, 0.6, 0.3, CRANE, 0, 1 - drop, hz).box(0.7, 0.35, 5, RED, 0, -0.6 - drop, hz, 0, 0.35)
-    j.bar([0, 0.8 - drop, hz], [0.8, -0.3 - drop, hz + 1.6], 0.03, DARK).bar([0, 0.8 - drop, hz], [-0.8, -0.3 - drop, hz - 1.6], 0.03, DARK)
-    this.jib = { geo: j.b.done(), x, y: H + 0.8, z }
+    q.box(1.1, 0.3, 1.2, DARK, 0, 1.35, hz)
+    this.jib = { geo: j.b.done(), x, y: H + 0.8, z, load: { y: 1.2, z: hz, drop } }   // cable, hook and girder hang from here: systems/ropes.js
   }
 
   block() {

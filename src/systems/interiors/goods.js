@@ -40,7 +40,7 @@ export class Goods {
   got(id, fx, pos) {
     const g = this.game, U = this.sys.uses
     g.audio?.play('till', { pos })
-    if (fx === 'eat') { g.economy.menu.close(); return void this.sys.later(0.4, () => U?.feed(20, 'bite')) }
+    if (fx === 'eat') { g.economy.menu.close(); if (g.economy.bag?.keep('in.good.' + id, 20, 'bite')) return; /* ui: kept when not hungry */ return void this.sys.later(0.4, () => U?.feed(20, 'bite')) }
     if (fx === 'give') { g.economy.menu.close(); return this.give() }
     if (fx !== 'keep') return
     this.own.add(id)

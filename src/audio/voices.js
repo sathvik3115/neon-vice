@@ -27,11 +27,13 @@ function phrase(kind, r) {
     case 'cheer': return r() < 0.5 ? [['u', 'u', 0.7, 1.5, 2.05, 1, 'h']] : [['i', 'ae', 0.2, 1.5, 1.9, 0.8, ''], ['ae', 'a', 0.5, 1.95, 1.55, 1, '']]
     case 'laugh': { const p = 1.55 + r() * 0.3, v = pick(['a', 'ae', 'uh']); return Array.from({ length: 4 + Math.floor(r() * 3) }, (_, i) => [v, v, 0.095, p - i * 0.09, p - 0.12 - i * 0.09, 1 - i * 0.11, 'h']) }
     case 'shout': return r() < 0.5 ? [['e', 'i', 0.4, 1.6, 1.78, 1, 'h']] : [['o', 'i', 0.24, 1.75, 1.6, 1, ''], ['uh', 'a', 0.3, 1.7, 1.35, 0.95, 'k']]
+    // a street trader: short words, then one long one that rises
+    case 'cry': return [...Array.from({ length: 1 + Math.floor(r() * 2) }, () => [pick(['a', 'o', 'i']), any(), 0.13 + r() * 0.06, 1.4, 1.46, 0.85, pick(['k', 'm', 'h'])]), [pick(['o', 'a']), pick(['i', 'e', 'a']), 0.5 + r() * 0.2, 1.5, r() < 0.5 ? 1.85 : 1.22, 1, pick(['k', 'm'])]]
     case 'order': return Array.from({ length: 6 + Math.floor(r() * 4) }, (_, i) => [any(), any(), 0.11 + r() * 0.09, 1.3 - i * 0.02 + (r() - 0.5) * 0.14, 1.2 - i * 0.025, r() < 0.3 ? 0.7 : 1, con()])
     default: { const n = 5 + Math.floor(r() * 5), ask = r() < 0.35; return Array.from({ length: n }, (_, i) => [any(), any(), 0.08 + r() * 0.1, 1.16 - (i / n) * 0.3 + (r() - 0.5) * 0.2, 1.1 - (i / n) * 0.3 + (ask && i === n - 1 ? 0.42 : 0), 0.6 + r() * 0.4, con()]) }
   }
 }
-const DRIVE = { angry: 2.6, shout: 2.4, pain: 2.2, scared: 1.7, cheer: 1.8, order: 2 }
+const DRIVE = { angry: 2.6, shout: 2.4, pain: 2.2, scared: 1.7, cheer: 1.8, order: 2, cry: 1.9 }
 
 // speaks one phrase into `out`; returns the time it ends
 export function speak(c, out, t, r, who, kind) {
@@ -86,11 +88,13 @@ function whistle(c, out, t, r) {
 // level, how far it carries, longest length in seconds
 export const BARKS = {
   greet: [0.26, 45, 0.8], annoyed: [0.26, 45, 0.9], scared: [0.38, 85, 1.5], angry: [0.36, 75, 1.8], pain: [0.36, 70, 1], cheer: [0.36, 85, 1.3],
-  chat: [0.16, 26, 2.6], laugh: [0.27, 45, 1.5], whistle: [0.2, 70, 1.15], shout: [0.4, 95, 1.2],
+  chat: [0.16, 26, 2.6], laugh: [0.27, 45, 1.5], whistle: [0.2, 70, 1.15], shout: [0.4, 95, 1.2], cry: [0.32, 70, 1.5],
 }
 export const barkSound = (kind) => ({ level: BARKS[kind][0], ref: kind === 'chat' ? 2.5 : 4.5, max: BARKS[kind][1], hf: 34, prio: kind === 'chat' ? 0 : 1, cap: 5, gap: 0, send: 0.08 })
 
-const clips = new Map(), KEEP = 48
+const clips = new Map()
+let KEEP = 40
+export const barkBudget = (n) => { KEEP = n; while (clips.size > KEEP) clips.delete(clips.keys().next().value) }
 // one short clip per kind, person and take, rendered on demand and kept for a while
 export function barkClip(kind, seed, take) {
   const who = speaker(seed), key = `${kind}|${who.n}|${take}`

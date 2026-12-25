@@ -1,5 +1,5 @@
 const en = {
-  'app.tagline': 'Miami, 1986',
+  'app.tagline': 'Neon City, 1986',
   'app.logo': 'Neon Vice',
 
   'menu.solo': 'Play solo',
@@ -46,7 +46,7 @@ const en = {
   'lobby.players': '{n} of {max} players',
 
   'team.1': 'Flamingos',
-  'team.2': 'Sharks',
+  'team.2': 'Kingfishers', // story: the Sharks are a gang in the city
 
   'loading.title': 'Loading',
   'loading.default': 'Warming up the neon',
@@ -204,6 +204,7 @@ const en = {
   'char.keyMission': 'Mission',
   'char.keyStart': 'Confirm',
   'char.keyBack': 'Back',
+  'char.custom': 'Customise', 'char.random': 'Surprise me', 'char.reset': 'Start over', 'char.less': 'previous', 'char.more': 'next', 'char.keyRow': 'Part', 'char.keyChange': 'Change', 'char.keyGroup': 'Group', // chars
 
   'panel.pick': 'Choose',
   'panel.owned': 'Owned',
@@ -216,7 +217,7 @@ const en = {
   'phone.messages': 'Messages',
   'phone.none': 'No messages yet',
   'phone.back': 'Back',
-  'phone.signal': 'VICE-TEL',
+  'phone.signal': 'NEON-TEL',
 
   'settings.group.game': 'Gameplay',
   'settings.difficulty': 'Difficulty',
@@ -249,7 +250,7 @@ const en = {
   'map.kind.hospital': 'Hospital',
   'map.kind.policeStation': 'Police station',
   'map.kind.ammo': 'Weapons',
-  'map.kind.clothes': 'Clothes',
+  'map.kind.clothes': 'Clothes', 'map.kind.barber': 'Barber', 'map.kind.tattoo': 'Tattoo parlour', // chars
   'map.kind.food': 'Food',
   'map.kind.race': 'Race',
   'map.kind.collectible': 'Collectible',
@@ -356,6 +357,26 @@ const en = {
   'touch.job': 'Job',
   'touch.siren': 'Siren',
   'touch.radio': 'Radio station',
+  'controls.talk': 'Talk to somebody',
+  'controls.doorbell': 'Doorbell, street stand',
+  'controls.holdUp': 'Hold up a shop: aim at the clerk',
+  'controls.radioBack': 'Previous station',
+  'controls.bag': 'Inventory',
+  'controls.bagDrop': 'Drop, in the inventory',
+  'controls.skip': 'Skip a scene',
+  'controls.touch.talk': 'Greet, insult or start a conversation',
+  'controls.touch.dial': 'Tap for the next station, hold for the previous',
+  'touch.ring': 'Ring',
+  'rob.hold': 'Emptying the till',
+  'rob.how': 'Aim at the clerk to hold up the till',
+  'rob.done': 'Hold-up: ${n}',
+  'rob.after': '{name} stays shut for a while. Get out of here!',
+  'rob.shop': 'The shop',
+  'touch.buy': 'Buy',
+  'touch.talk': 'Talk',
+  'touch.greet': 'Greet',
+  'touch.insult': 'Insult',
+  'touch.bag': 'Inventory',
   'mode.coop.name': 'Co-op',
   'mode.coop.desc': 'One crew working together.',
   'mode.rivals.name': 'Rivals',
@@ -363,7 +384,7 @@ const en = {
 }
 
 const nl = {
-  'app.tagline': 'Miami, 1986',
+  'app.tagline': 'Neon City, 1986',
   'app.logo': 'Neon Vice',
 
   'menu.solo': 'Solo spelen',
@@ -410,7 +431,7 @@ const nl = {
   'lobby.players': '{n} van {max} spelers',
 
   'team.1': "Flamingo's",
-  'team.2': 'Haaien',
+  'team.2': 'IJsvogels',
 
   'loading.title': 'Laden',
   'loading.default': 'De neon warmt op',
@@ -518,8 +539,8 @@ const nl = {
   'results.menu': 'Terug naar het menu',
 
   'map.title': 'Stadskaart',
-  'map.hint': 'Klik om een bestemming te kiezen. Sleep om te schuiven, scrol om te zoomen.',
-  'map.hintTouch': 'Tik om een bestemming te kiezen. Sleep om te schuiven, knijp om te zoomen.',
+  'map.hint': 'Klik voor een bestemming. Sleep om te schuiven, scrol om te zoomen.',
+  'map.hintTouch': 'Tik voor een bestemming. Sleep om te schuiven, knijp om te zoomen.',
   'map.legend': 'Legenda',
   'map.centre': 'Naar mijn positie',
   'map.zoomIn': 'Inzoomen',
@@ -568,6 +589,7 @@ const nl = {
   'char.keyMission': 'Missie',
   'char.keyStart': 'Bevestigen',
   'char.keyBack': 'Terug',
+  'char.custom': 'Aanpassen', 'char.random': 'Verras me', 'char.reset': 'Opnieuw', 'char.less': 'vorige', 'char.more': 'volgende', 'char.keyRow': 'Onderdeel', 'char.keyChange': 'Wijzigen', 'char.keyGroup': 'Groep', // chars
 
   'panel.pick': 'Kiezen',
   'panel.owned': 'In bezit',
@@ -580,7 +602,7 @@ const nl = {
   'phone.messages': 'Berichten',
   'phone.none': 'Nog geen berichten',
   'phone.back': 'Terug',
-  'phone.signal': 'VICE-TEL',
+  'phone.signal': 'NEON-TEL',
 
   'settings.group.game': 'Spel',
   'settings.difficulty': 'Moeilijkheid',
@@ -613,7 +635,7 @@ const nl = {
   'map.kind.hospital': 'Ziekenhuis',
   'map.kind.policeStation': 'Politiebureau',
   'map.kind.ammo': 'Wapens',
-  'map.kind.clothes': 'Kleding',
+  'map.kind.clothes': 'Kleding', 'map.kind.barber': 'Kapper', 'map.kind.tattoo': 'Tatoeagezaak', // chars
   'map.kind.food': 'Eten',
   'map.kind.race': 'Race',
   'map.kind.collectible': 'Verzamelobject',
@@ -720,6 +742,26 @@ const nl = {
   'touch.job': 'Klus',
   'touch.siren': 'Sirene',
   'touch.radio': 'Radiozender',
+  'controls.talk': 'Iemand aanspreken',
+  'controls.doorbell': 'Deurbel, straatkraam',
+  'controls.holdUp': 'Winkel overvallen: richt op de verkoper',
+  'controls.radioBack': 'Vorige zender',
+  'controls.bag': 'Inventaris',
+  'controls.bagDrop': 'Laten vallen, in de inventaris',
+  'controls.skip': 'Scène overslaan',
+  'controls.touch.talk': 'Groet, beledig of begin een gesprek',
+  'controls.touch.dial': 'Tik voor de volgende zender, houd vast voor de vorige',
+  'touch.ring': 'Aanbellen',
+  'rob.hold': 'Kassa wordt leeggehaald',
+  'rob.how': 'Richt op de verkoper om de kassa te overvallen',
+  'rob.done': 'Overval: ${n}',
+  'rob.after': '{name} blijft voorlopig dicht. Wegwezen!',
+  'rob.shop': 'De winkel',
+  'touch.buy': 'Kopen',
+  'touch.talk': 'Praten',
+  'touch.greet': 'Groeten',
+  'touch.insult': 'Beledigen',
+  'touch.bag': 'Inventaris',
   'mode.coop.name': 'Samen',
   'mode.coop.desc': 'Eén crew die samenwerkt.',
   'mode.rivals.name': 'Rivalen',
@@ -746,16 +788,29 @@ export function getLang() {
 
 export function t(key, vars) {
   let s = tables[lang][key] ?? en[key] ?? key
-  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m))
+  // an amount of money (a number behind a dollar sign) gets the separators of the language
+  if (vars) s = s.replace(/(\$?)\{(\w+)\}/g, (m, d, k) => d + (d && Number.isFinite(vars[k]) ? vars[k].toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB') : vars[k] ?? `{${k}}`))
   return s
 }
 
 export function hasKey(key) { return key in en }
 
+// A text that came from another machine as { k: key, v: values }, in the language of this one. A value may be such a text
+// itself. Anything unknown (an older game, a key this one does not have) falls back to the finished text beside it.
+export function say(m, plain = '', deep = 0) {
+  if (!m || typeof m.k !== 'string' || !hasKey(m.k)) return plain || ''
+  const v = {}
+  for (const k of Object.keys(m.v || {})) v[k] = m.v[k] && typeof m.v[k] === 'object' ? (deep < 2 ? say(m.v[k], '', deep + 1) : '') : m.v[k]
+  return t(m.k, v)
+}
+
 // Lets other modules (missions, prompts) add their own strings to the same tables.
 export function addStrings(l, strings) {
   if (tables[l]) Object.assign(tables[l], strings)
 }
+
+// For the test scripts: what each key says in both languages.
+export const bothTables = () => ({ en, nl })
 
 export function missingKeys() {
   return {

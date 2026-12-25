@@ -7,6 +7,7 @@ import { t } from '../ui/i18n.js'
 import { money } from '../ui/dom.js'
 import { Guide } from './jobs/guide.js'
 import { Kit } from './jobs/kit.js'
+import { baseId } from '../chars/custom.js'
 import { CHARACTERS } from '../chars/presets.js'
 import { createPropModel } from '../chars/Props.js'
 import { CAST, nameOf } from './story/cast.js'
@@ -100,9 +101,11 @@ export default class Story {
   kitTell(m) { this.game.sysSend('story', m) }
   hire(look, at, o) { return actor(this.kit, look, at, o) }
   crew() { const g = this.game, l = [g.player]; for (const [id, a] of g.remotePlayers) if (this.mates.has(id)) l.push(a); return l }
-  myName() { const g = this.game, c = CHARACTERS.find((q) => q.id === g.character); return c ? c.name.split(' ')[0] : g.player.name || t('story.you') }
+  myName() { const g = this.game, c = CHARACTERS.find((q) => q.id === baseId(g.character)); return c ? c.name.split(' ')[0] : g.player.name || t('story.you') }
   broke(e) { console.warn('[story]', e); if (this.run) { this.run.state = 'play'; this.run.fail('broke') } }
   get state() { const R = this.run; return { active: R?.m.id || null, stage: R ? R.i : -1, kind: R?.stage?.k || null, phase: R?.state || null, scene: this.cinema.on?.scene.id || null, done: { ...this.done } } }
+  // a building the running mission uses: it does not close for a storm or after trouble
+  needs(id) { return !!id && (this.run ? doorsOf(this.run.m) : this.doors || NONE).has(id) }
   get active() { return this.run?.m.id || (this.in ? 'guest' : null) }
   skip() { this.cinema.skip() }
   get list() { return MISSIONS.map((m) => ({ id: m.id, name: t(m.nameKey), act: m.act || 0, who: m.who, done: !!this.done[m.id], open: this.available(m) })) }
@@ -171,7 +174,7 @@ export default class Story {
     const R = this.run = new Run(this, m)
     this.kill = null
     g.sysSend('story', { k: 'busy', m: m.id })
-    this.tellAll({ k: 'go', m: [m.nameKey, m.vars || null], w: m.who, c: !from && !!m.stages[0].cut })
+    this.tellAll({ k: 'go', m: [m.nameKey, m.vars || null], w: m.who, d: [...doorsOf(m)], c: !from && !!m.stages[0].cut })
     // whoever gave the job is already there for the first scene
     const p = this.stands.get(m.id)
     if (p?.alive) { this.stands.delete(m.id); R.host = p; R.who.set(m.who, p); p.key = m.who }
@@ -224,6 +227,7 @@ export default class Story {
     g.ui.hideDeath()
     if (!g.player.alive) g._respawnAt = Infinity
     this.panel = true
+    g.audio?.play('retrySting') // nv-audio
     let picked = false
     const pick = (id) => {
       picked = true
@@ -275,6 +279,7 @@ export default class Story {
   }
   use(i, emote = null) {
     const g = this.game, a = g.player
+    if (emote === 'photo') g.audio?.play('cameraClick') // nv-audio
     if (emote) { a.emote = emote; this.wait(1.6).then(() => { if (a.emote === emote) a.emote = null }) } else a.vis.reach?.(1)
     if (g.isHost) this._used(i, a); else g.sysSend('story', { k: 'use', i })
   }
@@ -300,7 +305,7 @@ export default class Story {
     switch (m.k) {
       case 'open': this.offers = m; this._spots(m.l); break
       case 'busy': break
-      case 'go': this.in = !g.isHost; this.lines = []; this._snap(); this.title = m; if (!m.c) this.showTitle(); break
+      case 'go': this.in = !g.isHost; this.lines = []; this._snap(); this.title = m; this.doors = g.isHost ? null : new Set(m.d); if (!m.c) this.showTitle(); break
       case 'cp': this._snap(); if (m.q) H.notify(t('story.checkpoint'), 'info'); break
       case 'gun': for (const id of m.g) g.local.inv.give(id); g.local.inv.select(m.g[0]); this._snap(); break
       case 'say': for (const l of m.l) this.lines.push(l); break
@@ -312,13 +317,13 @@ export default class Story {
       case 'back': this._back(m); break
       case 'quit': this.in = false; this.lines = []; this._show(null); break
       case 'won': this._won(m); break
-      case 'free': this.in = false; this._show(null); break
+      case 'free': this.in = false; this.doors = null; this._show(null); break
       case 'cut': case 'cast': case 'shot': case 'cutend': if (m.k === 'cut') this.lines = []; this.cinema.hear(m).catch((e) => console.warn('[story] scene', e)); break
     }
   }
 
   // the name of the mission, once its first scene is over
-  showTitle() { const m = this.title, g = this.game; this.title = null; if (!m) return; g.ui.hud.banner(t(...m.m), t('story.with', { who: nameOf(m.w) || t('story.crew') }), 'mission'); g.audio?.play('missionStart') }
+  showTitle() { const m = this.title, g = this.game; this.title = null; if (!m) return; g.ui.hud.banner(t(...m.m), t('story.with', { who: nameOf(m.w) || t('story.crew') }), 'mission'); /* nv-audio */ g.audio?.play('storyTitle') }
 
   _won(m) {
     const g = this.game, H = g.ui.hud
@@ -455,7 +460,7 @@ export default class Story {
     for (const [key, a] of g.remotePlayers) {
       if (this.mates.has(key) || !a.alive || !this.crew().some((p) => flat(p.pos, a.pos) < LATE)) continue
       this.mates.add(key)
-      g.sysSend('story', { k: 'go', m: [R.m.nameKey, R.m.vars || null], w: R.m.who }, key)
+      g.sysSend('story', { k: 'go', m: [R.m.nameKey, R.m.vars || null], w: R.m.who, d: [...doorsOf(R.m)] }, key)
       g.sysSend('story', { k: 'view', v: R.view() }, key)
     }
     for (const key of this.mates) if (!g.remotePlayers.has(key)) this.mates.delete(key)
@@ -463,4 +468,13 @@ export default class Story {
 }
 // what the gun shops keep under the counter, and the mission that changes that
 export const LOCKED = { smg: 'rounds', shotgun: 'tide', rifle: 'vault', grenade: 'convoy' }
-const _p = new THREE.Vector3()
+const _p = new THREE.Vector3(), NONE = new Set(), DOORS = new WeakMap()
+// every building a mission mentions, found once
+function doorsOf(m) {
+  let l = DOORS.get(m)
+  if (l) return l
+  DOORS.set(m, l = new Set())
+  const look = (o, n) => { if (!o || typeof o !== 'object' || n > 5) return; for (const k of ['door', 'in', 'into', 'out', 'inside', 'prop_']) if (typeof o[k] === 'string') l.add(o[k]); for (const k in o) if (k !== 'shots') look(o[k], n + 1) }
+  look(m, 0)
+  return l
+}

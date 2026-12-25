@@ -7,15 +7,20 @@ import { Menu } from './economy/menu.js'
 import { Bank } from './economy/bank.js'
 import { Shops } from './economy/shops.js'
 import { Property } from './economy/property.js'
+import { Bag } from './economy/bag.js'
+import { HoldUps } from './economy/holdups.js'
 import { Garage, cleanPlate, cleanTune } from './economy/garage.js'
 import { PhoneApps } from './economy/phone.js'
 import { factor, tidy, district } from './economy/prices.js'
-import { baseLook, clean, dress, lookFor } from './economy/outfits.js'
+import { baseLook, clean, cleanCode, dress, lookFor } from './economy/outfits.js'
+import { Parlours } from './economy/parlours.js'
+import { withPick } from '../chars/custom.js'
 import { WEAPONS } from '../game/Weapons.js'
 
-const TILL = { diner: 160, cafe: 110, bar: 210, supermarket: 260, clothes: 300, gunshop: 380, garage: 220, gym: 120, nightclub: 340, hotel: 240, bank: 900 }
-const SHUT = 240, HEARD = 42, FRESH = { o: null, c: 0, h: null, g: null }
+const TILL = new Set(['diner', 'cafe', 'bar', 'supermarket', 'clothes', 'gunshop', 'garage', 'gym', 'nightclub', 'hotel', 'bank'])   // shut for a while after trouble
+const SHUT = 240, HEARD = 42, FRESH = { o: null, c: 0, h: null, k: null, g: null }
 const START = 250
+const HEARD_OF = new Set(['held', 'robbed', 'robno', 'robbell', 'robgun'])
 
 export default class Economy {
   static id = 'economy'
@@ -27,6 +32,9 @@ export default class Economy {
     this.day = 1; this.wear = { ...FRESH }; this.wardrobe = new Set(); this.shut = new Map(); this.looks = new Map()
     this.menu = new Menu(game); this.bank = new Bank(this); this.shops = new Shops(this)
     this.property = new Property(this); this.garage = new Garage(this); this.phone = new PhoneApps(this)
+    this.holdups = new HoldUps(this)   // peds: gun at the clerk, tills shared and saved
+    this.parlours = new Parlours(this)   // chars: barbers and tattoo parlours
+    this.bag = new Bag(this)   // ui: food and drink kept for later
     game.save.register('economy', { get: () => this._save(), set: (d) => this._load(d) })
     game.save.register('weapons', { get: () => { const v = game.local.inv; return { now: v.current, items: v.items } }, set: (d) => this._arm(d) })
   }
@@ -34,9 +42,9 @@ export default class Economy {
   start() {
     const g = this.game, on = (e, f) => g.events.on(e, f)
     this.on = true
-    this.day = 1; this.wear = { ...FRESH }; this.wardrobe.clear(); this.shut.clear(); this.looks.clear()
-    this.hour = null; this.t = 0; this.rob = 0; this.tills = new Map()
-    this.bank.start(); this.property.start(); this.garage.start(); this.shops.start(); this.phone.start()
+    this.day = 1; this.wear = { ...FRESH }; this.wardrobe.clear(); this.shut.clear(); this.looks.clear(); this.bag.clear()
+    this.hour = null; this.t = 0
+    this.bank.start(); this.property.start(); this.garage.start(); this.shops.start(); this.phone.start(); this.holdups.start(); this.parlours.start()
     this.bank.n = START
     g.interiors.closed = (id) => this.closed(id)
     this.offs = [
@@ -52,7 +60,7 @@ export default class Economy {
     this.on = false
     for (const f of this.offs) f()
     this.menu.close()
-    this.phone.stop(); this.shops.stop(); this.garage.stop(); this.property.stop()
+    this.parlours.stop(); this.holdups.stop(); this.phone.stop(); this.shops.stop(); this.garage.stop(); this.property.stop()
     if (this.pump) { delete this.pump.pay; this.pump = null }
     this.game.interiors.closed = null
   }
@@ -77,32 +85,19 @@ export default class Economy {
   saveSoon() { const s = this.game.systems.get('save'); if (s?.on) s.due = 0.5 }
 
   // ---- shut after trouble -----------------------------------------------------------------------------------------
-  closed(id) { return (this.shut.get(id) || 0) > this.game.time }
+  // story: a place the running mission goes to stays open for it
+  closed(id) { return (this.shut.get(id) || 0) > this.game.time && !this.game.story?.needs(id) }
   close(id, seconds = SHUT) { this.shut.set(id, Math.max(this.shut.get(id) || 0, this.game.time + seconds)) }
   trouble(p) {
     const I = this.game.interiors
     if (!p || !I) return
     const in_ = I.placeAt(p)
-    if (in_) { if (in_.type in TILL) this.close(in_.id); return }
-    for (const q of I.list) if (q.type in TILL && Math.abs(q.at[0] - p.x) < HEARD && Math.abs(q.at[2] - p.z) < HEARD && Math.abs(q.at[1] - p.y) < 25) this.close(q.id)
+    if (in_) { if (TILL.has(in_.type)) this.close(in_.id); return }
+    for (const q of I.list) if (TILL.has(q.type) && Math.abs(q.at[0] - p.x) < HEARD && Math.abs(q.at[2] - p.z) < HEARD && Math.abs(q.at[1] - p.y) < 25) this.close(q.id)
   }
 
-  // a gun held on whoever minds the till
-  _holdUp(dt) {
-    const g = this.game, I = g.interiors, p = I.current, a = g.player, w = g.local.inv.def
-    if (!p || !(p.type in TILL) || !a.aiming || !w || w.melee || w.thrown || g.modal.isOpen) { this.rob = 0; return }
-    const s = I.uses?.staff(), dx = s ? s.pos.x - a.pos.x : 0, dz = s ? s.pos.z - a.pos.z : 0, d = Math.hypot(dx, dz)
-    if (!s || !(d < 6) || (dx * Math.sin(a.yaw) + dz * Math.cos(a.yaw)) / (d || 1) < 0.85) { this.rob = 0; return }
-    if (!this.rob) { g.ui.hud.subtitle(t('eco.rob.clerk'), t('eco.rob.plead'), 3); s.emote = 'handsup' }
-    if ((this.rob += dt) < 2.8) return
-    this.rob = -6
-    const done = this.tills.get(p.id) === this.day, n = done ? 0 : tidy(TILL[p.type] * (0.6 + Math.random() * 0.8) * district(p.zone))
-    this.tills.set(p.id, this.day)
-    this.close(p.id)
-    if (n) { this.earn(n, 'robbery', p.name); g.audio?.play('till', { pos: s.pos }); g.events.emit('robbed', { npc: s, by: a, amount: n, place: p.id }) } else g.ui.hud.notify(t('eco.rob.empty'), 'warn')
-    if (g.isHost) this.crime(a, p); else g.sysSend('economy', { k: 'rob', i: p.id })
-  }
-  crime(actor, p) { this.game.wanted.crime(actor, p.type === 'bank' ? 9 : 4, { kind: 'robbery', pos: { x: p.at[0], y: p.at[1], z: p.at[2] }, seen: true }) }
+  // ui: what the interface shows of a hold-up here. null: nothing to rob, else { done: till empty, k: 0..1 while the gun is up }
+  holdUp() { return this.holdups.state() }
 
   // ---- time -------------------------------------------------------------------------------------------------------
   _clock() {
@@ -127,8 +122,17 @@ export default class Economy {
     this.wear = clean(wear)
     dress(g, a, lookFor(baseLook(a, g.character), this.wear))
     g.audio?.play('doorSlide', { volume: 0.3 })
-    g.sysSend('economy', { k: 'look', w: this.wear })
+    g.sysSend('economy', { k: 'look', w: this.wear, ch: g.character })
     g.events.emit('outfit', { actor: a, wear: this.wear })
+  }
+
+  // chars: a haircut, a tattoo, a new ring: changes the character itself, for everybody to see and for good
+  restyle(slot, option) {
+    const g = this.game
+    g.character = withPick(g.character || '', slot, option)
+    this.dress(this.wear)
+    g.ui.keepLook?.(g.character)
+    this.saveSoon()
   }
 
   // a respray: a few stars are forgotten, a real manhunt only cools down
@@ -141,32 +145,33 @@ export default class Economy {
   // ---- net: looks and cars are for everybody to see, the rest is asked of the host ----------------------------------
   onNet(from, m) {
     const g = this.game
-    if (m.k === 'look') this.looks.set(from, { w: clean(m.w), a: null })
-    else if (m.k === 'car') { const v = g.vehicles.byId.get(m.i); if (v) this.garage.apply(v, m) } else if (g.isHost && (m.k === 'respray' || m.k === 'rob')) {
+    if (HEARD_OF.has(m.k)) { if (!g.isHost) this.holdups.heard(m); return }
+    if (m.k === 'look') this.looks.set(from, { w: clean(m.w), ch: cleanCode(m.ch), a: null })
+    else if (m.k === 'drop') { if (g.isHost) this.bag.place(g.actorById(from), m) }
+    else if (m.k === 'car') { const v = g.vehicles.byId.get(m.i); if (v) this.garage.apply(v, m) } else if (g.isHost && m.k === 'respray') {
       const a = g.actorById(from), p = a && g.interiors.placeAt(a.pos)
-      if (!p) return
-      if (m.k === 'respray' && p.type === 'garage') this.respray(a)
-      else if (m.k === 'rob' && p.id === m.i) this.crime(a, p)
+      if (p?.type === 'garage') this.respray(a)
     }
   }
   snapshot() {
-    const me = this.game.net?.id, l = [...this.looks].map(([id, o]) => [id, o.w])
-    if (me && (this.wear.o || this.wear.h || this.wear.g)) l.push([me, this.wear])
-    return { l, c: this.game.vehicles.list.filter((v) => v.plate || v.tune).map((v) => ({ i: v.id, c: v.color, p: cleanPlate(v.plate), u: cleanTune(v.tune) })) }
+    const me = this.game.net?.id, l = [...this.looks].map(([id, o]) => [id, o.w, o.ch])
+    if (me) l.push([me, this.wear, this.game.character])
+    return { l, h: this.holdups.pack(), c: this.game.vehicles.list.filter((v) => v.plate || v.tune).map((v) => ({ i: v.id, c: v.color, p: cleanPlate(v.plate), u: cleanTune(v.tune) })) }
   }
   restore(d) {
-    for (const [id, w] of d?.l || []) if (id !== this.game.net?.id) this.looks.set(id, { w: clean(w), a: null })
+    for (const [id, w, ch] of d?.l || []) if (id !== this.game.net?.id) this.looks.set(id, { w: clean(w), ch: cleanCode(ch), a: null })
+    this.holdups.unpack(d?.h)
     this.late = (d?.c || []).slice(0, 60)
   }
   _others() {
     const g = this.game
-    for (const [id, o] of this.looks) { const a = g.remotePlayers.get(id); if (a && o.a !== a) { o.a = a; dress(g, a, lookFor(baseLook(a, null), o.w)) } }
+    for (const [id, o] of this.looks) { const a = g.remotePlayers.get(id); if (a && o.a !== a) { o.a = a; dress(g, a, lookFor(baseLook(a, o.ch), o.w)) } }
     if (this.late?.length) this.late = this.late.filter((c) => { const v = g.vehicles.byId.get(c.i); if (v) this.garage.apply(v, c); return !v })
   }
 
   // ---- progress ---------------------------------------------------------------------------------------------------
   _save() {
-    return { cash: Math.floor(this.game.local.cash), day: this.day, bank: this.bank.save(), wear: this.wear, clothes: [...this.wardrobe], property: this.property.save(), cars: this.garage.save() }
+    return { cash: Math.floor(this.game.local.cash), day: this.day, bank: this.bank.save(), wear: this.wear, clothes: [...this.wardrobe], property: this.property.save(), cars: this.garage.save(), bag: this.bag.save(), tills: this.holdups.pack() }
   }
   _load(d) {
     const g = this.game
@@ -176,7 +181,7 @@ export default class Economy {
     this.hour = null
     this.bank.load(d.bank)
     this.wardrobe = new Set((Array.isArray(d.clothes) ? d.clothes : []).map(String))
-    this.property.load(d.property); this.garage.load(d.cars)
+    this.property.load(d.property); this.garage.load(d.cars); this.bag.load(d.bag); this.holdups.unpack(d.tills)
     const w = clean(d.wear)
     if (w.o || w.h || w.g) this.dress(w)
   }
@@ -192,8 +197,8 @@ export default class Economy {
     if (!this.on) return
     const g = this.game
     if (g.input._snap?.pressed.has('phone')) this.phone.open()
-    this.property.update(dt); this.garage.update(dt)
-    if (g.interiors.current) { if (this.rob < 0) this.rob = Math.min(0, this.rob + dt); else this._holdUp(dt) } else this.rob = 0
+    this.property.update(dt); this.garage.update(dt); this.parlours.update(dt)
+    this.holdups.update(dt)
     if ((this.t -= dt) > 0) return
     this.t = 1
     this._clock()

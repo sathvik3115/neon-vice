@@ -1,6 +1,6 @@
 // Generative radio. A station writes an endless run of songs; every song is composed from a seed
 // (key, progressions, bass and arp patterns, a developed melody) and laid out in sections.
-import { rng, mtof, clamp, gain, filter, panner, convolver, impulse, shaper, tone, hiss, fm } from './dsp.js'
+import { rng, mtof, clamp, gain, filter, panner, convolver, impulse, shaper, tone, hiss, fm, keep } from './dsp.js'
 import { TALK, TalkPlayer } from './talk.js'
 
 const MINOR = [0, 2, 3, 5, 7, 8, 10], MAJOR = [0, 2, 4, 5, 7, 9, 11], DORIAN = [0, 2, 3, 5, 7, 9, 10]
@@ -106,8 +106,8 @@ export function compose(st, index) {
 }
 
 let _gate = null, _hall = null
-const gateIR = () => (_gate ||= impulse(0.27, { gate: 0.6, lp: 0.62, pre: 0.006, seed: 31 }))
-const hallIR = () => (_hall ||= impulse(1.9, { decay: 2.1, lp: 0.42, pre: 0.02, seed: 9 }))
+const gateIR = () => (_gate ||= keep(impulse(0.27, { gate: 0.6, lp: 0.62, pre: 0.006, seed: 31 })))
+const hallIR = () => (_hall ||= keep(impulse(1.9, { decay: 2.1, lp: 0.42, pre: 0.02, seed: 9 })))
 export const WARM = [gateIR, hallIR]
 
 // reverbs shared by all stations; setting up a convolver is too slow to repeat on every retune
@@ -118,6 +118,9 @@ export function effects(ctx, out) {
     hall: filter(ctx, 'highpass', 260, 0.6, convolver(ctx, hallIR(), gain(ctx, 0.75, tilt))),
   }
 }
+
+// a special day colours the music on the air: sleigh bells, or hand drums
+export const AIR = { day: null }
 
 const click808 = (c, o, t) => tone(c, o, t, { type: 'triangle', f: 900, f2: 200, ft: 0.01, a: 0.0005, d: 0.012, g: 0.25 })
 export const playerFor = (ctx, out, st, o) => new (st.talk ? TalkPlayer : StationPlayer)(ctx, out, st, o)
@@ -177,6 +180,7 @@ export class StationPlayer {
     if (f.id === 'break' && b >= 6 && step % (b === 7 ? 2 : 4) === 0) this._snare(t, 0.1 + (b - 6) * 0.12 + step * 0.012)
     if (f.hat && on(song.hat)) hiss(this.ctx, this.drums, t, { hp: 7600, a: 0.001, d: 0.045, g: (step % 4 === 0 ? 0.19 : 0.12) * f.hat * (0.85 + r() * 0.3), r })
     if (f.open && on(song.open)) hiss(this.ctx, this.drums, t, { hp: 6800, a: 0.001, d: 0.2, g: 0.16, r })
+    if (AIR.day && STATIONS.includes(st)) this._festive(t, step, b)
     if (f.extra && st.extra === 'latin') this._latin(t, step, b, f.extra)
     if (st.extra === 'electro' && f.snare) this._electro(t, step, b, f.extra || 0.5)
     // muted chords carry the verse, open ones the chorus
@@ -219,6 +223,11 @@ export class StationPlayer {
     if ((bar & 1 ? '....x..x....x...' : 'x..x..x...x.x...')[s] === 'x') for (const f of [2350, 2520]) tone(c, this.drums, t, { f, a: 0.0005, d: 0.035, g: 0.055 * g })
     if (s % 4 === 0 && bar % 2 === 1) for (const f of [562, 845]) tone(c, this.drums, t, { type: 'square', f, a: 0.001, d: 0.07, g: 0.03 * g, lp: 3000 })
     if (s === 4 || s === 12) for (const d of [0, 0.011, 0.024]) hiss(c, this.drums, t + d, { bp: 1500, q: 1.3, a: 0.001, d: d > 0.02 ? 0.12 : 0.012, g: 0.2 * g, r })
+  }
+  _festive(t, s, bar) {
+    const c = this.ctx
+    if (AIR.day === 'holiday') { if (s % 2 === 0) for (const f of [5150, 6480, 7900]) tone(c, this.drums, t, { f, a: 0.001, d: 0.08, g: s % 4 === 0 ? 0.045 : 0.025 }); return }
+    if (AIR.day === 'carnival' && this.st.extra !== 'latin') this._latin(t, s, bar, 0.7)
   }
   _electro(t, s, bar, g) {
     const c = this.ctx
@@ -317,7 +326,7 @@ export class StationPlayer {
 // station dial with an off position; `tick` is called from a timer and keeps the schedule ahead.
 // Stations run on the clock, so one that was left is further on when you come back to it.
 export class Radio {
-  constructor() { this.pos = Math.floor(Math.random() * STATIONS.length); this.powered = false; this.service = null; this.player = null; this.born = Date.now(); this.off = STATIONS.map(() => Math.floor(Math.random() * SONG_BARS * 4)) }
+  constructor() { this.pos = Math.floor(Math.random() * STATIONS.length); this.powered = false; this.service = null; this.player = null; this.born = Date.now(); this.held = false; this.off = STATIONS.map(() => Math.floor(Math.random() * SONG_BARS * 4)) }
   // a service vehicle has no music, only its own channel
   get stationName() { return this.service ? this.labels?.[this.service] ?? this.service : STATIONS[this.pos]?.name ?? null }
   step(d) { const n = STATIONS.length + 1; this.pos = (this.pos + d + n) % n }
@@ -327,7 +336,7 @@ export class Radio {
   _drop(tc = 0.05) { const p = this.player; if (!p) return; this.player = null; p.fade(0, tc); setTimeout(() => p.dispose(), tc * 6000 + 200) }
   sync(delay = 0) {
     if (!this.ctx) return
-    const st = this.powered && !this.service ? STATIONS[this.pos] : null
+    const st = this.powered && !this.service && !this.held ? STATIONS[this.pos] : null
     if (this.player && this.player.st === st) return
     this._drop()
     if (!st) return

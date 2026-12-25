@@ -103,7 +103,7 @@ export default class Peds {
 
   // path searches cost up to a millisecond or so: one per frame for everybody together
   maySearch() { return this.budget > 0 }
-  path(a, p, x, z) { this.budget--; return this.grid.path(a.pos.x, a.pos.z, x, z, { offset: p.traits.offset * 0.5, sand: ARCHETYPES[p.kind].sand, road: p.traits.jaywalk ? 0.35 : 1, maxNodes: 4000 }) }
+  path(a, p, x, z, maxNodes = 4000) { this.budget--; return this.grid.path(a.pos.x, a.pos.z, x, z, { offset: p.traits.offset * 0.5, sand: ARCHETYPES[p.kind].sand, road: p.traits.jaywalk ? 0.35 : 1, maxNodes }) }
   stroll(a, p) {
     this.budget--
     const sand = ARCHETYPES[p.kind].sand, here = this.grid.at(a.pos.x, a.pos.z), mask = WALKABLE | (R() < sand * 0.6 || here === G.sand ? 1 << G.sand : 0) | (here === G.grass ? 1 << G.grass : 0)

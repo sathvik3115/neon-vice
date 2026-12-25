@@ -54,6 +54,8 @@ export default class WeatherEvents {
     this.game.weather.heat = 0
   }
 
+  // story: before a scene starts, water, fallen palms and a power cut leave the set; the sky stays as it is
+  calm(at, r = 90) { if (this.game.isHost) for (const e of [...this.list]) if (e.at && flat(e.at, at) < r + (e.kind === 'blackout' ? 200 : 0)) this._end(e) }
   active(kind) { return this.list.some((e) => e.kind === kind) }
   depthAt(p) { let d = 0; for (const e of this.list) if (e.kind === 'flood') d = Math.max(d, e.depth(p)); return d }
 
@@ -122,7 +124,7 @@ export default class WeatherEvents {
     const g = this.game, me = g.player
     if (!me || (e.at && !(flat(me.pos, e.at) < 420))) return
     const zone = e.at ? g.nav.zoneAt(e.at.x, e.at.z) : '', text = t('wev.' + key, { zone: zone || 'Neon City' }), from = t('wev.station')
-    if (me.vehicle) g.ui.hud.subtitle(from, text, 6); else g.ui.phone.message({ from, text })
+    if (me.vehicle && !g.story?.cinema.active) g.ui.hud.subtitle(from, text, 6); else g.ui.phone.message({ from, text })
   }
 
   update(dt) {

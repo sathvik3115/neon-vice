@@ -190,11 +190,12 @@ export class People {
     s.fear -= dt
     a.aiming = false
     if (d.does === 'lie' || d.does === 'cell') { s.fear = 0; return }
-    if ((d.cop || d.role === 'guard') && by?.alive && this.room.holds(by.pos)) return this._shootBack(a, s, by, dt)
-    if (s.fear <= 0) { a.emote = null; a.crouch = false; a.weapon = null; s.mode = d.does; s.path = null; if (s.out) this.drop(a); return }
+    if ((d.cop || d.role === 'guard' || s.brave) && by?.alive && this.room.holds(by.pos)) return this._shootBack(a, s, by, dt)
+    if (s.fear <= 0) { a.emote = null; a.crouch = false; a.weapon = null; s.mode = d.does; s.path = null; s.freeze = s.brave = false; if (s.out) this.drop(a); return }
     if ((s.wait -= dt) > 0) { a.vel.set(0, 0, 0); return }
     if (s.sat) this._stand(a, s)
     a.fixed = false
+    if (s.freeze) { a.vel.set(0, 0, 0); a.emote = 'handsup'; return }
     if (d.role === 'patron' || d.role === 'dancer' || d.role === 'user' || d.role === 'boxer') {
       s.out = true; a.emote = null
       if (this._go(a, s, 0, 1.2, dt, 3.4, 0)) this.drop(a)
@@ -204,20 +205,22 @@ export class People {
   _shootBack(a, s, by, dt) {
     const g = this.game
     if (s.sat) this._stand(a, s)
-    a.emote = null; a.weapon = 'pistol'; a.vel.set(0, 0, 0)
+    a.emote = null; a.weapon = s.gun || 'pistol'; a.vel.set(0, 0, 0)
     turn(a, Math.atan2(by.pos.x - a.pos.x, by.pos.z - a.pos.z), dt, 9)
     s.fear = Math.max(s.fear, 4)
     _w.set(a.pos.x, a.pos.y + 1.45, a.pos.z); _d.set(by.pos.x, by.pos.y + 1.2, by.pos.z).sub(_w)
     const l = _d.length(), hit = g.world.raycast(_w, _d.normalize(), l - 0.4, _h)
     a.aiming = !hit
     s.shotT = (s.shotT ?? 1) - dt
-    if (!hit && s.shotT <= 0) { s.shotT = 0.9 + R() * 0.9; g.npcShoot(a, by, R() < 0.35, WEAPONS.pistol) }
+    if (!hit && s.shotT <= 0) { s.shotT = 0.9 + R() * 0.9; g.npcShoot(a, by, R() < 0.35, WEAPONS[a.weapon]) }
   }
 
   drop(a) { const i = this.list.indexOf(a); if (i >= 0) this.list.splice(i, 1); if (a.inn?.seat != null) this.taken.delete(a.inn.seat); this.game.npcs.remove(a) }
 
   _think(a, s, dt) {
     const g = this.game, room = this.room, d = s.d
+    // peds: held up, see economy/holdups.js
+    if (s.held) { a.ai.fleeT = 0; g.economy.holdups.think(a, s, dt); return }
     if (a.ai.fleeT > 0 && !(s.fear > 0)) { s.fear = 10 + R() * 6; s.by ||= g.player; s.wait = 0 }
     a.ai.fleeT = 0
     if (s.fear > 0) return this._afraid(a, s, dt)

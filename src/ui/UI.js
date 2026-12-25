@@ -23,8 +23,13 @@ import { MenuPanel } from './menupanel.js'
 import { Phone } from './phone.js'
 import { Stage } from './stage.js'
 import { Link } from './link.js'
+import { Places } from './places.js'
+import { News } from './news.js'
+import { Inventory } from './inventory.js'
 import { WeaponWheel } from './wheel.js'
 import { CharacterScreen } from './screens/character.js'
+import { CharacterPreview } from '../chars/Preview.js' // chars: draws customised characters too
+import { baseId } from '../chars/custom.js'
 
 const SCREENS = ['menu', 'lobby', 'loading', 'game', 'pause', 'results']
 
@@ -62,9 +67,12 @@ export class UI {
     }
     this.bigMap = new BigMap(this)
     this.wheel = new WeaponWheel(this)
+    this.places = new Places(this)
+    this.news = new News(this)
+    this.bag = new Inventory(this)
     this.root.append(this.hud.el, this.touch.el, this.wheel.el, this._death.el, this.scoreboard.el)
     for (const k in this._screens) this.root.append(this._screens[k].el)
-    this.root.append(this._chars.el, this.phone.el, this.menuPanel.el, this.bigMap.el, this.touch.rotateEl)
+    this.root.append(this._chars.el, this.phone.el, this.menuPanel.el, this.bag.el, this.bigMap.el, this.touch.rotateEl)
 
     // Typing in a field must not drive the game.
     const guard = (e) => {
@@ -77,7 +85,12 @@ export class UI {
   }
 
   // Once, after the game exists: gives the interface its weapons, situation and statistics.
-  connect(game) { this.link.connect(game) }
+  connect(game) {
+    this.link.connect(game)
+    this.places.connect(game)
+    this.news.connect(game)
+    this.bag.connect(game)
+  }
 
   text(key, vars) { return t(key, vars) }
 
@@ -117,6 +130,8 @@ export class UI {
     this.wheel.close(false)
     this.menuPanel.close()
     this.phone.close()
+    this.bag.close()
+    if (name === 'menu' || name === 'lobby' || name === 'loading') this.places.clear()
     if (name !== 'game' && name !== 'pause') { this.hud.resetCinema(); this.hud.setZone(null) }
     if (name === 'game') this.stage.release()
     this.hud.closeChat()
@@ -153,14 +168,23 @@ export class UI {
   // makePreview(canvas) returns { setLook, setSize, start, stop, dispose }.
   setCharacters(list, makePreview) {
     this.characters = list || []
-    this.stage.make = makePreview || null
+    this.stage.make = makePreview ? (canvas) => new CharacterPreview(canvas) : null // chars
     if (this.characters.length && !this.characterInfo(this.settings.get('character'))) this.settings.set('character', this.characters[0].id)
     if (this.screen === 'lobby') { this._screens.lobby.relang(); this._screens.lobby.stageOn() }
   }
 
-  get character() { return this.settings.get('character') || null }
+  // chars: the id alone, and the id with the player's own changes behind it (chars/custom.js)
+  get characterId() { return this.settings.get('character') || null }
+  get character() { const id = this.characterId; return id ? this.settings.get('looks')[id] || id : null }
+  // remembers how a character looks from now on; the game calls it after a visit to the barber
+  keepLook(code) {
+    const id = baseId(code), looks = { ...this.settings.get('looks') }
+    if (!this.characterInfo(id) || (looks[id] || id) === code) return
+    if (code === id) delete looks[id]; else looks[id] = code
+    this.settings.set('looks', looks)
+  }
 
-  characterInfo(id) { return this.characters.find((c) => c.id === id) || null }
+  characterInfo(id) { id = baseId(id); return this.characters.find((c) => c.id === id) || null }
 
   // Shows or hides the Continue entry on the main menu.
   setContinue(o) { this._screens.menu.setContinue(o || { available: false }) }
@@ -172,7 +196,7 @@ export class UI {
   }
 
   overlayChanged() {
-    this.root.classList.toggle('nv-panelled', this.menuPanel.isOpen)
+    this.root.classList.toggle('nv-panelled', this.menuPanel.isOpen || this.bag.isOpen)
     this.root.classList.toggle('nv-phoned', this.phone.isOpen)
     this.touch.refresh()
   }
@@ -200,6 +224,7 @@ export class UI {
     if (this.hud.chatOpen) { this.hud.closeChat(); return true }
     if (this.bigMap.isOpen) { this.bigMap.close(); return true }
     if (this.menuPanel.isOpen) { this.menuPanel.close(); return true }
+    if (this.bag.isOpen) { this.bag.close(); return true }
     if (this.phone.isOpen) { this.phone._back(); return true }
     if (this._chars.close()) return true
     const s = this._screens[this.screen]
@@ -229,12 +254,13 @@ export class UI {
       this._chars.relang()
       this.menuPanel.relang()
       this.phone.relang()
+      this.bag.relang()
     }
-    if (key === 'character') {
-      this.stage.look(value)
+    if (key === 'character' || key === 'looks') { // chars
+      this.stage.look(this.character)
       this._chars.changed()
       this._screens.lobby.relang()
-      if (this.lobby && this.screen === 'lobby') this.emit('lobbySetCharacter', { character: value })
+      if (this.lobby && this.screen === 'lobby') this.emit('lobbySetCharacter', { character: this.character })
     }
     if (key === 'subtitles' && !value) this.hud.clearSubtitle()
     this.emit('setting', { key, value })

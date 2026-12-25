@@ -18,7 +18,8 @@ export class Talk {
     this.used = []; this.shoutT = 12; this.meetT = 14; this.pair = null; this.partner = null; this.lastRe = {}; this.met = new WeakMap(); this.count = { scripts: 0, met: 0, shouts: 0, calls: 0, answers: 0 }
     this.item = g.interact.add({
       pos: () => { const a = this.partner; if (!a) return null; _p.x = a.pos.x; _p.y = a.pos.y; _p.z = a.pos.z; return _p },
-      radius: 2.2, priority: -0.5, label: () => { const n = this.nameOf(this.partner); return n ? t('talk.ui.talkto', { name: n }) : t('talk.ui.talk') }, onUse: () => this.open(this.partner),
+      act: 'talk', // ui: touch buttons to greet and insult
+      radius: 2.2, priority: -0.5, label: () => { if (this.partner?.kind === 'cop' || this.partner?.cop) return t('talk.ui.tocop'); const n = this.nameOf(this.partner); return n ? t('talk.ui.talkto', { name: n }) : t('talk.ui.talk') }, onUse: () => this.open(this.partner),
     })
   }
   stop() { this.item?.remove(); this.item = null; this.partner = null }
@@ -143,8 +144,9 @@ export class Talk {
     if (!me || !me.alive || me.vehicle || me.aiming || me.pos.y > 500) return
     let bs = 2.4
     for (const a of g.npcs.list) {
-      if (!(a.kind === 'ped' || a.gang) || a.kind === 'enemy' || !a.alive || a.vehicle || a.group || a.downT || a.stand || a.emote === 'cower' || a.emote === 'handsup' || Math.abs(a.pos.y - me.pos.y) > 1.6) continue
-      if (g.isHost ? a.ped?.mode !== 'calm' : Math.hypot(a.vel.x, a.vel.z) > 2.6) continue
+      const cop = a.cop && !a.cop.in && !me.wanted && (!g.isHost || (a.cop.mode === 'beat' && !a.cop.target)), officer = cop || (a.kind === 'cop' && !g.isHost && !me.wanted)
+      if (!(a.kind === 'ped' || a.gang || officer) || a.kind === 'enemy' || !a.alive || a.vehicle || (a.group && !officer) || a.downT || a.stand || a.emote === 'cower' || a.emote === 'handsup' || Math.abs(a.pos.y - me.pos.y) > 1.6) continue
+      if (g.isHost ? !cop && a.ped?.mode !== 'calm' : Math.hypot(a.vel.x, a.vel.z) > 2.6) continue
       const dx = a.pos.x - me.pos.x, dz = a.pos.z - me.pos.z, d = Math.hypot(dx, dz)
       if (!(d < bs) || (dx * Math.sin(me.yaw) + dz * Math.cos(me.yaw)) / (d || 1) < 0.35) continue
       if (!g.isHost && a.lookKind === 'vendor') continue
@@ -157,11 +159,13 @@ export class Talk {
     if (!a?.alive || !M) return
     this._ask('hey', a)
     const pick = (w, to) => () => { M.close(); this._ask(w, a, to) }, gift = g.vendors?.gift
+    const cop = a.kind === 'cop' || !!a.cop
     const root = () => ({
-      title: this.nameOf(a) || t('talk.ui.stranger'), subtitle: t('talk.ui.sub'), cash: null,
+      title: cop ? t('talk.ui.officer') : this.nameOf(a) || t('talk.ui.stranger'), subtitle: t('talk.ui.sub'), cash: null,
       items: [
         { icon: 'hand', label: t('talk.ui.hi'), fn: pick('greet') },
-        ...(gift ? [{ icon: 'heart', label: t('talk.ui.give'), fn: () => { g.vendors.gift = null; pick('gift')() } }] : []),
+        ...(cop ? [{ icon: 'message', label: t('talk.ui.trouble'), fn: pick('trouble') }] : []),
+        ...(gift && !cop ? [{ icon: 'heart', label: t('talk.ui.give'), fn: () => { g.vendors.gift = null; pick('gift')() } }] : []),
         { icon: 'pin', label: t('talk.ui.ask'), fn: () => M.push(() => ({ title: t('talk.ui.where'), subtitle: '', cash: null, items: Object.keys(TO).map(k => ({ icon: 'pin', label: t('talk.ui.to.' + k), fn: pick('way', k) })) })) },
         { icon: 'fist', label: t('talk.ui.insult'), fn: pick('insult') },
         { icon: 'close', label: t('talk.ui.bye'), fn: () => M.close() },
@@ -180,7 +184,29 @@ export class Talk {
     this.game.npcs.crowd.line(a, `re.${kind}.${i}`, vars, loud)
   }
 
+  // an officer on the beat
+  _cop(a, who, what, to) {
+    const g = this.game, q = a.cop, D = this.city.deeds, law = D.law(who.id)
+    if (!a.alive || q.mode !== 'beat' || q.target || q.in || who.wanted || !(a.pos.distanceTo(who.pos) < 5)) return
+    const hold = (secs, nod) => { q.do = 'hear'; q.pal = who; q.nod = nod; q.beatT = secs; q.hearT = secs - 2 }
+    if (what === 'hey') { hold(14, null); q.hearT = 99; return }
+    if (what === 'greet') { hold(5, 'talk'); this._re(a, law <= -0.35 ? 'copcold' : law >= 0.35 ? 'copfond' : 'cophi') } else if (what === 'trouble') {
+      hold(6, 'talk')
+      const zone = g.nav.zoneAt(a.pos.x, a.pos.z), e = this._news()
+      if (law <= -0.35) this._re(a, 'copcold'); else if (D.fear(zone) > 0.3) this._re(a, 'copfear', { zone }); else if (e) this._re(a, 'copnews', this._said(e)); else this._re(a, 'copcalm')
+    } else if (what === 'insult') {
+      const n = q.slur?.id === who.id && g.time - q.slur.t < 90 ? q.slur.n + 1 : 1
+      q.slur = { id: who.id, n, t: g.time }
+      hold(5, 'point')
+      if (n < 2 && law > -0.35) { this._re(a, 'copwarn'); return }
+      this._re(a, 'copfine')
+      D.add(who, 'law', -0.15)
+      g.wanted.crime(who, 2, { kind: 'insult', pos: a.pos, seen: true })
+    } else if (what === 'way') { hold(5, 'point'); this._way(a, who, to, law <= -0.6 ? -1 : 0, null, 'officer', () => {}) }
+  }
+
   answer(a, who, what, to = null) {
+    if (a?.cop) { if (who) this._cop(a, who, what, to); return }
     const g = this.game, c = g.npcs.crowd, p = a?.ped, M = this.city.memory
     if (!p || !who || !a.alive || p.mode !== 'calm' || a.pos.distanceTo(who.pos) > 5) return
     const m = M.mind(p, who), mood = m.s || 0, st = a.gang ? g.rep.status(a.gang, who) : null, kind = p.kind, nerve = p.traits.nerve

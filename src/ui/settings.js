@@ -19,6 +19,7 @@ const defaults = () => ({
   quality: 'auto', sensitivity: 1, invertY: false, fov: 70,
   master: 0.8, sfx: 0.9, music: 0.6, lang: detectLang(), name: '',
   difficulty: 'normal', traffic: 'normal', pedestrians: 'normal', cameraShake: true, subtitles: true, dynamicMusic: true, character: '',
+  looks: {}, // chars: character id -> code of the customised character
 })
 
 function valid(key, v, fallback) {
@@ -26,6 +27,7 @@ function valid(key, v, fallback) {
   if (CHOICES[key]) return CHOICES[key].includes(v) ? v : fallback
   if (FLAGS.includes(key)) return !!v
   if (key === 'character') return typeof v === 'string' ? v.slice(0, 40) : fallback
+  if (key === 'looks') return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, c]) => typeof c === 'string' && c.length <= 24 && c.startsWith(k + '~')).slice(0, 40)) : fallback
   if (key === 'name') return typeof v === 'string' ? v.slice(0, 16) : fallback
   return v
 }

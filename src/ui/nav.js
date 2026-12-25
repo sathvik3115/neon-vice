@@ -1,5 +1,5 @@
 // Keyboard and gamepad control for panels. The top layer owns every key press until it is removed.
-// layer = { el, move(dx, dy), pick(), back(), tab?(d), digit?(n), selected?() }
+// layer = { el, move(dx, dy), pick(), back(), tab?(d), digit?(n), key?(code), selected?() }
 const DIRS = {
   ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1],
   ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0],
@@ -52,6 +52,7 @@ export class Nav {
       l.pick()
     } else if (e.code === 'KeyQ' || e.code === 'KeyE') l.tab?.(e.code === 'KeyQ' ? -1 : 1)
     else if (/^[0-9]$/.test(e.key)) l.digit?.(+e.key)
+    else l.key?.(e.code)
   }
 
   _poll(now) {
@@ -82,6 +83,7 @@ export class Nav {
     if (hit(5, b(5))) l.tab?.(1)
     if (hit(0, b(0))) l.pick()
     else if (hit(1, b(1))) l.back()
+    else if (hit(2, b(2))) l.key?.('KeyX')
   }
 }
 

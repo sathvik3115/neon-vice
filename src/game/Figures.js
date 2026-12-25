@@ -114,7 +114,7 @@ vTint = unpackTint( part.x < 0.5 ? aTint.x : part.x < 1.5 ? aTint.y : part.x < 2
   }
 
   _put(a, m, pose, i) {
-    const vis = a.vis, r = vis.root, w = pose.array, o = i * 4, speed = Math.hypot(a.vel.x, a.vel.z)
+    const vis = a.vis, r = vis.root, w = pose.array, o = i * 4, speed = Math.sqrt(a.vel.x * a.vel.x + a.vel.z * a.vel.z)
     _p.copy(r.position); _q.copy(r.quaternion)
     let drop = 0, bend = 0
     if (a.vehicle) { drop = 0.63 * vis.scale; bend = 1 } else if (!a.alive || a.downT) {
@@ -137,8 +137,9 @@ vTint = unpackTint( part.x < 0.5 ? aTint.x : part.x < 1.5 ? aTint.y : part.x < 2
       a._fig = [l.skin, l.hat && l.hat !== 'none' && l.hat !== 'headband' ? l.hatColor : l.hair ?? 0x2e1c12, l.team ?? l.topColor, l.bottomColor, arms ? l.skin : l.team ?? l.topColor, BARE_LEGS[l.bottom] ? l.skin : l.bottomColor, l.shoeColor ?? 0x22242c]
     }
     const c = a._fig
-    this.tint.array.set([c[0], c[1], c[2], c[3]], i * 4)
-    this.tint2.array.set([c[4], c[5], c[6]], i * 3)
+    const A = this.tint.array, B = this.tint2.array, k = i * 4, j = i * 3
+    A[k] = c[0]; A[k + 1] = c[1]; A[k + 2] = c[2]; A[k + 3] = c[3]
+    B[j] = c[4]; B[j + 1] = c[5]; B[j + 2] = c[6]
   }
 
   // after everybody has been placed for this frame
@@ -146,10 +147,11 @@ vTint = unpackTint( part.x < 0.5 ? aTint.x : part.x < 1.5 ? aTint.y : part.x < 2
     const g = this.game, f = g._focus, Q = g.quality, near = Q.bodyShade ** 2, reach = Q.crowdShade ** 2, cast = g.sky.sun.castShadow
     let n = 0, k = 0
     if (this.own) this.own.length = 0
-    for (const a of g.targets()) {
-      const vis = a.vis, r = vis.root
+    const all = g.targets()
+    for (let i = 0; i < all.length; i++) {
+      const a = all[i], vis = a.vis, r = vis.root
       if (!r.visible) continue
-      const sp = Math.hypot(a.vel.x, a.vel.z)
+      const sp = Math.sqrt(a.vel.x * a.vel.x + a.vel.z * a.vel.z)
       if (sp > 0.05) a._gait = ((a._gait || 0) + dt * (2.6 + sp * 1.9)) % 6.2832
       if (vis.lod === 2 && n < MAX && !(a.vehicle && a.vehicle.kind !== 'bike')) { this._put(a, this.far, this.pose, n); this._colour(a, n); n++ }
       if (!this.shade) continue
@@ -160,15 +162,15 @@ vTint = unpackTint( part.x < 0.5 ? aTint.x : part.x < 1.5 ? aTint.y : part.x < 2
       if (vis.weaponMesh) vis.weaponMesh.castShadow = own
       if (cast && !own && d < reach && k < MAX && !(a.vehicle && a.vehicle.kind !== 'bike')) this._put(a, this.shade, this.pose2, k++)
     }
-    this._flush(this.far, n, [this.pose, this.tint, this.tint2])
-    if (this.shade) this._flush(this.shade, k, [this.pose2])
+    this._flush(this.far, n, this._farParts ||= [this.far.instanceMatrix, this.pose, this.tint, this.tint2])
+    if (this.shade) this._flush(this.shade, k, this._shadeParts ||= [this.shade.instanceMatrix, this.pose2])
   }
 
   _flush(m, n, attrs) {
     m.count = n
     if (m === this.far) m.visible = n > 0
     if (!n) return
-    for (const a of [m.instanceMatrix, ...attrs]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true }
+    for (const a of attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true }
   }
 
   clear() { if (this.own) this.own.length = 0; this.far.count = 0; this.far.visible = false; if (this.shade) this.shade.count = 0 }

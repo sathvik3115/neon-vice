@@ -1,5 +1,5 @@
 // Continuous vehicle sound: engine loops built from individual cylinder firings, tyres, wind, sirens.
-import { RATE, rng, clamp, lerp, makeBuffer, gain, filter, shaper, panner, noises, Glide } from './dsp.js'
+import { RATE, rng, clamp, lerp, makeBuffer, gain, filter, shaper, panner, noises, Glide, keep } from './dsp.js'
 
 const REF = 3000, CYCLE = 120 / REF, CYCLES = 20
 
@@ -57,7 +57,7 @@ function engineLoop(cls, load) {
   for (let i = 0; i < n; i++) { d[i] -= mean; sq += d[i] * d[i] }
   const s = 0.26 / Math.sqrt(sq / n)
   for (let i = 0; i < n; i++) d[i] *= s
-  const b = makeBuffer(d)
+  const b = keep(makeBuffer(d))
   loops.set(key, b)
   return b
 }
@@ -132,25 +132,27 @@ export class EngineVoice {
   dispose() { this.kill(); this.out.disconnect() }
 }
 
+// tables without anything above 12 kHz
+const SLOW = 32000
 let _squeal = null
 function squeal() {
   if (_squeal) return _squeal
-  const n = RATE * 3, d = new Float32Array(n), r = rng(404)
+  const n = SLOW * 3, d = new Float32Array(n), r = rng(404)
   // three rubber modes whose pitch wanders; loop points hidden by a crossfade
-  const len = n + 4800, raw = new Float32Array(len)
+  const len = n + 3200, raw = new Float32Array(len)
   for (const [f, g] of [[880, 1], [1075, 0.7], [1630, 0.34]]) {
     let ph = 0, wob = 0, amp = 0.6, a2 = 0.6, tgt = 0
     for (let i = 0; i < len; i++) {
-      if (i % 700 === 0) { tgt = (r() * 2 - 1); a2 = 0.35 + r() * 0.65 }
-      wob += (tgt - wob) * 0.0011; amp += (a2 - amp) * 0.0014
-      ph += (f * (1 + wob * 0.055)) / RATE
+      if (i % 467 === 0) { tgt = (r() * 2 - 1); a2 = 0.35 + r() * 0.65 }
+      wob += (tgt - wob) * 0.00165; amp += (a2 - amp) * 0.0021
+      ph += (f * (1 + wob * 0.055)) / SLOW
       const s = ph % 1
       raw[i] += (Math.sin(6.2832 * s) + 0.45 * Math.sin(12.566 * s) + 0.2 * Math.sin(18.85 * s)) * amp * g
     }
   }
-  for (let i = 0; i < n; i++) d[i] = i < 4800 ? raw[i] * (i / 4800) + raw[n + i] * (1 - i / 4800) : raw[i]
+  for (let i = 0; i < n; i++) d[i] = i < 3200 ? raw[i] * (i / 3200) + raw[n + i] * (1 - i / 3200) : raw[i]
   for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i] * 0.7) * 0.6
-  return (_squeal = makeBuffer(d))
+  return (_squeal = keep(makeBuffer(d, SLOW)))
 }
 
 // tyre squeal on hard ground, gravel hiss off it, plus wind and road rumble with speed
@@ -202,19 +204,19 @@ const SIREN = {
 const sirens = new Map()
 export function sirenLoop(kind = 'hilo') {
   if (sirens.has(kind)) return sirens.get(kind)
-  const [secs, glide, pitch] = SIREN[kind], n = Math.round(RATE * secs), d = new Float32Array(n), f = new Float32Array(n), growl = kind === 'motor'
+  const [secs, slide, pitch] = SIREN[kind], glide = slide * 1.5, n = Math.round(SLOW * secs), d = new Float32Array(n), f = new Float32Array(n), growl = kind === 'motor'
   let cycles = 0, y = pitch(0)
   for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { y += (pitch(i / n) - y) * glide; f[i] = y }
-  for (let i = 0; i < n; i++) cycles += f[i] / RATE
+  for (let i = 0; i < n; i++) cycles += f[i] / SLOW
   // whole number of cycles, so the loop point is silent
   const k = Math.round(cycles) / cycles
   let ph = 0
   for (let i = 0; i < n; i++) {
-    ph += (f[i] * k) / RATE
+    ph += (f[i] * k) / SLOW
     const a = 6.283185 * (ph % 1)
     d[i] = growl ? Math.tanh((Math.sin(a) + 0.7 * Math.sin(2 * a) + 0.55 * Math.sin(3 * a + 0.6) + 0.3 * Math.sin(4 * a)) * 1.5) * 0.66 : Math.tanh((Math.sin(a) + 0.5 * Math.sin(2 * a + 0.4) + 0.42 * Math.sin(3 * a) + 0.2 * Math.sin(5 * a)) * 1.3) * 0.62
   }
-  const b = makeBuffer(d)
+  const b = keep(makeBuffer(d, SLOW))
   sirens.set(kind, b)
   return b
 }

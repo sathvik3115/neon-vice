@@ -94,6 +94,14 @@ export class Hurricane extends Happening {
     g.renderer.instances.add(g.scene, this.mesh, { far: 260 })
     this.shops = l.map((p) => p.id)
   }
+  // story: the boards come off a door the running mission goes through
+  _boards() {
+    const S = this.game.story, off = this.shops.filter((id) => S?.needs(id)).join()
+    if (!this.mesh || off === (this.off || '')) return
+    this.off = off
+    this.shops.forEach((id, i) => { const [x, y, z, yaw] = this.game.interiors.byId.get(id).at, k = S?.needs(id) ? 0.001 : 1; this.mesh.setMatrixAt(i, _m.compose(_p.set(x + Math.sin(yaw) * 0.22, y, z + Math.cos(yaw) * 0.22), _q.setFromAxisAngle(UP, yaw), _s.set(k, k, k))) })
+    _s.set(1, 1, 1); this.mesh.instanceMatrix.needsUpdate = true
+  }
   host() {
     const g = this.game, h = g.sky.hour
     if (!this.set) { this.set = true; g.weather.set('hurricane', { seconds: 40 }); this.sys.pace.set(this.id, () => 0.7); g.seasons?.crowd('hurricane', 0.12) }
@@ -102,8 +110,8 @@ export class Hurricane extends Happening {
   frame(dt) {
     const g = this.game
     // closed here too: every machine keeps its own doors
-    if ((this.shutT = (this.shutT || 0) - dt) <= 0) { this.shutT = 5; for (const id of this.shops) if (g.interiors?.current?.id !== id) g.economy?.close(id, 8) }
-    if (g.interiors?.current || !(g.weather.now.storm > 0.6)) return
+    if ((this.shutT = (this.shutT || 0) - dt) <= 0) { this.shutT = 5; for (const id of this.shops) if (g.interiors?.current?.id !== id) g.economy?.close(id, 8); this._boards() }
+    if (g.interiors?.current || !(g.weather.now.storm > 0.6) || g.story?.cinema.active /* story: nothing flies past the lens */) return
     // leaves, paper and whatever else was not tied down
     this.leaf += dt * (g.quality.name === 'low' ? 9 : 24)
     const c = g.camera.position, w = g.weather.wind, sp = Math.hypot(w.x, w.z) || 1

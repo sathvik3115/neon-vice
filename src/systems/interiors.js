@@ -20,7 +20,7 @@ import { Gaits } from '../game/move/gait.js'
 const SKY = 560, STEP = 26, LAYERS = 12
 // shops in a mall keep the hours of the mall
 HOURS.mall = HOURS.mallSmall = [9, 22]
-const BLIP = { mall: 'shop', mallSmall: 'shop', fireStation: 'property', safehouse: 'safehouse', gunshop: 'ammo', clothes: 'clothes', diner: 'food', cafe: 'food', bar: 'food', supermarket: 'shop', bank: 'shop', gym: 'shop', nightclub: 'shop', garage: 'garage', hospital: 'hospital', policeStation: 'policeStation', hotel: 'property', office: 'property' }
+const BLIP = { mall: 'mall', mallSmall: 'mall', fireStation: 'fireStation', /* ui: icons of their own */ safehouse: 'safehouse', gunshop: 'ammo', clothes: 'clothes', diner: 'food', cafe: 'food', bar: 'food', supermarket: 'shop', bank: 'shop', gym: 'shop', nightclub: 'shop', garage: 'garage', hospital: 'hospital', policeStation: 'policeStation', hotel: 'property', office: 'property' }
 const ENV = { club: 'club', hall: 'hall' }
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), _h = {}
 

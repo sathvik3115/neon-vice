@@ -103,7 +103,7 @@ export class Chase extends Scene {
     if (this.lostT > (this.cut > 0 ? 7 : 16)) { this._over(this.foe, 'escape'); return }
     if (!p || far > 320) { this._over(null, this.plan); return }
     if (this.crashT) { if ((this.crashT -= dt) <= 0) { this.result = 'crash'; if (v.hp > 420) v.damage((v.hp - 340) / v.def.tough); this._bail(true) } return }
-    if (((this.near || 0) > this.endT && far < 95) || this.t > 85) {
+    if (((this.near || 0) > this.endT && far < 95) || this.t > 85 || (this.foe && this.t - this.foeT > 11)) {
       if (this.plan === 'crash') { this._spin(); return }
       if (this.plan === 'arrest') { d.halt(); this.stillT += dt; if (Math.abs(v.speed) < 3) this._bail(true); return }
       // away: the patrol car loses its grip on them
@@ -136,7 +136,7 @@ export class Chase extends Scene {
   _hinder(p, secs) {
     this.cut = Math.max(this.cut || 0, secs)
     if (this.foe) return
-    this.foe = p
+    this.foe = p; this.foeT = this.t
     this.plan = 'escape'
     this.game.wanted?.crime(p, 1, { kind: 'obstruct', seen: true })
     this.sys.toast(p, 'city.ev.chasehinder')
@@ -260,7 +260,7 @@ export class Chase extends Scene {
     // stopping a suspect is no crime
     if (npc === this.thief && npc.alive) { const q = this.game.wanted.queue, i = q.findLastIndex(c => c.actor === by && c.t === this.game.time); if (i >= 0) q.splice(i, 1) }
     if (npc === this.thief && by !== this.foe && !this.helper) { this.helper = by; this.sys.toast(by, 'city.ev.chasehelp') }
-    else if (npc.cop && (this.cops?.includes(npc) || this.u?.crew.includes(npc)) && by !== this.helper && !this.foe) { this.foe = by; this.plan = 'escape' }
+    else if (npc.cop && (this.cops?.includes(npc) || this.u?.crew.includes(npc)) && by !== this.helper && !this.foe) { this.foe = by; this.foeT = this.t; this.plan = 'escape' }
   }
   end() {
     const g = this.game, u = this.u, a = this.thief, v = this.v

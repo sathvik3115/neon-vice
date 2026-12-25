@@ -15,7 +15,7 @@ export class Doors {
       if (p.type === 'fireStation') { const [bx, by, bz, a] = p.bay; add({ pos: new THREE.Vector3(bx + Math.sin(a) * 5, by, bz + Math.cos(a) * 5), radius: 6, inVehicle: true, label: () => t('in.drivein', { name: p.name }), canUse: (q) => free() && q.seat === 0 && q.vehicle.carId === 'firetruck' && Math.abs(q.vehicle.speed) < 7, onUse: go }) }
       if (p.type === 'garage') add({ pos: new THREE.Vector3(x + Math.sin(yaw) * 3, y, z + Math.cos(yaw) * 3), radius: 5.5, inVehicle: true, label: () => t('in.drivein', { name: p.name }), canUse: (a) => free() && a.seat === 0 && (a.vehicle.kind === 'car' || a.vehicle.kind === 'bike') && Math.abs(a.vehicle.speed) < 7 && a.vehicle.def.length < 6.4, onUse: () => sys.enter(p.id) })
     }
-    for (const [i, [x, y, z, yaw]] of sys.homes.entries()) { const pos = new THREE.Vector3(x + Math.sin(yaw) * 0.5, y, z + Math.cos(yaw) * 0.5); add({ pos, radius: 1.35, label: () => t('in.ring'), canUse: () => free() && !(this.wait > g.time), onUse: () => { this.wait = g.time + 3; sys.houses.ring(i) }, priority: -0.05 }) }
+    for (const [i, [x, y, z, yaw]] of sys.homes.entries()) { const pos = new THREE.Vector3(x + Math.sin(yaw) * 0.5, y, z + Math.cos(yaw) * 0.5); add({ pos, radius: 1.35, act: 'bell', /* ui: the touch button shows a bell */ label: () => t('in.ring'), canUse: () => free() && !(this.wait > g.time), onUse: () => { this.wait = g.time + 3; sys.houses.ring(i) }, priority: -0.05 }) }
   }
 
   // host: now and then a passer-by goes in, or somebody comes out

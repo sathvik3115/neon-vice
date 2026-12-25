@@ -28,7 +28,7 @@ async function run(group) {
 
 try {
   // three pages at a time in one browser, to keep memory down
-  const order = ['shots', 'more1', 'more2', 'more3', 'new1', 'new2', 'new3', 'voices', 'weather', 'places', 'held', 'music', 'vehicles', 'engines', 'distance', 'radio', 'world', 'service', 'rooms', 'scape', 'mix', 'safety']
+  const order = ['shots', 'more1', 'more2', 'more3', 'new1', 'new2', 'new3', 'voices', 'weather', 'places', 'held', 'music', 'vehicles', 'engines', 'distance', 'radio', 'world', 'service', 'rooms', 'scape', 'scape2', 'memory', 'mix', 'safety']
   const groups = process.env.ONLY ? process.env.ONLY.split(',') : order, queue = [...groups], done = {}
   await Promise.all(Array.from({ length: 3 }, async () => { for (let g; (g = queue.shift());) done[g] = await run(g).catch((e) => ({ lines: ['', `FAIL  group ${g} stopped: ${String(e.message).split('\n').slice(0, 3).join(' ')}`], fails: [g], group: g, took: (Date.now() - t0) / 1000 })) }))
   const all = groups.map((g) => done[g])

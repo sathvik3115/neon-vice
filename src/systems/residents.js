@@ -31,7 +31,8 @@ export default class Residents {
   get players() { return this.game.npcs.crowd?.players || this.game.playerList() }
   _build() {
     const g = this.game
-    if (!this.doors.length) return
+    // on a slow machine the walk grid has no cells yet; tried again later
+    if (!this.doors.length || (g.npcs.crowd?.grid && !g.npcs.crowd.grid.c)) return
     this.list = roll(this.doors, (x, z) => districtAt(g.nav, x, z))
     this.index = new Map(this.doors.map((d, i) => [d, i]))
     if (g.npcs.crowd?.grid) haunts(this.list, this.doors, g.npcs.crowd.grid, GROUND, (x, z) => districtAt(g.nav, x, z))

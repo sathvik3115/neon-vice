@@ -200,7 +200,8 @@ class Builder {
   }
 
   // Ribbon along [a, y, halfWidth] points on a surface.
-  strip(surf, path, off, col, W) {
+  // orient: needed when the ribbon runs all the way round a limb, where no single normal fits.
+  strip(surf, path, off, col, W, orient) {
     const pts = [], ws = [], faces = []
     path.forEach(([a, y, hw], i) => {
       const p = path[Math.max(0, i - 1)], q = path[Math.min(path.length - 1, i + 1)]
@@ -219,7 +220,7 @@ class Builder {
       faces.push([k, k + 2, k + 3, col], [k, k + 3, k + 1, col])
     }
     const m = path[path.length >> 1]
-    this.part(pts, ws, faces, (p, t) => surfNormal(surf, m[0], m[1], t))
+    this.part(pts, ws, faces, orient ?? ((p, t) => surfNormal(surf, m[0], m[1], t)))
   }
 
   build() {
@@ -262,12 +263,28 @@ const HEAD_M = [
 const HEAD_F = HEAD_M.map(([y, rx, zf, zb, l]) => [y, rx * (y < 0.1 ? 0.9 : 0.97), zf * (y < 0.05 ? 0.96 : 0.98), zb, l])
 const headCurves = { m: curve(HEAD_M), f: curve(HEAD_F) }
 
-function headSurface(sex) {
-  const cv = headCurves[sex], t = [0, 0, 0, 0]
+// Changes stay below y 0.15, so hats and hairlines fit every face.
+//            y     width  front   drop
+const FACES = {
+  round: [[0, 1.25, 0.001, 0], [0.03, 1.1, 0.001, 0], [0.065, 1.08, 0.002, 0], [0.1, 1.04, 0.001, 0], [0.15, 1, 0, 0]],
+  square: [[0, 1.7, 0.002, 0], [0.012, 1.34, 0.002, 0], [0.03, 1.17, 0, 0], [0.065, 1.08, 0, 0], [0.11, 1, 0, 0], [0.15, 1, 0, 0]],
+  long: [[0, 1.05, 0.005, 0.016], [0.03, 0.96, 0.003, 0.012], [0.07, 0.94, 0, 0.004], [0.11, 0.97, 0, 0], [0.15, 1, 0, 0]],
+  heart: [[0, 0.75, 0.003, 0.003], [0.02, 0.82, 0, 0], [0.05, 0.94, 0, 0], [0.09, 1.05, 0, 0], [0.12, 1.02, 0, 0], [0.15, 1, 0, 0]],
+  chiselled: [[0, 1.5, 0.007, 0.005], [0.014, 1.16, 0.006, 0.003], [0.045, 0.95, -0.002, 0], [0.085, 1.05, 0, 0], [0.115, 1.01, 0, 0], [0.15, 1, 0, 0]],
+}
+const faceCurves = Object.fromEntries(Object.entries(FACES).map(([k, rows]) => [k, curve(rows)]))
+
+function headSurface(sex, face) {
+  const cv = headCurves[sex], t = [0, 0, 0, 0], fc = faceCurves[face], e = [1, 0, 0]
   // y is in head units above the chin.
   return (a, y) => {
     cv(clamp(y, 0, 0.267), t)
     const s = Math.sin(a), c = Math.cos(a)
+    if (fc) {
+      fc(clamp(y, 0, 0.15), e)
+      const front = clamp(c * 1.6 + 0.6, 0, 1)
+      t[0] *= lerp(1, e[0], front); t[1] += e[1] * front; y -= e[2] * front
+    }
     const zm = (t[1] + t[2]) / 2, rz = (t[1] - t[2]) / 2
     return new THREE.Vector3(
       sgnPow(s, 0.9) * Math.max(0, t[0]) * HS,
@@ -284,7 +301,7 @@ const wLids = () => [B.lids, B.lids, 0]
 
 function buildHead(m, look, hi) {
   const f = look.sex === 'f'
-  const S = headSurface(look.sex)
+  const S = headSurface(look.sex, look.face)
   const skin = C(look.skin, 0.62)
   const dark = C(look.skin, 0.7, 0.62)
   const bald = look.hairStyle === 'bald' || look.hairStyle === 'mohawk'
@@ -311,22 +328,24 @@ function buildHead(m, look, hi) {
     return [dx + Math.cos(t) * w, dy + Math.sin(t) * h]
   })
   const eyeA = 0.375, eyeY = 0.126
-  const glasses = look.glasses && look.glasses !== 'none'
+  const covered = look.hat && look.hat !== 'none' // pressed hair would let the ears through
+  const clear = look.glasses === 'square' || look.glasses === 'reading' // the eyes stay visible behind these
+  const glasses = look.glasses && look.glasses !== 'none' && !clear
 
   if (hi) {
     // Nose
     const nh = [0, 0.01, 0.024, 0.013, 0], nw = [0.007, 0.0095, 0.0155, 0.016, 0.012], nyy = [0.15, 0.123, 0.099, 0.087, 0.081]
     const pr = [0, 0.62, 1, 0.62, 0], px = [-1, -0.5, 0, 0.5, 1]
-    const k = f ? 0.82 : 1
+    const [k, kw] = { small: [0.72, 0.85], straight: [0.95, 0.88], wide: [0.92, 1.3], strong: [1.22, 1.08] }[look.nose] ?? (f ? [0.82, 0.82] : [1, 1])
     m.grid(5, 5, (i, j) => {
-      const p = S((px[i] * nw[j] * k) / 0.1, nyy[j])
+      const p = S((px[i] * nw[j] * kw) / 0.1, nyy[j])
       p.z += (nh[j] * pr[i] * k - (pr[i] === 0 ? 0.003 : 0)) * HS
       return p
     }, wHead, () => skin, { closed: false, orient: HC })
 
     for (const s of [-1, 1]) {
       const ea = [0, 0.7, 1, 0], ey = [-1, -0.55, 0.45, 1]
-      m.grid(6, 4, (i, j) => {
+      if (look.mask !== 'balaclava' && look.hairStyle !== 'bob' && !(covered && ['long', 'bangs', 'perm'].includes(look.hairStyle))) m.grid(6, 4, (i, j) => {
         const t = (i / 6) * 2 * PI
         return new THREE.Vector3(s * (0.1 + Math.cos(t) * ea[j] * 0.013) * HS, CHIN + (0.112 + ey[j] * 0.03) * HS, (-0.014 + Math.sin(t) * ea[j] * 0.018 - ey[j] * 0.004) * HS)
       }, wHead, () => skin)
@@ -346,8 +365,8 @@ function buildHead(m, look, hi) {
       m.strip(S, [[s * 0.15, by - 0.002, bw], [s * 0.38, by + 0.006, bw], [s * 0.62, by - 0.003, bw * 0.45]], glasses ? 0.003 : 0.005, C(look.brow ?? look.hair, 0.7, 0.8), wHead)
     }
 
-    if (f) {
-      const lip = C(look.lips ?? 0xc8385a, 0.4)
+    if (look.mask) { /* mouth covered */ } else if (look.lips === null ? f : f || look.lips != null) {
+      const lip = look.lips === null ? C(look.skin, 0.5, 0.72) : C(look.lips ?? 0xc8385a, 0.4)
       m.strip(S, [[-0.21, 0.054, 0.0012], [-0.07, 0.0585, 0.0042], [0.07, 0.0585, 0.0042], [0.21, 0.054, 0.0012]], 0.003, lip, wHead)
       m.strip(S, [[-0.2, 0.053, 0.0012], [0, 0.047, 0.0055], [0.2, 0.053, 0.0012]], 0.0032, lip, wHead)
     } else {
@@ -367,14 +386,17 @@ function buildHead(m, look, hi) {
   if (hi && look.earrings) {
     const gold = C(look.metal ?? 0xffc93c, 0.2)
     for (const s of [-1, 1]) {
-      const x = s * 0.107 * HS, y = CHIN + 0.082 * HS, z = -0.012 * HS
+      const x = s * (0.107 + ({ long: 0.022, bangs: 0.02, bob: 0.018 }[look.hairStyle] ?? 0)) * HS, y = CHIN + 0.082 * HS, z = -0.012 * HS
       if (look.earrings === 'hoop') {
         const R = 0.026, r = 0.0035
         m.grid(7, 4, (i, j) => {
           const a = (i / 7) * 2 * PI, b = ((j % 3) / 3) * 2 * PI
           return new THREE.Vector3(x + s * (0.006 + Math.cos(b) * r), y - R + Math.cos(a) * (R + Math.sin(b) * r), z + Math.sin(a) * (R + Math.sin(b) * r))
         }, wHead, () => gold, { orient: s > 0 ? 1 : 1 })
-      } else m.box(x + s * 0.006, y, z, 0.005, 0.007, 0.006, gold, W_HEAD)
+      } else {
+        m.box(x + s * 0.006, y, z, 0.005, 0.007, 0.006, gold, W_HEAD)
+        if (look.earrings === 'drop') { m.box(x + s * 0.008, y - 0.022, z, 0.002, 0.016, 0.002, gold, W_HEAD); m.box(x + s * 0.008, y - 0.044, z, 0.005, 0.009, 0.007, gold, W_HEAD) }
+      }
     }
   }
 
@@ -391,7 +413,7 @@ function buildHead(m, look, hi) {
       m.grid(9, 4, (i, j) => {
         const y = [0, 0.012, 0.5, 1][j]
         const yy = j < 2 ? y : lerp(0.012, top[i], y)
-        const th = full ? [0.002, 0.013, 0.012, 0.002][j] : 0.0016
+        const th = full ? [0.002, 0.013, 0.012, 0.002][j] : 0.0028
         const q = offsetPoint(S, as[i], Math.max(yy, 0.004), big ? th * 1.7 : th)
         if (big && j < 2) { const c = Math.max(0, Math.cos(as[i] * 0.9)); q.y -= (j ? 0.055 : 0.05) * c; q.z += (j ? 0.012 : -0.01) * c }
         return q
@@ -409,13 +431,31 @@ function buildHead(m, look, hi) {
   if (hi && look.facial === 'handlebar') {
     m.strip(S, [[-0.46, 0.012, 0.004], [-0.42, 0.04, 0.0075], [-0.26, 0.064, 0.0095], [0, 0.071, 0.006], [0.26, 0.064, 0.0095], [0.42, 0.04, 0.0075], [0.46, 0.012, 0.004]], 0.008, hairCol, wHead)
   }
+  if (hi && look.facial === 'pencil') m.strip(S, [[-0.3, 0.058, 0.0012], [-0.14, 0.0665, 0.0024], [-0.03, 0.068, 0.0016], [0.03, 0.068, 0.0016], [0.14, 0.0665, 0.0024], [0.3, 0.058, 0.0012]], 0.0032, hairCol, wHead)
+  if (hi && (look.facial === 'soulpatch' || look.facial === 'vandyke')) m.strip(S, [[0, 0.041, 0.011], [0, 0.03, 0.01], [0, 0.016, 0.005]], 0.0045, hairCol, wHead)
+  if (look.facial === 'vandyke') {
+    m.grid(5, 4, (i, j) => {
+      const q = offsetPoint(S, [-0.3, -0.16, 0, 0.16, 0.3][i], Math.max(0.004, [0, 0.008, 0.018, 0.026][j]), [0.002, 0.012, 0.011, 0.002][j])
+      if (j < 2) q.y -= 0.03 * Math.max(0, Math.cos(i * 1.57 - 3.14))
+      return q
+    }, wHead, () => hairCol, { closed: false, orient: HC })
+    if (hi) m.strip(S, [[-0.5, 0.074, 0.0014], [-0.36, 0.058, 0.0045], [-0.17, 0.066, 0.0065], [0, 0.071, 0.0045], [0.17, 0.066, 0.0065], [0.36, 0.058, 0.0045], [0.5, 0.074, 0.0014]], 0.008, hairCol, wHead)
+  }
+  if (hi && look.facial === 'chinstrap') m.strip(S, [[-1.42, 0.115, 0.007], [-1.2, 0.055, 0.0075], [-0.85, 0.024, 0.0075], [-0.4, 0.013, 0.0075], [0, 0.011, 0.008], [0.4, 0.013, 0.0075], [0.85, 0.024, 0.0075], [1.2, 0.055, 0.0075], [1.42, 0.115, 0.007]], 0.0045, hairCol, wHead)
+  if (look.facial === 'chops') for (const s of [-1, 1]) {
+    m.grid(4, 5, (i, j) => {
+      const a = s * lerp([0.62, 0.72, 0.95, 1.18, 1.26][j], 1.5, i / 3), y = [0.03, 0.045, 0.07, 0.11, 0.145][j]
+      return offsetPoint(S, a, y, i === 0 || i === 3 || j === 0 || j === 4 ? 0.0015 : 0.011)
+    }, wHead, () => hairCol, { closed: false, orient: HC })
+  }
   if (hi && look.sideburns) for (const s of [-1, 1]) m.patch(S, s * 1.22, s * 1.5, 2, [0.055, 0.09, 0.14], 0.0045, hairCol, wHead)
   if (hi && ['moustache', 'beard', 'bigbeard', 'goatee'].includes(look.facial)) {
     m.strip(S, [[-0.33, 0.054, 0.004], [-0.17, 0.066, 0.0075], [0, 0.071, 0.005], [0.17, 0.066, 0.0075], [0.33, 0.054, 0.004]], 0.007, hairCol, wHead)
   }
 
   if (glasses && look.glasses === 'visor') {
-    m.patch(S, -1.25, 1.25, hi ? 9 : 5, [eyeY - 0.02, eyeY + 0.002, eyeY + 0.022], 0.016, C(look.lens ?? 0xff3d9a, 0.08), wHead)
+    const vn = hi ? 11 : 5, vy = [eyeY - 0.02, eyeY + 0.002, eyeY + 0.022]
+    m.grid(vn, 3, (i, j) => { const a = lerp(-1.25, 1.25, i / (vn - 1)); return offsetPoint(S, a, vy[j], 0.016 + (hi ? 0.016 * Math.max(0, 1 - Math.abs(a) / 0.4) * (1 - j / 2) : 0)) }, wHead, () => C(look.lens ?? 0xff3d9a, 0.08), { closed: false, orient: HC })
     if (hi) m.strip(S, [[-1.3, eyeY + 0.024, 0.0035], [-0.7, eyeY + 0.025, 0.0035], [0, eyeY + 0.025, 0.0035], [0.7, eyeY + 0.025, 0.0035], [1.3, eyeY + 0.024, 0.0035]], 0.0185, C(look.frame ?? 0xffffff, 0.3), wHead)
   } else if (glasses) {
     const av = look.glasses === 'aviator'
@@ -435,23 +475,83 @@ function buildHead(m, look, hi) {
     if (hi) m.strip(S, [[-0.13, eyeY + 0.013, 0.003], [0.13, eyeY + 0.013, 0.003]], 0.02, frame, wHead)
   }
 
+  if (clear && hi) {
+    const sq = look.glasses === 'square', frame = C(look.frame ?? (sq ? 0x111217 : 0xc9a24a), 0.25)
+    const loop = sq ? [[0.03, 0.019], [0, 0.021], [-0.026, 0.017], [-0.025, -0.013], [0, -0.019], [0.027, -0.015]] : [[0.025, -0.006], [-0.022, -0.006], [-0.021, -0.017], [-0.008, -0.026], [0.012, -0.026], [0.024, -0.017]]
+    for (const s of [-1, 1]) {
+      const at = (k) => { const [x, y] = loop[k % loop.length]; return [s * 0.38 + (x * s) / 0.105, eyeY + 0.002 + y, sq ? 0.0028 : 0.0017] }
+      for (let k = 0; k < loop.length; k++) { const p = at(k), q = at(k + 1); m.strip(S, [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, p[2]], q], 0.012, frame, wHead) }
+      m.strip(S, [[s * 0.66, eyeY + (sq ? 0.014 : -0.004), 0.0024], [s * 1.1, eyeY + 0.01, 0.0022], [s * 1.55, eyeY + 0.01, 0.002]], 0.01, frame, wHead)
+    }
+    m.strip(S, [[-0.13, eyeY + (sq ? 0.012 : -0.004), 0.0024], [0.13, eyeY + (sq ? 0.012 : -0.004), 0.0024]], sq ? 0.02 : 0.026, frame, wHead)
+  }
+
+  if (hi && look.tattooNeck) {
+    const ink = inkOf(look)
+    if (look.tattooNeck === 'cheek') m.decal(S, 0.72, 0.088, STAR(0.0135), 0.003, ink, wHead, true)
+    else if (look.mask !== 'balaclava') {
+      const N = (a, y) => new THREE.Vector3(Math.sin(a) * nr * 1.045, y, Math.cos(a) * nr * 1.045 - 0.009), W = () => [B.neck, B.head, 0.35]
+      if (look.tattooNeck === 'star') for (const s of [-1, 1]) m.decal(N, s * 1.75, 1.503, STAR(0.016), 0.003, ink, W, true)
+      else for (const s of [-1, 1]) for (let k = 0; k < 6; k++) m.strip(N, [[s * (1.45 + k * 0.13), 1.488, [0.0022, 0.0012, 0.003][k % 3]], [s * (1.45 + k * 0.13), 1.52, [0.0022, 0.0012, 0.003][k % 3]]], 0.003, ink, W)
+    }
+  }
+  if (hi && look.chain === 'choker' && look.mask !== 'balaclava') {
+    const r = nr * 1.1, band = C(0x15151c, 0.5)
+    m.grid(nn, 4, (i, j) => { const a = (i / nn) * 2 * PI, q = [0.97, 1.02, 1.02, 0.97][j]; return new THREE.Vector3(Math.sin(a) * r * q, [1.489, 1.489, 1.503, 1.503][j], Math.cos(a) * r * q - 0.009) }, () => [B.neck, B.head, 0.2], () => band)
+    m.box(0, 1.488, r - 0.006, 0.006, 0.008, 0.004, C(look.metal ?? 0xffc93c, 0.2), [B.neck, B.head, 0.2])
+  }
+  buildMask(m, look, S, HC, hi)
   buildHair(m, look, S, HC, hairCol, hi)
   buildHat(m, look, S, HC, hi)
 }
 
+const STAR = (r) => Array.from({ length: 10 }, (_, i) => { const q = i % 2 ? r * 0.45 : r, t = PI / 2 + (i / 10) * 2 * PI; return [Math.cos(t) * q, Math.sin(t) * q] })
+const inkOf = (look) => C(mixHex(look.skin, look.ink ?? 0x123040, 0.8), 0.62)
+
+// Bandana over nose and mouth, or a balaclava
+function buildMask(m, look, S, HC, hi) {
+  if (!look.mask) return
+  const col = C(look.mask === 'balaclava' ? 0x17181d : look.maskColor ?? 0xe8344a, 0.85)
+  const nose = (a, y) => 0.031 * Math.max(0, 1 - Math.abs(a) / 0.34) * smooth(0.055, 0.085, y) * smooth(0.135, 0.095, y)
+  if (look.mask === 'bandana') {
+    const as = hi ? [-1.62, -1.2, -0.8, -0.45, -0.2, 0, 0.2, 0.45, 0.8, 1.2, 1.62] : [-1.6, -0.8, 0, 0.8, 1.6], ys = hi ? [-0.03, 0.004, 0.035, 0.065, 0.088, 0.107] : [-0.025, 0.05, 0.105]
+    m.grid(as.length, ys.length, (i, j) => {
+      const a = as[i], k = Math.max(0, Math.cos(a * 0.95)), top = ys[j] > 0.1 ? lerp(ys[j], 0.098, k * 0.6) : ys[j]
+      const y = lerp(0.1 + (j / (ys.length - 1)) * 0.022, top, Math.sqrt(k)), p = offsetPoint(S, a, Math.max(0.01, y), 0.0055 + nose(a, y) * (hi ? 1 : 0.8) + (j === 0 ? 0.004 : 0))
+      if (y < 0.01) { p.y -= (0.01 - y) * HS; p.z -= 0.004 }
+      return p
+    }, wHead, () => col, { closed: false, orient: HC })
+    if (hi) for (const [a, y] of [[-0.75, 0.05], [-0.4, 0.03], [0, 0.02], [0.4, 0.03], [0.75, 0.05]]) m.decal(S, a, y, [[0.006, 0], [0, 0.006], [-0.006, 0], [0, -0.006]], 0.011, C(0xf7f2e6, 0.85), wHead)
+    return
+  }
+  const n = hi ? 16 : 9, ys = hi ? [-0.045, 0.0, 0.03, 0.065, 0.09, 0.103, 0.148, 0.18, 0.222, 0.25, 0.267] : [-0.04, 0.03, 0.09, 0.15, 0.222, 0.267]
+  m.grid(n, ys.length, (i, j) => {
+    const a = (i / n) * 2 * PI, sa = a > PI ? a - 2 * PI : a, y = ys[j]
+    if (y < 0) { const r = 0.068; return new THREE.Vector3(Math.sin(a) * r, CHIN + y * HS, Math.cos(a) * r - 0.012) }
+    const p = offsetPoint(S, a, Math.min(0.262, Math.max(0.006, y)), 0.0065 + nose(sa, y))
+    if (y > 0.262) { p.set(0, CHIN + 0.267 * HS + 0.007, -0.01) }
+    if (y > 0.02 && y < 0.2) p.x += Math.sign(p.x) * 0.012 * smooth(0.5, 1, Math.abs(Math.sin(a))) * smooth(0.02, 0.08, y) * smooth(0.2, 0.15, y) // room for the ears
+    return p
+  }, (j) => (ys[j] < 0 ? [B.neck, B.head, 0.35] : W_HEAD), (i, j) => {
+    const a = ((i + 0.5) / n) * 2 * PI, b = a > PI ? 2 * PI - a : a
+    return hi ? (j === 5 && b < 0.8 ? null : col) : (j === 2 && b < 0.8 ? null : col)
+  }, { orient: HC })
+}
+
 function buildHair(m, look, S, HC, col, hi) {
   const style = look.hairStyle
-  if (style === 'bald') return
-  if (style === 'mohawk') return buildMohawk(m, look, col, hi)
+  if (style === 'bald' || look.mask === 'balaclava') return
+  const banded = BANDS.has(look.hat), hatted = look.hat && look.hat !== 'none' && !banded
+  if (style === 'mohawk' && !hatted) return buildMohawk(m, look, col, hi, banded)
+  const shorn = style === 'undercut' || style === 'topknot' || style === 'mohawk', scalp = C(mixHex(look.skin, look.hair, 0.5), 0.75)
   const half = hi ? [0, 0.45, 0.85, 1.15, 1.38, 1.62, 1.95, 2.3, 2.72, PI] : [0, 0.7, 1.25, 1.62, 2.2, PI]
-  const curly = hi && style === 'perm'
-  const as = curly ? Array.from({ length: 20 }, (_, i) => (i / 20) * 2 * PI) : [...half, ...half.slice(1, -1).reverse().map((a) => 2 * PI - a)]
+  const curly = hi && style === 'perm', rowed = hi && style === 'cornrows'
+  const as = curly || rowed ? Array.from({ length: rowed ? 26 : 20 }, (_, i, l) => (i / (rowed ? 26 : 20)) * 2 * PI) : [...half, ...half.slice(1, -1).reverse().map((a) => 2 * PI - a)]
   const lowC = curve([[0, 0.212], [0.45, 0.208], [0.85, 0.19], [1.15, 0.155], [1.38, 0.108], [1.62, 0.14], [1.95, 0.115], [2.3, 0.07], [2.72, 0.05], [PI, 0.045]])
   const tl = [0]
-  const hatted = look.hat && !['none', 'headband', 'bandana', 'visor'].includes(look.hat)
   const abs = (a) => (a > PI ? 2 * PI - a : a)
   const signed = (a) => (a > PI ? a - 2 * PI : a)
-  const drop = { mullet: 0.13, long: 0.17, bob: 0.05, bangs: 0.055, perm: 0.17, shag: 0.1 }[style] ?? 0
+  const drop = { mullet: 0.13, long: 0.17, bob: 0.05, bangs: 0.055, perm: 0.17, shag: 0.1, curtains: -0.045, bowl: -0.06 }[style] ?? 0
   const fr = curly ? [0, 0, 0.18, 0.36, 0.54, 0.72, 0.9, 1] : hi ? [0, 0, 0.35, 0.68, 0.9, 1] : [0, 0, 0.6, 1]
   const last = fr.length - 1
 
@@ -460,12 +560,16 @@ function buildHair(m, look, S, HC, col, hi) {
     let y = lowC(b, tl)[0]
     if (style === 'long' || style === 'bob' || style === 'bangs' || style === 'perm') y = lerp(y, 0.03 - drop, smooth(0.95, 1.3, b))
     if (style === 'bangs') y = Math.min(y, lerp(0.166, 0.2, smooth(0.6, 1.0, b)))
+    if (style === 'bowl') y = lerp(0.162, 0.09, smooth(0.9, 1.7, b))
+    if (style === 'curtains') y = b < 1.15 ? lerp(lerp(0.236, 0.168, smooth(0, 0.4, b)), 0.075, smooth(0.45, 1.1, b)) : lerp(0.075, 0.05, smooth(1.15, 2.2, b))
+    if (style === 'dreads') y = lerp(y, 0.06, smooth(1.1, 1.6, b))
     if (style === 'shag') y = lerp(lerp(y, 0.07, smooth(1.0, 1.25, b)), 0.03 - drop, smooth(1.7, 2.3, b))
     if (style === 'mullet') y = lerp(y, 0.04 - drop, smooth(2.25, 2.7, b))
     if (style === 'buzz') y += 0.004
     if (style === 'ponytail') y += 0.004
     return y
   }
+  const l0 = (a) => low(a) > 0.188
   const thick = (a, y, j) => {
     const b = abs(a), sa = signed(a), t = y / 0.267
     let th
@@ -483,18 +587,32 @@ function buildHair(m, look, S, HC, col, hi) {
       case 'shag': th = 0.018 + 0.022 * smooth(0.55, 1, t) + 0.01 * Math.sin(sa * 5 + 1) * smooth(0.9, 0.4, t); break
       case 'perm': th = 0.052 + 0.016 * smooth(0.6, 1, t) - 0.022 * smooth(0.75, 0.3, b) + 0.02 * smooth(0.4, 0, t) * smooth(1, 1.4, b); break
       case 'sidepony': case 'bun': th = 0.011 + 0.014 * smooth(0.6, 1, t); break
+      case 'sidepart': th = 0.011 + 0.012 * smooth(0.6, 1, t) + 0.026 * smooth(0.62, 0.92, t) * smooth(1.5, 0.2, Math.abs(sa - 0.55)) - 0.008 * smooth(0.35, 0.1, Math.abs(sa + 0.55)) * smooth(0.7, 0.9, t); break
+      case 'undercut': th = y > 0.196 || l0(a) ? 0.016 + 0.03 * smooth(0.75, 0.97, t) * (1 - 0.3 * smooth(1, 2.6, b)) : 0.0025; break
+      case 'topknot': th = y > 0.204 || l0(a) ? 0.012 : 0.0025; break
+      case 'mohawk': th = 0.0025; break
+      case 'bowl': th = 0.024 + 0.01 * smooth(0.6, 1, t); break
+      case 'curtains': th = 0.018 + 0.016 * smooth(0.6, 1, t) - 0.012 * smooth(0.25, 0, b) * smooth(0.85, 1, t); break
+      case 'cornrows': th = 0.004; break
+      case 'dreads': th = 0.02 + 0.016 * smooth(0.6, 1, t); break
+      case 'pigtails': case 'braid': th = 0.01 + 0.012 * smooth(0.6, 1, t); break
       case 'bob': th = 0.022 + 0.018 * smooth(0.6, 1, t); break
       case 'ponytail': th = 0.01 + 0.012 * smooth(0.6, 1, t); break
       default: th = 0.012 + 0.014 * smooth(0.6, 1, t) + 0.016 * Math.max(0, Math.sin(sa + 0.9)) * smooth(1.5, 0.7, b) * smooth(0.7, 0.95, t)
     }
     if (hatted && y > 0.15) th = Math.min(th, 0.006)
+    if (banded && hi && y > 0.15 && y < 0.222) th = Math.min(th, 0.01); else if (banded && shorn) th = Math.min(th, 0.014) // a band presses the hair down
     if (j === 1) th *= 0.72
     return th
   }
   const topY = 0.262
+  const press = hatted ? (fr.length === 8 ? [0, 0, 0.115, 0.151, 0.19, 0.225, 0.25] : [0, 0, 0.151, 0.2, 0.24]) : fr.length === 8 ? [0, 0, 0.13, 0.162, 0.221, 0.236, 0.25] : [0, 0, 0.162, 0.221, 0.24]
+  const edge = style === 'topknot' ? 0.2 : 0.192 // shaved below, long above
+  const rowY = (l, j) => (j === last ? topY : shorn && hi && j > 1 ? [0, 0, lerp(l, Math.max(edge, l), 0.5), Math.max(banded ? 0.17 : edge, l + 0.002), Math.max(banded ? 0.24 : 0.235, l + 0.004)][j] : !(banded || hatted) || !hi || j < 2 || l > 0.2 ? lerp(l, topY, fr[j]) : Math.max(press[j], l + 0.004 * j))
+  const loose = (y) => !(hatted && y > 0.15) && !(banded && y > 0.15 && y < 0.222)
   m.grid(as.length, fr.length, (i, j) => {
     const a = as[i], l = low(a)
-    const y = j === last ? topY : lerp(l, topY, fr[j])
+    const y = rowY(l, j)
     if (j === last) return new THREE.Vector3(0, CHIN + (style === 'flattop' && !hatted ? 0.305 : 0.267 + thick(0.5, 0.267, j) * 0.72) * HS, -0.014)
     const ref = Math.max(y, 0.07)
     const p = S(a, ref)
@@ -506,34 +624,61 @@ function buildHair(m, look, S, HC, col, hi) {
       return q
     }
     let th = j === 0 ? 0.001 : thick(a, y, j)
-    if (curly && j > 0) th += (i + j) % 2 ? 0.013 : -0.011
-    if (hi && style === 'shag' && j > 0) th += i % 2 ? 0.007 : -0.005
+    if (curly && j > 0 && loose(y)) th += (i + j) % 2 ? 0.013 : -0.011
+    if (hi && (style === 'shag' || style === 'dreads') && j > 0 && loose(y)) th += i % 2 ? 0.007 : -0.005
+    if (rowed && j > 0) th += i % 2 ? 0.004 : -0.002
     const d = v0.subVectors(p, HC)
     if (y < 0.1) d.y = 0
     d.normalize()
     p.addScaledVector(d, th * HS)
     if (y < 0) { p.z -= 0.012 - y * 0.12; p.x *= style === 'mullet' ? 1 : 1 - y * 2.2 }
     return p
-  }, wHead, () => col, { orient: HC })
+  }, wHead, (i, j) => (rowed ? (i % 2 ? col : scalp) : shorn && (hi ? j < 3 && Math.min(low(as[i]), low(as[(i + 1) % as.length])) < edge - 0.004 : j < 1) || (style === 'mohawk') ? scalp : col), { orient: HC })
+
+  const tail = (rows, n) => m.grid(n, rows.length, (i, j) => { const t = (i / n) * 2 * PI, [x, y, z, r] = rows[j]; return new THREE.Vector3((x + Math.sin(t) * r) * HS, CHIN + y * HS, (z + Math.cos(t) * r) * HS) }, wHead, () => col)
+  if (style === 'dreads') {
+    const n = hi ? 13 : 5
+    for (let i = 0; i < n; i++) {
+      const a = lerp(1.2, 2 * PI - 1.2, i / (n - 1)), p = S(a, 0.1), x = p.x / HS, z = p.z / HS, w = i % 2, len = -0.05 - 0.035 * w, o = 1.16 + 0.07 * w
+      tail([[x * 1.0, hatted ? 0.13 : 0.16, z, 0.006], [x * o, 0.1, z * o, 0.0135], [x * o * 1.02, 0.02, z * o - 0.004, 0.013], [x * o * 0.98, len, z * o - 0.014, 0.004]], hi ? 4 : 3)
+    }
+  }
+  if (style === 'cornrows' && hi) for (let i = 0; i < 7; i++) { const x = (i - 3) * 0.022; tail([[x, 0.07, -0.108, 0.007], [x, 0.02, -0.118, 0.0085], [x * 1.05, -0.03, -0.126, 0.008], [x * 1.05, -0.055, -0.13, 0.002]], 4) }
+  if (style === 'pigtails') for (const s of [-1, 1]) {
+    tail([[s * 0.092, 0.15, -0.055, 0.012], [s * 0.125, 0.145, -0.065, 0.03], [s * 0.148, 0.09, -0.065, 0.034], [s * 0.15, 0.02, -0.055, 0.028], [s * 0.142, -0.035, -0.045, 0.003]], hi ? 6 : 4)
+    if (hi) m.box(s * 0.112 * HS, CHIN + 0.146 * HS, -0.06 * HS, 0.008, 0.017, 0.02, C(look.hatColor ?? 0xe8344a, 0.6), W_HEAD)
+  }
+  if (style === 'braid') {
+    const rows = [[0, 0.09, -0.112, 0.014]]
+    for (let k = 0; k < (hi ? 6 : 2); k++) { const y = 0.075 - k * (hi ? 0.04 : 0.12); rows.push([0, y, -0.138 - k * (hi ? 0.0065 : 0.02), 0.027 - k * 0.0015], [0, y - (hi ? 0.026 : 0.08), -0.138 - k * (hi ? 0.0065 : 0.02), 0.019]) }
+    rows.push([0, rows[rows.length - 1][1] - 0.03, -0.17, 0.003])
+    tail(rows, hi ? 6 : 4)
+  }
+  if (style === 'topknot' && !hatted) {
+    const n = hi ? 7 : 4, R = 0.036
+    m.grid(n, 5, (i, j) => { const t = (i / n) * 2 * PI, e = -PI / 2 + (j / 4) * PI, r = Math.cos(e) * R; return new THREE.Vector3(Math.sin(t) * r * HS, CHIN + (0.295 + Math.sin(e) * R) * HS, (-0.055 + Math.cos(t) * r) * HS) }, wHead, () => col)
+  }
 
   if (style === 'bun') {
     const n = hi ? 8 : 5, R = 0.05
     m.grid(n, 5, (i, j) => {
       const t = (i / n) * 2 * PI, e = -PI / 2 + (j / 4) * PI, r = Math.cos(e) * R
-      return new THREE.Vector3(Math.sin(t) * r * HS, CHIN + (0.255 + Math.sin(e) * R * 0.85) * HS, (-0.1 + Math.cos(t) * r) * HS)
+      return new THREE.Vector3(Math.sin(t) * r * HS, CHIN + ((hatted || banded ? 0.1 : 0.255) + Math.sin(e) * R * 0.85) * HS, ((hatted || banded ? -0.15 : -0.1) + Math.cos(t) * r) * HS) // low in the neck under a hat
     }, wHead, () => col)
   }
   if (style === 'sidepony') {
     const rows = [[0.07, 0.225, -0.075, 0.012], [0.1, 0.25, -0.09, 0.034], [0.145, 0.215, -0.1, 0.042], [0.158, 0.13, -0.1, 0.04], [0.145, 0.05, -0.085, 0.03], [0.128, -0.01, -0.07, 0.002]]
+    if (hatted || banded) { rows[0] = [0.085, 0.125, -0.06, 0.012]; rows[1] = [0.115, 0.14, -0.075, 0.03]; rows[2] = [0.145, 0.12, -0.085, 0.036]; rows[3] = [0.152, 0.07, -0.085, 0.036]; rows[4] = [0.145, 0.01, -0.075, 0.028]; rows[5] = [0.13, -0.04, -0.065, 0.002] }
     const n = hi ? 7 : 4
     m.grid(n, rows.length, (i, j) => {
       const t = (i / n) * 2 * PI, [x, y, z, r] = rows[j], flat = j < 2 ? 1 : 0
       return new THREE.Vector3((x + Math.sin(t) * r * (1 - flat * 0.55)) * HS, CHIN + (y + Math.sin(t) * r * flat * 0.8) * HS, (z + Math.cos(t) * r) * HS)
     }, wHead, () => col)
-    if (hi) m.box(0.088 * HS, CHIN + 0.236 * HS, -0.08 * HS, 0.013, 0.02, 0.024, C(look.hatColor, 0.6), W_HEAD)
+    if (hi) m.box((hatted || banded ? 0.102 : 0.088) * HS, CHIN + (hatted || banded ? 0.133 : 0.236) * HS, (hatted || banded ? -0.068 : -0.08) * HS, 0.013, 0.02, 0.024, C(look.hatColor, 0.6), W_HEAD)
   }
   if (style === 'ponytail') {
     const rows = [[0.215, -0.12, 0.012], [0.225, -0.155, 0.028], [0.17, -0.19, 0.036], [0.08, -0.198, 0.034], [-0.01, -0.18, 0.022], [-0.05, -0.165, 0.002]]
+    if ((hatted && look.hat !== 'baseball') || banded) { rows[0] = [0.1, -0.115, 0.012]; rows[1] = [0.115, -0.15, 0.026]; rows[2] = [0.075, -0.175, 0.034]; rows[3] = [0.02, -0.18, 0.032]; rows[4] = [-0.05, -0.175, 0.022]; rows[5] = [-0.085, -0.17, 0.002] }
     const n = hi ? 6 : 4
     m.grid(n, rows.length, (i, j) => {
       const t = (i / n) * 2 * PI, [y, z, r] = rows[j]
@@ -543,9 +688,11 @@ function buildHair(m, look, S, HC, col, hi) {
   }
 }
 
-function buildMohawk(m, look, col, hi) {
+const BANDS = new Set(['headband', 'bandana', 'visor'])
+
+function buildMohawk(m, look, col, hi, banded) {
   // Ridge from brow to nape
-  const rows = [[0.2, 0.085, 0.02], [0.262, 0.06, 0.085], [0.282, 0.0, 0.1], [0.262, -0.075, 0.095], [0.18, -0.125, 0.08], [0.09, -0.115, 0.05]]
+  const rows = banded ? [[0.23, 0.08, 0.03], [0.264, 0.055, 0.08], [0.282, 0.0, 0.1], [0.268, -0.065, 0.09], [0.24, -0.1, 0.06], [0.228, -0.11, 0.02]] : [[0.2, 0.085, 0.02], [0.262, 0.06, 0.085], [0.282, 0.0, 0.1], [0.262, -0.075, 0.095], [0.18, -0.125, 0.08], [0.09, -0.115, 0.05]]
   const n = hi ? rows.length : 4
   m.grid(4, n, (i, j) => {
     const [y, z, h] = rows[hi ? j : [0, 2, 3, 5][j]]
@@ -560,19 +707,19 @@ function buildHat(m, look, S, HC, hi) {
   const hat = look.hat
   if (!hat || hat === 'none') return
   const col = C(look.hatColor, 0.8)
-  const n = hi ? 12 : 8
+  const n = hi ? (BANDS.has(hat) ? 18 : 12) : 8
   const E = (a, k, y, dy = 0) => new THREE.Vector3(Math.sin(a) * 0.113 * k * HS, CHIN + (y + dy) * HS, (Math.cos(a) * 0.126 * k - 0.014) * HS)
   const ring = (rows, c) => m.grid(n, rows.length, (i, j) => {
-    const a = (i / n) * 2 * PI, [y, k, tilt = 0] = rows[j]
-    return E(a, k, y, tilt * Math.cos(a))
+    const a = (i / n) * 2 * PI, [y, k, tilt = 0, curl = 0] = rows[j]
+    return E(a, k, y, tilt * Math.cos(a) + curl * Math.sin(a) ** 2)
   }, wHead, c, { orient: HC })
-  const visor = (len, dropY, span, c, y0) => {
+  const visor = (len, dropY, span, c, y0, back = 1) => {
     const as = hi ? [-1, -0.6, -0.2, 0.2, 0.6, 1] : [-1, 0, 1]
     m.grid(as.length, 4, (i, j) => {
       const a = as[i] * span
       const l = Math.cos((as[i] * PI) / 2) ** 0.6
-      const p = E(a, 1.0, y0)
-      if (j === 1 || j === 2) { p.z += len * l * HS; p.y -= dropY * l * HS; p.x *= 1.04 }
+      const p = E(back > 0 ? a : PI - a, 1.0, y0)
+      if (j === 1 || j === 2) { p.z += back * len * l * HS; p.y -= dropY * l * HS; p.x *= 1.04 }
       if (j >= 2) p.y -= 0.006
       return p
     }, wHead, () => c, { closed: false })
@@ -584,26 +731,39 @@ function buildHat(m, look, S, HC, hi) {
     visor(0.058, 0.026, 1.05, C(0x0b0d13, 0.18), 0.178)
     const HB = (a, y) => E(a, y < 0.225 ? 1.03 : lerp(1.03, 1.3, (y - 0.225) / 0.047), y, y < 0.225 ? 0 : 0.022 * ((y - 0.225) / 0.047) * Math.cos(a))
     m.decal(HB, 0, 0.243, [[0.02, 0.014], [0, 0.021], [-0.02, 0.014], [-0.016, -0.012], [0, -0.022], [0.016, -0.012]], 0.004, C(0xffcb45, 0.25), wHead)
-  } else if (hat === 'baseball') {
+  } else if (hat === 'beanie') {
+    const knit = C(look.hatColor, 0.95, 0.86)
+    ring([[0.158, 0.98], [0.158, 1.065], [0.2, 1.07], [0.203, 1.03]], () => knit)
+    ring([[0.198, 1.035], [0.24, 1.0], [0.278, 0.74], [0.3, 0.38], [0.306, 0]], () => col)
+  } else if (hat === 'beret') {
+    ring([[0.186, 0.98], [0.186, 1.03], [0.2, 1.03]], () => C(look.hatColor, 0.8, 0.75))
+    m.grid(n, 5, (i, j) => { const a = (i / n) * 2 * PI, [y, k] = [[0.198, 1.02], [0.222, 1.26], [0.25, 1.22], [0.276, 0.75], [0.284, 0]][j], q = E(a, k, y); q.x += [0, 0.02, 0.026, 0.02, 0.016][j]; q.y -= [0, 0.02, 0.018, 0.008, 0][j] * Math.sin(a) + 0; q.z -= [0, 0.006, 0.01, 0.008, 0.006][j]; return q }, wHead, () => col, { orient: HC })
+    if (hi) m.box(0.016, CHIN + 0.289 * HS, -0.022, 0.003, 0.009, 0.003, col, W_HEAD)
+  } else if (hat === 'cowboy') {
+    ring([[0.19, 1.0], [0.184, 1.3, -0.006, 0.006], [0.188, 1.78, -0.03, 0.05], [0.181, 1.78, -0.03, 0.05], [0.178, 1.3, -0.006, 0.006], [0.176, 0.98]], () => col)
+    ring([[0.186, 1.035], [0.21, 1.03]], () => C(look.hatBand ?? 0x3a2418, 0.5))
+    ring([[0.208, 1.015], [0.275, 0.93], [0.325, 0.78, 0.012, 0.006], [0.33, 0.5, 0.012, 0.014], [0.302, 0]], () => col)
+  } else if (hat === 'baseball' || hat === 'backwards') {
+    const turned = hat === 'backwards' ? -1 : 1
     ring([[0.168, 0.98], [0.168, 1.01], [0.215, 1.02], [0.262, 0.86], [0.288, 0.5], [0.297, 0]], () => col)
-    visor(0.085, 0.02, 0.95, C(look.hatColor, 0.8, 0.8), 0.178)
+    visor(0.085, 0.02, 0.95, C(look.hatColor, 0.8, 0.8), 0.178, turned)
     const HB = (a, y) => E(a, y < 0.215 ? 1.015 : lerp(1.02, 0.86, (y - 0.215) / 0.047), y)
-    m.decal(HB, 0, 0.214, [[0.03, 0.013], [-0.03, 0.013], [-0.03, -0.013], [0.03, -0.013]], 0.005, C(look.kind === 'guard' ? 0xe8b93c : 0xffffff, 0.6), wHead)
+    if (turned > 0) m.decal(HB, 0, 0.214, [[0.03, 0.013], [-0.03, 0.013], [-0.03, -0.013], [0.03, -0.013]], 0.005, C(look.kind === 'guard' ? 0xe8b93c : 0xffffff, 0.6), wHead)
   } else if (hat === 'fedora') {
     ring([[0.188, 1.0], [0.186, 1.5, -0.022], [0.18, 1.5, -0.022], [0.176, 0.98]], () => col)
     ring([[0.184, 1.03], [0.215, 1.02]], () => C(look.hatBand ?? 0x1a1a20, 0.6))
     ring([[0.213, 1.01], [0.262, 0.95], [0.312, 0.72, 0.016], [0.288, 0]], () => col)
   } else if (hat === 'visor') {
-    ring([[0.172, 0.99], [0.172, 1.07], [0.205, 1.07], [0.205, 0.99]], () => col)
+    ring([[0.174, 0.95], [0.174, 1.045], [0.214, 1.045], [0.214, 0.95]], () => col)
     visor(0.09, 0.03, 1.1, C(look.hatBand ?? look.hatColor, 0.3), 0.18)
   } else if (hat === 'straw') {
     ring([[0.183, 1.0], [0.176, 1.68, -0.012], [0.17, 1.68, -0.012], [0.172, 0.98]], () => col)
     ring([[0.18, 1.03], [0.215, 1.03]], () => C(look.topColor, 0.7))
     ring([[0.213, 1.02], [0.275, 0.9], [0.302, 0.74, 0.008], [0.288, 0]], () => col)
   } else if (hat === 'bandana' || hat === 'headband') {
-    const lo = hat === 'headband' ? 0.178 : 0.168, hiY = hat === 'headband' ? 0.205 : 0.216
-    const R = look.hairStyle === 'afro' ? 1.12 : 1.05
-    if (hat === 'bandana' && look.hairStyle === 'bald') ring([[lo - 0.01, 0.96], [lo - 0.01, 1.03, 0.01], [0.225, 1.0], [0.268, 0.72], [0.285, 0.0]], () => col)
+    const lo = hat === 'headband' ? 0.183 : 0.168, hiY = hat === 'headband' ? 0.212 : 0.216
+    const R = !hi && ['afro', 'perm', 'bouffant'].includes(look.hairStyle) && look.mask !== 'balaclava' ? 1.5 : ['bald', 'buzz', 'mohawk', 'cornrows'].includes(look.hairStyle) || look.mask === 'balaclava' ? 0.985 : 1.04
+    if (hat === 'bandana' && (look.hairStyle === 'bald' || look.mask === 'balaclava')) ring([[lo - 0.01, 0.96], [lo - 0.01, 1.03, 0.01], [0.225, 1.0], [0.268, 0.72], [0.285, 0.0]], () => col)
     else ring([[lo, 0.94], [lo, R], [hiY, R], [hiY + 0.002, 0.92]], () => col)
     if (hat === 'bandana') {
       const back = -0.135 * HS * R - 0.012
@@ -668,6 +828,7 @@ const TOPS = {
   overalls: { hem: 0, sleeve: 'short', th: 0.007 },
   bare: { hem: 0, sleeve: 'none', th: 0 },
   crop: { hem: 0, sleeve: 'short', th: 0.007 },
+  sport: { hem: 0, sleeve: 'none', th: 0.005 },
   tee: { hem: 0.93, sleeve: 'short', th: 0.007, flare: 0.008 },
   shirt: { hem: 0, sleeve: 'rolled', th: 0.007, collar: true, open: [[1.0, 0.03], [1.34, 0.03], [1.46, 0.42]], inner: 'skin' },
   hawaiian: { hem: 0.9, sleeve: 'short', th: 0.012, flare: 0.018, collar: true, open: [[0.9, 0.12], [1.0, 0.04], [1.26, 0.04], [1.46, 0.62]], inner: 'skin' },
@@ -715,6 +876,7 @@ function buildTorso(m, look, d, hi) {
     if (top_ === 'dress') return y > 1.36 || (y > 1.27 && b > 2.2)
     if (top_ === 'leotard') return y > 1.42 || (y > 1.335 && b > 1.2 && b < 2.1) || (y > 1.27 && b > 2.5)
     if (top_ === 'crop') return y < 1.12
+    if (top_ === 'sport') return y < 1.165 || y > 1.4 || (y > 1.3 && b > 1.2 && b < 2.1) || (y > 1.25 && b > 1.9)
     if (top_ !== 'tank') return false
     return (y > 1.335 && b > 1.2 && b < 2.1) || y > 1.44
   }
@@ -744,6 +906,16 @@ function buildTorso(m, look, d, hi) {
   }, { orient: new THREE.Vector3(0, 1.2, 0) })
 
   const W = (y) => torsoW(y)
+  if (hi && look.tattooBody) {
+    const j = (y) => { let k = 0; while (k < ys.length - 2 && ys[k + 1] <= y) k++; return k }
+    const bare = top_ === 'bare' ? () => true : ['tank', 'dress', 'leotard', 'crop', 'sport'].includes(top_) ? (a, y) => {
+      const q = ((a % (2 * PI)) + 2 * PI) % (2 * PI), k = j(y)
+      if (inner && (q < openAt(y) || q > 2 * PI - openAt(y))) return false
+      const o = inner ? openAt((ys[k] + ys[k + 1]) / 2) : 0, n = inner ? nc - 2 : nc, i = Math.floor(((q - o) / (2 * PI - 2 * o)) * n)
+      return isSkinFace(o + ((i + 0.5) / n) * (2 * PI - 2 * o), (ys[k] + ys[k + 1]) / 2)
+    } : null
+    if (bare) buildBodyInk(m, look, shirtSurf, W, bare)
+  }
 
   if (T.collar) {
     const cc = top_ === 'track' ? second : cloth
@@ -799,7 +971,7 @@ function buildTorso(m, look, d, hi) {
   if (look.top === 'tee' && hi) {
     m.strip(shirtSurf, Array.from({ length: 15 }, (_, i) => [-1.75 + i * 0.25, 1.255, 0.02]), 0.006, second, W)
   }
-  if (look.chain && hi) {
+  if (look.chain && look.chain !== 'choker' && hi) {
     const chainCol = C(look.metal ?? 0xffc93c, 0.2)
     m.strip(shirtSurf, [[-0.95, 1.425, 0.0045], [-0.6, 1.385, 0.0045], [-0.25, 1.352, 0.0045], [0, 1.342, 0.006], [0.25, 1.352, 0.0045], [0.6, 1.385, 0.0045], [0.95, 1.425, 0.0045]], top_ === 'track' ? 0.017 : 0.007, chainCol, W)
     if (look.chain === 'pendant') m.decal(shirtSurf, 0, 1.325, [[0.014, 0.012], [0, 0.018], [-0.014, 0.012], [-0.011, -0.012], [0, -0.018], [0.011, -0.012]], 0.01, chainCol, W)
@@ -822,7 +994,7 @@ function buildTorso(m, look, d, hi) {
     const by = [0.976, 0.976, 1.014, 1.014], bt = [0, 0.012, 0.012, 0]
     m.grid(pn, 4, (i, j) => S((i / pn) * 2 * PI, by[j], bt[j]), () => wHips, () => bc, { orient: new THREE.Vector3(0, 0.995, 0) })
     const BS = (a, y) => S(a, y, 0.012)
-    if (hi) m.decal(BS, 0, 0.995, [[0.024, 0.018], [-0.024, 0.018], [-0.024, -0.018], [0.024, -0.018]], 0.004, C(0xe8bf52, 0.25), () => wHips)
+    if (hi && top_ !== 'bare' && top_ !== 'sport') m.decal(BS, 0, 0.995, [[0.024, 0.018], [-0.024, 0.018], [-0.024, -0.018], [0.024, -0.018]], 0.004, C(0xe8bf52, 0.25), () => wHips)
     if (look.top === 'uniform' && hi) {
       const x = S(PI / 2, 0.98).x
       m.box(-x - 0.022, 0.925, 0.0, 0.017, 0.065, 0.032, C(0x0f1116, 0.5), wHips)
@@ -911,6 +1083,41 @@ function buildTopDetail(m, look, surf, W, d) {
     const cc = C(look.cord, 0.9)
     for (const s of [-1, 1]) m.strip(surf, [[s * 0.42, 1.2, 0.026], [s * 0.5, 1.3, 0.026], [s * 0.66, 1.385, 0.024], [s * 1.1, 1.44, 0.022], [s * 2.2, 1.45, 0.022], [s * PI, 1.43, 0.024]], 0.016, cc, W)
   }
+}
+
+// Drawings on bare skin. A stroke is cut wherever cloth covers it, so no garment has to know about them.
+function buildBodyInk(m, look, surf, W, bare) {
+  const ink = inkOf(look), kind = look.tattooBody, off = 0.005
+  const stroke = (path) => {
+    const fine = []
+    for (let i = 0; i < path.length - 1; i++) for (let k = 0; k < 5; k++) fine.push([0, 1, 2].map((q) => lerp(path[i][q], path[i + 1][q], k / 5)))
+    fine.push(path[path.length - 1])
+    let run = []
+    const end = () => { if (run.length > 3) m.strip(surf, run, off, ink, W); run = [] }
+    for (const q of fine) if ([-1, 0, 1].every((s) => bare(q[0], q[1] + s * (q[2] + 0.004)) && bare(q[0] + (s * (q[2] + 0.004)) / 0.17, q[1]))) run.push(q); else end()
+    end()
+  }
+  const da = 0.17
+  const sun = (A, y0, r) => {
+    for (let k = 0; k < 6; k++) { const dy = r * (0.86 - k * 0.32), hw = Math.sqrt(Math.max(0, r * r - dy * dy)) / da; stroke([[A - hw, y0 + dy, 0.0015], [A - hw * 0.6, y0 + dy, r * (0.15 - k * 0.018)], [A + hw * 0.6, y0 + dy, r * (0.15 - k * 0.018)], [A + hw, y0 + dy, 0.0015]]) }
+    for (let k = 0; k < 7; k++) { const t = 0.15 * PI + (k / 6) * 0.7 * PI, c = Math.cos(t), s = Math.sin(t); stroke([[A + (c * r * 1.18) / da, y0 + s * r * 1.18, 0.0045], [A + (c * r * 1.5) / da, y0 + s * r * 1.5, 0.001]]) }
+  }
+  const collar = () => { for (const s of [-1, 1]) {
+    stroke([[s * 0.12, 1.385, 0.002], [s * 0.4, 1.396, 0.006], [s * 0.75, 1.409, 0.004], [s * 1.0, 1.423, 0.001]])
+    stroke([[s * 0.3, 1.376, 0.001], [s * 0.6, 1.386, 0.005], [s * 0.95, 1.4, 0.001]])
+  } }
+  const wings = () => { for (const s of [-1, 1]) [[0.045, 0.155, 0.013], [0.014, 0.145, 0.012], [-0.016, 0.122, 0.011], [-0.044, 0.09, 0.009]].forEach(([dy, len, h]) => stroke([[PI + (s * 0.022) / da, 1.325 + dy - 0.03, h * 0.5], [PI + (s * len * 0.5) / da, 1.325 + dy, h], [PI + (s * len) / da, 1.325 + dy + 0.028, 0.001]])) }
+  const palm = () => {
+    stroke([[PI + 0.1, 1.245, 0.009], [PI + 0.02, 1.3, 0.006], [PI, 1.355, 0.005]])
+    for (const [dx, dy] of [[0.085, -0.02], [0.075, 0.03], [0.015, 0.055], [-0.065, 0.04], [-0.085, -0.012]]) stroke([[PI, 1.355, 0.002], [PI + (dx * 0.55) / da, 1.362 + dy * 0.8, 0.009], [PI + dx / da, 1.345 + dy, 0.001]])
+    stroke([[PI - 0.45, 1.236, 0.001], [PI, 1.232, 0.004], [PI + 0.45, 1.236, 0.001]])
+  }
+  if (kind === 'chestSun' || kind === 'full') sun(0, 1.3, 0.05)
+  if (kind === 'collar' || kind === 'full') collar()
+  if (kind === 'backWings' || kind === 'full') wings()
+  if (kind === 'backPalm') palm()
+  if (kind === 'backSun') sun(PI, 1.32, 0.062)
+  if (kind === 'full') for (const s of [-1, 1]) for (const y of [1.12, 1.16, 1.2]) stroke([[s * 0.55, y, 0.001], [s * 0.85, y + 0.008, 0.006], [s * 1.25, y + 0.014, 0.001]])
 }
 
 const SKIRTS = { mini: [0.7, 0.004], flare: [0.63, 0.075], pencil: [0.56, -0.012] }
@@ -1006,20 +1213,35 @@ function buildArm(m, look, d, side, hi) {
   const ys = all.filter((y) => y < skinTop - 0.01)
   if (skinTop < 0.04) ys.push(skinTop)
   else ys.push(0.05)
-  if (hi) { ys.unshift(-0.497); tube(ys, ys.map((_, j) => (j ? 0 : -0.014)), skin) } else tube(ys, ys.map(() => 0), skin)
+  if (hi) { ys.unshift(-0.497); tube(ys, ys.map((_, j) => (j ? 0 : -0.014)), skin) } else tube(ys, ys.map(() => 0), look.tattooStyle === 'sleeve' && (look.tattoo === 'both' || look.tattoo === (L ? 'left' : 'right')) ? C(mixHex(look.skin, look.ink ?? 0x123040, 0.45), 0.62) : skin)
 
   if (look.team != null) {
     tube([-0.146, -0.142, -0.086], [0, sth + 0.014, sth + 0.006], C(look.team, 0.45))
   }
   const inked = look.tattoo === 'both' || look.tattoo === (L ? 'left' : 'right')
-  if (inked && hi && sleeve !== 'long' && sleeve !== 'rolled') {
-    const ink = C(mixHex(look.skin, look.ink ?? 0x123040, 0.8), 0.62), W = (y) => wArm(y), s = surf(0), o = side * PI / 2
-    const ring = (y, h) => m.strip(s, Array.from({ length: 8 }, (_, i) => [o - PI + (i / 7) * 2 * PI, y, h]), 0.0022, ink, W)
-    ring(-0.2, 0.0065); ring(-0.222, 0.003)
-    const barb = (a, y, k) => m.decal(s, a, y, [[0.021 * k, 0], [0, 0.03 * k], [-0.021 * k, 0], [0, -0.03 * k]], 0.0045, ink, W)
-    ring(-0.43, 0.005)
-    for (const a of [-0.75, 0, 0.75]) { barb(o + a, -0.375, 0.85); barb(o + a * 1.2, -0.315, 0.7) }
-    if (sleeve === 'none') { barb(o, -0.11, 1.35); barb(o + 0.85, -0.13, 0.9); barb(o - 0.85, -0.13, 0.9) }
+  if (inked && hi && sleeve !== 'long') {
+    const ink = inkOf(look), W = (y) => wArm(y), sk = surf(0), o = side * PI / 2
+    const top = sleeve === 'none' ? (['tank', 'vest', 'bare', 'sport', 'dress', 'leotard'].includes(look.top) ? 0.005 : -0.02) : skinTop - 0.012, low = look.gloves ? -0.455 : -0.488
+    const ok = (y, h = 0) => y + h < top && y - h > low
+    const ring = (y, h) => { if (ok(y, h)) m.strip(sk, Array.from({ length: 9 }, (_, i) => [o - PI + (i / 8) * 2 * PI, y, h]), 0.0026, ink, W, round) }
+    const round = (p, t) => t.set(p.x - x0, 0, p.z - z0)
+    const barb = (a, y, k) => { if (ok(y, 0.03 * k)) m.decal(sk, a, y, [[0.021 * k, 0], [0, 0.03 * k], [-0.021 * k, 0], [0, -0.03 * k]], 0.0045, ink, W) }
+    const line = (path) => { const run = path.filter(([, y, h]) => ok(y, h)); if (run.length > 1) m.strip(sk, run, 0.0032, ink, W, round) }
+    const style = look.tattooStyle ?? 'bands'
+    if (style === 'bands') {
+      ring(-0.2, 0.0065); ring(-0.222, 0.003); ring(-0.43, 0.005)
+      for (const a of [-0.75, 0, 0.75]) { barb(o + a, -0.375, 0.85); barb(o + a * 1.2, -0.315, 0.7) }
+      barb(o, -0.11, 1.35); barb(o + 0.85, -0.13, 0.9); barb(o - 0.85, -0.13, 0.9)
+    } else if (style === 'waves') {
+      for (const y0 of [-0.045, -0.085, -0.125, -0.18, -0.31, -0.35, -0.39, -0.43]) line(Array.from({ length: 13 }, (_, i) => [o - PI + (i / 12) * 2 * PI, y0 + (i % 2 ? 0.011 : -0.004), i % 2 ? 0.0055 : 0.003]))
+    } else if (style === 'flames') {
+      ring(-0.455, 0.006)
+      for (let i = 0; i < 7; i++) { const a = o + (i / 7) * 2 * PI, h = i % 2 ? 0.12 : 0.2, q = 0.13; line([[a, -0.45, 0.013], [a + q, -0.45 + h * 0.3, 0.012], [a - q * 0.4, -0.45 + h * 0.62, 0.007], [a + q * 0.5, -0.45 + h, 0.001]]) }
+      for (let i = 0; i < 6; i++) { const a = o + (i / 6) * 2 * PI, h = i % 2 ? 0.08 : 0.13; line([[a, -0.2, 0.013], [a + 0.13, -0.2 + h * 0.35, 0.011], [a - 0.05, -0.2 + h * 0.7, 0.006], [a + 0.08, -0.2 + h, 0.001]]) }
+    } else {
+      for (let k = 0; k < 11; k++) { const y = -0.465 + k * 0.045; for (let i = 0; i < 5; i++) barb(o + ((i + (k % 2) * 0.5) / 5) * 2 * PI, y, 0.86 + (k % 3) * 0.08) }
+      for (const y of [-0.478, -0.2, 0]) ring(y, 0.004)
+    }
   }
   if (look.bangles && hi && sleeve !== 'long') {
     const c = C(look.metal ?? 0xffc93c, 0.2)
@@ -1108,6 +1330,11 @@ function buildLeg(m, look, d, side, hi) {
     else tube([0.05, 0.3, 0.44, 0.5, 0.57, 0.8, 0.94, 0.985], [cuff, 0.012, 0.01, 0.01, 0.01, 0.009, 0.004, 0], bot)
   }
 
+  if (hi && (kind === 'shorts' || kind === 'hotpants') && look.warmers == null && (look.tattooLeg === 'both' || look.tattooLeg === (side > 0 ? 'left' : 'right'))) {
+    const ink = inkOf(look), S = legSurf(0), o = side * PI / 2, y0 = shoe === 'boot' ? 0.36 : 0.19, W = (y) => w(y)
+    for (let i = 0; i < 5; i++) { const y = y0 + i * 0.042; if (y < 0.42) m.strip(S, Array.from({ length: 11 }, (_, k) => [o - PI + (k / 10) * 2 * PI, y + (k % 2 ? 0.012 : -0.003), k % 2 ? 0.006 : 0.003]), 0.0032, ink, W, (p, t) => t.set(p.x - x0, 0, p.z)) }
+    m.decal(S, o, 0.455, STAR(0.024), 0.004, ink, W, true)
+  }
   if (look.legStripe != null && hi) {
     m.strip(legSurf(0.012), [[side * PI / 2, 0.1, 0.012], [side * PI / 2, 0.3, 0.012], [side * PI / 2, 0.44, 0.012], [side * PI / 2, 0.52, 0.012], [side * PI / 2, 0.7, 0.012], [side * PI / 2, 0.93, 0.012]], 0.0045, C(look.legStripe, 0.8), (y) => w(y))
   }
@@ -1144,7 +1371,17 @@ function buildLeg(m, look, d, side, hi) {
   })
 }
 
+// Combinations that cannot be worn together are settled here, so every caller gets the same answer.
+function settle(look) {
+  const out = { ...look }
+  if (out.mask === 'balaclava') { out.earrings = null; if (out.glasses === 'visor') out.glasses = 'aviator' }
+  if (out.mask) out.facial = 'none'
+  if (out.hat && !['none', 'headband', 'bandana', 'visor'].includes(out.hat) && out.hairStyle === 'bouffant') out.hairStyle = 'bob'
+  return out
+}
+
 export function buildCharacterGeometry(look, detail = 'high') {
+  look = settle(look)
   const hi = detail === 'high'
   const d = bodyDims(look)
   const m = new Builder()

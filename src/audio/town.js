@@ -3,22 +3,22 @@ import { mtof, gain, filter, shaper, panner, tone, hiss, fm } from './dsp.js'
 import { metal, click, brass, kick, gated, snare, tom, room } from './parts.js'
 import { speak, speaker, syllable } from './voices.js'
 
-const thump = (c, o, t, f, d, g) => tone(c, o, t, { f, f2: f * 0.4, ft: d * 0.6, a: 0.0015, d, g })
-const wet = (c, o, s) => { const b = gain(c, 1, o); b.connect(room(c, o, s)); return b }
-const bells = (c, o, t, notes, step, g, d) => notes.forEach((n, i) => fm(c, o, t + i * step, { f: mtof(n), ratio: 2, index: 0.9, a: 0.002, d, g }))
-const pans = (c, o, l) => l.map((p) => panner(c, p, o))
-const hum = (c, o, t, len, l) => { for (const [f, g, type] of l) tone(c, o, t, { type: type || 'sine', f, a: 0.01, h: len, d: 0.1, g }) }
-const air = (c, o, t, len, lp, g, r) => hiss(c, o, t, { kind: 'brown', lp, a: 0.01, h: len, d: 0.1, g, r })
-const bed = (dur, level, draw) => ({ dur, fold: 0.4, loop: 1, stereo: 1, rate: 24000, level, ref: 10, max: 60, lazy: 1, draw })
-const spot = (dur, n, level, draw, more) => ({ dur, n, level, ref: 4, max: 30, gap: 400, cap: 2, prio: 0, lazy: 1, late: 1, rate: 32000, send: 0, draw, ...more })
-const sting = (dur, level, draw, more) => ({ dur, n: 1, level, ui: 1, prio: 5, cap: 1, gap: 300, duck: 0.6, hold: dur * 0.55, stereo: 1, draw, ...more })
-const floor = (level, draw) => ({ dur: 0.34, n: 5, level, gap: 60, cap: 4, prio: 0, draw })
+export const thump = (c, o, t, f, d, g) => tone(c, o, t, { f, f2: f * 0.4, ft: d * 0.6, a: 0.0015, d, g })
+export const wet = (c, o, s) => { const b = gain(c, 1, o); b.connect(room(c, o, s)); return b }
+export const bells = (c, o, t, notes, step, g, d) => notes.forEach((n, i) => fm(c, o, t + i * step, { f: mtof(n), ratio: 2, index: 0.9, a: 0.002, d, g }))
+export const pans = (c, o, l) => l.map((p) => panner(c, p, o))
+export const hum = (c, o, t, len, l) => { for (const [f, g, type] of l) tone(c, o, t, { type: type || 'sine', f, a: 0.01, h: len, d: 0.1, g }) }
+export const air = (c, o, t, len, lp, g, r) => hiss(c, o, t, { kind: 'brown', lp, a: 0.01, h: len, d: 0.1, g, r })
+export const bed = (dur, level, draw) => ({ dur, fold: 0.4, loop: 1, stereo: 1, rate: 24000, level, ref: 10, max: 60, lazy: 1, draw })
+export const spot = (dur, n, level, draw, more) => ({ dur, n, level, ref: 4, max: 30, gap: 400, cap: 2, prio: 0, lazy: 1, late: 1, rate: 32000, send: 0, draw, ...more })
+export const sting = (dur, level, draw, more) => ({ dur, n: 1, level, ui: 1, prio: 5, cap: 1, gap: 300, duck: 0.6, hold: dur * 0.55, stereo: 1, draw, ...more })
+export const floor = (level, draw) => ({ dur: 0.34, n: 5, level, gap: 60, cap: 4, prio: 0, draw })
 
 // many throats: `n` people, each with their own place, distance and delay
-const crowd = (c, o, r, n, fn) => { for (let i = 0; i < n; i++) { const p = panner(c, r() * 1.6 - 0.8, o), far = filter(c, 'lowpass', 1500 + r() * 2200, 0.5, gain(c, 0.35 + r() * 0.5, p)); fn(far, speaker(Math.floor(r() * 24)), i) } }
-const claps = (c, o, t, len, n, r, shape) => { const P = pans(c, o, [-0.7, -0.25, 0.2, 0.65]); for (let i = 0; i < n; i++) { const every = 0.21 + r() * 0.09, f = 900 + r() * 900; for (let at = r() * every; at < len; at += every * (0.94 + r() * 0.12)) { const g = shape(at / len); if (g > 0.03) hiss(c, P[i & 3], t + at, { bp: f, q: 1.2, a: 0.0008, d: 0.022, g: g * 0.6, r }) } } }
+export const crowd = (c, o, r, n, fn) => { for (let i = 0; i < n; i++) { const p = panner(c, r() * 1.6 - 0.8, o), far = filter(c, 'lowpass', 1500 + r() * 2200, 0.5, gain(c, 0.35 + r() * 0.5, p)); fn(far, speaker(Math.floor(r() * 24)), i) } }
+export const claps = (c, o, t, len, n, r, shape) => { const P = pans(c, o, [-0.7, -0.25, 0.2, 0.65]); for (let i = 0; i < n; i++) { const every = 0.21 + r() * 0.09, f = 900 + r() * 900; for (let at = r() * every; at < len; at += every * (0.94 + r() * 0.12)) { const g = shape(at / len); if (g > 0.03) hiss(c, P[i & 3], t + at, { bp: f, q: 1.2, a: 0.0008, d: 0.022, g: g * 0.6, r }) } } }
 
-const pluck = (c, o, t, n, g, d = 0.9) => { fm(c, o, t, { f: mtof(n), ratio: 1, index: 1.8, indexEnd: 0.02, md: 0.14, a: 0.0015, d, g }); tone(c, o, t, { type: 'triangle', f: mtof(n) * 2.003, a: 0.001, d: d * 0.35, g: g * 0.35 }) }
+export const pluck = (c, o, t, n, g, d = 0.9) => { fm(c, o, t, { f: mtof(n), ratio: 1, index: 1.8, indexEnd: 0.02, md: 0.14, a: 0.0015, d, g }); tone(c, o, t, { type: 'triangle', f: mtof(n) * 2.003, a: 0.001, d: d * 0.35, g: g * 0.35 }) }
 
 export const TOWN = {
   // ---- floors, chosen by the place when a step says nothing about the ground

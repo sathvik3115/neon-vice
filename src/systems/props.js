@@ -673,6 +673,7 @@ export default class Props {
     this._bullet(hit, to, dx / len, dy / len, dz / len, power, by)
   }
   _bullet(p, at, dx, dy, dz, power, by) {
+    if (p.K.mat === 'wood') this.game.audio?.play('impact:wood', { pos: { x: at.x, y: at.y, z: at.z } }) // nv-audio
     this._blame(p, by)
     if (p.K.glass || p.kind === 'bottle') return this.smash(p, dx * 3, 0.5, dz * 3)
     if (p.K.hp) { p.hp -= 12 * power; if (p.hp <= 0) this._fuse(p, 0.02, by) }

@@ -1,4 +1,4 @@
-import { h, clear, reveal } from './dom.js'
+import { h, clamp, clear, reveal } from './dom.js'
 import { icon, itemIcon } from './icons.js'
 import { step } from './nav.js'
 
@@ -34,7 +34,7 @@ export class Phone {
     this.layer = {
       el: this.el,
       move: (dx, dy) => this._move(dx, dy),
-      pick: () => (this.view === 'home' ? this._pick(this.sel) : this._back()),
+      pick: () => (this.view === 'home' ? this._pick(this.sel) : this.view === 'page' ? this._run(this.sel) : this._back()),
       back: () => this._back(),
       digit: (n) => this._digit(String(n)),
       selected: () => this.cells[this.sel],
@@ -71,10 +71,12 @@ export class Phone {
     if (this.isOpen && this.view === 'messages') this._render()
     else {
       this.unread++
-      this.ui.hud.sms(from, text)
+      // story: during a scene it waits, so nobody misses it
+      if (this.ui.hud.cinema) (this.held ||= []).push([from, text]); else this.ui.hud.sms(from, text)
       if (this.isOpen) this._render()
     }
   }
+  release() { for (const m of this.held?.splice(0) || []) this.ui.hud.sms(...m) }
 
   clearHistory() {
     this.history.length = 0
@@ -104,15 +106,30 @@ export class Phone {
 
   _back() {
     if (this.view === 'home') return this.close()
+    if (this.view === 'page') this.sel = this.homeSel || 0
     this.view = 'home'
     this._render()
   }
+
+  // An app that lives on the little screen: make() returns { title, rows: [{ icon, head, meta, text, now, fn }], none }.
+  // The rows are asked for again whenever the page is drawn, so they follow the language.
+  page(make) {
+    if (!this.isOpen) return
+    this.view = 'page'
+    this.homeSel = this.sel
+    this.sel = 0
+    this.make = make
+    this._render()
+  }
+
+  _run(i) { this.rows?.[i]?.fn?.() }
 
   _digit(k) {
     if (this.view === 'home' && +k > 0) this._pick(+k - 1)
   }
 
   _move(dx, dy) {
+    if (this.view === 'page' && this.cells.length) { if (dy) this._select(clamp(this.sel + dy, 0, this.cells.length - 1)); return }
     if (this.view !== 'home') { this.body.scrollTop += dy * 40; return }
     this._select(step(this.sel, dx, dy, this.apps.length, COLS))
   }
@@ -138,9 +155,25 @@ export class Phone {
     this._render()
   }
 
+  _page() {
+    const p = this.make()
+    this.rows = p.rows
+    this.heading.append(h('span', null, p.title))
+    clear(this.body)
+    this.body.classList.remove('nv-home')
+    this.cells = p.rows.map((r, i) => h('button.sms1.prow' + (r.now ? '.now' : '') + (r.fn ? '' : '.plain'), {
+      type: 'button', on: { click: () => { this._select(i); this._run(i) }, pointermove: (e) => { if (e.pointerType === 'mouse' && this.sel !== i) this._select(i) } },
+    }, r.icon && icon(r.icon), h('span', null, (r.head || r.meta) && h('span.prtop', null, r.head && h('b', null, r.head), r.meta && h('em', null, r.meta)), r.text && h('span', null, r.text))))
+    this.body.append(...this.cells)
+    if (!this.cells.length) this.body.append(h('p', null, p.none || ''))
+    this.body.scrollTop = 0
+    this._select(clamp(this.sel, 0, Math.max(0, this.cells.length - 1)))
+  }
+
   _render() {
     const home = this.view === 'home'
     clear(this.heading)
+    if (this.view === 'page') return this._page()
     this.heading.append(h('span', { t: home ? 'phone.signal' : 'phone.messages' }))
     clear(this.body)
     this.cells = []

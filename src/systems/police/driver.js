@@ -9,6 +9,7 @@ const NEAR = 105, FAR = 135
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _o = {}
+const LINES = [0, 2.7, -2.7, 5.2, -5.2]   // metres left of the way a car on rails may take round others
 let routeAt = -1   // one route search per frame for everybody
 
 // can a car go straight from here to there?
@@ -33,6 +34,7 @@ export class RoadDriver {
     this.siren = false
     this.calm = false         // no hurry: keep to traffic speeds
     this.shift = 0
+    this.rx = 0; this.rxT = 0; this.seeT = Math.random() * 0.12; this.lead = 1e9; this.ghost = 0   // on rails: metres left of the way, wanted, next look, speed the others allow
     this.jam = 0; this.jams = 0; this.revT = 0; this.revS = 0
     this.nearT = 0; this.lookT = Math.random() * 0.12; this.planT = 0; this.wayT = 0
     this.ctl = { throttle: 0, steer: 0, handbrake: false }
@@ -92,6 +94,37 @@ export class RoadDriver {
     this.i = 0
     this.s = 0
     this._project(p.length)
+    if (this.far) { const a = this._at(this.s, _o); this.rx = clamp((v.pos.x - a.x) * Math.cos(a.yaw) - (v.pos.z - a.z) * Math.sin(a.yaw), -6, 6) }
+  }
+
+  // on rails: round the cars ahead, or behind them when there is no way past
+  _others(dt) {
+    if ((this.seeT -= dt) > 0) return
+    this.seeT = 0.12
+    const g = this.game, v = this.v, r = v.radius, nose = v.halfLen - r, sp = Math.max(v.speed, 4), reach = Math.min(64, 12 + v.speed * 1.3 + v.speed * v.speed / 15)
+    const near = this._near || (this._near = [])
+    near.length = 0
+    for (const o of g.vehicles.list) if (o !== v && o !== this.prey && Math.abs(o.pos.y - v.pos.y) < 4 && (o.pos.x - v.pos.x) ** 2 + (o.pos.z - v.pos.z) ** 2 < (reach + 20) ** 2) near.push(o)
+    this.lead = 1e9; this.who = null
+    if (!near.length) { this.rxT = 0; return }
+    let best = -1e9
+    for (const line of LINES) {
+      let gap = reach, who = null, along = 0
+      for (let d = nose; d < reach && !who; d += 1.6) {
+        if (this.s + d > this.end) break
+        const a = this._at(this.s + d, _o), fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), x = this.rx + (line - this.rx) * Math.min(1, d / (6 + sp * 0.8)), px = a.x + fz * x, pz = a.z - fx * x, t = Math.min(1.6, (d - nose) / sp)
+        for (const o of near) {
+          const ox = o.pos.x + o.vel.x * t - px, oz = o.pos.z + o.vel.z * t - pz, need = r + o.radius + 0.25
+          if (ox * ox + oz * oz > (o.halfLen + need) ** 2) continue
+          const sx = Math.sin(o.yaw), sz = Math.cos(o.yaw)
+          for (const b of o.def.balls) if ((ox + sx * b) ** 2 + (oz + sz * b) ** 2 < need * need) { who = o; break }
+          if (who) { gap = d - nose; along = who.vel.x * fx + who.vel.z * fz; break }
+        }
+        if (line && d > 8 && d < 30 && !g.nav.isOpen(px, pz, MASK.land, 0.9)) gap = Math.min(gap, d - nose), who = who || v
+      }
+      const score = gap - Math.abs(line) * 1.5 - Math.abs(line - this.rxT) * 1.2
+      if (score > best) { best = score; this.rxT = line; this.who = who === v ? null : who; this.lead = who ? Math.sqrt(Math.max(0, along) ** 2 + 13 * Math.max(0, gap - 2.5)) : 1e9 }
+    }
   }
 
   // where we are along the plan
@@ -147,7 +180,7 @@ export class RoadDriver {
       const here = d < (this.far ? NEAR : FAR) && g.world.ready(v.pos.x, v.pos.z, 20)
       if (here === this.far) {
         this.far = !here
-        if (here) { v.rail = false; v.onWorld = true; v.vel.set(Math.sin(v.yaw) * v.speed, 0, Math.cos(v.yaw) * v.speed); v.grounded = true }
+        if (here) { this.shift = this.rx; v.rail = false; v.onWorld = true; v.vel.set(Math.sin(v.yaw) * v.speed, 0, Math.cos(v.yaw) * v.speed); v.grounded = true }
         else { v.rail = true; this.pts = null; this.planT = 0 }
       }
       // a bump from another car takes any car off its rails
@@ -157,21 +190,31 @@ export class RoadDriver {
     if (this.far) this._rails(dt)
     this.speed = v.speed
     this.state = this.mode === 'halt' && Math.abs(v.speed) < 1 ? 'out' : 'drive'
-    if (this.siren && !this.far && (this.wayT -= dt) <= 0) { this.wayT = 0.5; this._makeWay() }
+    if (this.siren && (this.wayT -= dt) <= 0) { this.wayT = 0.5; this._makeWay() }
   }
 
   _rails(dt) {
-    const v = this.v, p = this.pts
+    const g = this.game, v = this.v, p = this.pts
     v.rail = true
     let want = 0
     if (this.mode === 'route' && p) { want = Math.min(this.calm ? 11 : Math.min(30, this.top), this._bendSpeed(14)); const left = this.end - this.s; want = Math.min(want, left * 0.8); if (left < 3) { this.arrived = true; want = 0 } }
-    v.speed += clamp(want - v.speed, -9 * dt, 6 * dt)
+    if (p && want > 0) {
+      this._others(dt)
+      if (this.ghost > 0) this.ghost -= dt
+      else want = Math.min(want, this.lead)
+      // held up for good: another way, and in the end straight on, as long as nobody sees it
+      if (v.speed < 0.6 && this.lead < 1) { if ((this.jam += dt) > 5) { this.jam = 0; this.jams++; this.planT = 0; if (this.jams > 2 && !g.traffic?.seen(v.pos.x, v.pos.y + 1, v.pos.z)) this.ghost = 3 } }
+      else if (v.speed > 4) { this.jam = 0; this.jams = Math.max(0, this.jams - dt * 0.15) }
+    }
+    v.speed += clamp(want - v.speed, (this.lead < v.speed ? -14 : -9) * dt, 6 * dt)
     if (!p || v.speed <= 0.01) { v.speed = Math.max(0, v.speed); v.vel.set(0, 0, 0); return }
     this.s = Math.min(this.end, this.s + v.speed * dt)
     while (this.i < p.length - 1 && p[this.i].s < this.s) this.i++
     const a = this._at(Math.max(0, this.s), _o)
-    v.pos.set(a.x, a.y, a.z)
-    v.yaw += wrap(a.yaw - v.yaw) * Math.min(1, dt * 6)
+    const step = clamp((this.rxT - this.rx) * 1.6, -0.32 * v.speed, 0.32 * v.speed)
+    this.rx += step * dt
+    v.pos.set(a.x + Math.cos(a.yaw) * this.rx, a.y, a.z - Math.sin(a.yaw) * this.rx)
+    v.yaw += wrap(a.yaw + Math.atan2(step, Math.max(3, v.speed)) - v.yaw) * Math.min(1, dt * 6)
     v.quat.setFromEuler(_e.set(-Math.atan(a.pitch), v.yaw, 0))
     v.vel.set(Math.sin(v.yaw) * v.speed, 0, Math.cos(v.yaw) * v.speed)
     v.spin += v.speed / (v.def.wheelRadius || 0.4) * dt

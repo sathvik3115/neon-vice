@@ -1,4 +1,5 @@
 import { addStrings, t } from '../ui/i18n.js'
+import { applyPicks, baseId, decode } from './custom.js'
 
 const BASE = {
   v: 1, kind: 'player', seed: 0, sex: 'm', height: 1.8, build: 0.35, skin: 0xe6a273, hair: 0x2e1c12, hairStyle: 'short',
@@ -72,6 +73,8 @@ export const CHARACTERS = list.map(([id, name, , , look]) => ({
   look: { ...BASE, ...look },
 }))
 
-export function characterLook(id) {
-  return (CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0]).look
+// id: a character id, or the code of a customised character ('marlo~...', see custom.js)
+export function characterLook(code) {
+  const id = baseId(code), look = (CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0]).look
+  return applyPicks(look, decode(code))
 }

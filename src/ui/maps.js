@@ -7,12 +7,13 @@ const BG = '#17123a'
 export const COLOURS = {
   player: '#ffffff', mate: '#22e6ff', enemy: '#ff3b4e', objective: '#ffd02e', vehicle: '#c9c4ff',
   pickup: '#46f08a', shop: '#ff8a3d', police: '#4d8dff', waypoint: '#ff2e93',
-  job: '#ffe14d', safehouse: '#7dffb0', garage: '#9cc4ff', property: '#cf9dff', ammo: '#ff9b52', clothes: '#ff8fc8',
+  job: '#ffe14d', safehouse: '#7dffb0', garage: '#9cc4ff', property: '#cf9dff', ammo: '#ff9b52', clothes: '#ff8fc8', barber: '#ff6f7d', tattoo: '#b98cff', /* chars */
   food: '#ffc65c', race: '#ffffff', hospital: '#ff8791', policeStation: '#7fb0ff', collectible: '#5cf0ff', fuel: '#8ee6c9', story: '#ff7dbd',
+  mall: '#ffa05c', vendor: '#ffe08a', fireStation: '#ff7a5c', site: '#f0b34a', roadworks: '#ff9d2e', weather: '#9fdcff', event: '#f39bff',
 }
 export const KINDS = Object.keys(COLOURS)
 // Fixed places: drawn as a badge with an icon, and left off the minimap rim when out of range.
-const PLACES = ['collectible', 'fuel', 'food', 'clothes', 'property', 'race', 'hospital', 'policeStation', 'garage', 'ammo', 'shop', 'safehouse', 'job', 'story']
+const PLACES = ['site', 'vendor', 'roadworks', 'collectible', 'fuel', 'food', 'clothes', 'barber', 'tattoo', 'property', 'race', 'fireStation', 'hospital', 'policeStation', 'garage', 'ammo', 'mall', 'shop', 'safehouse', 'event', 'weather', 'job', 'story']
 const ORDER = ['vehicle', 'pickup', ...PLACES, 'mate', 'police', 'enemy', 'waypoint', 'objective', 'player']
 const rank = (k) => ORDER.indexOf(k)
 const MINOR = new Set(['vehicle', 'pickup'])
@@ -21,10 +22,10 @@ const RIM = new Set(['job', 'story', 'mate', 'police', 'enemy', 'waypoint', 'obj
 const onRim = (b) => b.edge ?? RIM.has(b.kind)
 // What the filter buttons on the city map switch off. Everything else is always drawn.
 export const FILTERS = {
-  shops: ['shop', 'ammo', 'clothes', 'food', 'fuel'], services: ['garage', 'hospital', 'policeStation'],
-  races: ['race'], jobs: ['job'], property: ['property', 'safehouse'], story: ['story'],
+  shops: ['shop', 'mall', 'ammo', 'clothes', 'barber', 'tattoo', 'food', 'fuel', 'vendor'], services: ['garage', 'hospital', 'policeStation', 'fireStation'],
+  races: ['race'], jobs: ['job'], property: ['property', 'safehouse'], story: ['story'], works: ['site', 'roadworks'], events: ['weather', 'event'],
 }
-const FILTER_ICON = { shops: 'shop', services: 'hospital', races: 'race', jobs: 'job', property: 'property', story: 'story' }
+const FILTER_ICON = { shops: 'shop', services: 'hospital', races: 'race', jobs: 'job', property: 'property', story: 'story', works: 'roadworks', events: 'event' }
 const FILTER_KEY = 'nv.mapfilter'
 const filterOf = {}
 for (const f in FILTERS) for (const k of FILTERS[f]) filterOf[k] = f
@@ -120,7 +121,7 @@ function drawRoute(ctx, route, k, width) {
 
 // ---- areas: police search, turf, race zones ----------------------------------------------------------------
 // { x, z, r } or { polygon: [{ x, z }, ...] }, plus colour (one, or two that alternate), alpha, line (width, 0 for none),
-// land (keep off the water), on ('both' | 'mini' | 'big'), label (big map only).
+// land (keep off the water), on ('both' | 'mini' | 'big'), label (big map only), kind (a blip kind: follows its filter).
 const mid = (pts, k) => { let lo = Infinity; let hi = -Infinity; for (const p of pts) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]) } return (lo + hi) / 2 }
 
 const shapeOf = (a) => {
@@ -226,7 +227,7 @@ export class Minimap {
     ctx.save()
     ctx.scale(k, k)
     for (const a of this.areas) {
-      if (a.on === skip) continue
+      if (a.on === skip || (a.kind && this.hidden.has(filterOf[a.kind]))) continue
       if (a.land && this.img && this.bounds) land = true
       else paintArea(ctx, a, k, width, now)
     }
@@ -250,7 +251,7 @@ export class Minimap {
     c.setTransform(1, 0, 0, 1, 0, 0)
     c.clearRect(0, 0, s.cv.width, s.cv.height)
     c.setTransform(px, 0, 0, px, -b.minX * px, -b.minZ * px)
-    for (const a of this.areas) if (a.land && a.on !== skip) paintArea(c, a, px, 1.5, 0)
+    for (const a of this.areas) if (a.land && a.on !== skip && !(a.kind && this.hidden.has(filterOf[a.kind]))) paintArea(c, a, px, 1.5, 0)
     c.setTransform(1, 0, 0, 1, 0, 0)
     c.globalCompositeOperation = 'destination-in'
     c.drawImage(l.mask, 0, 0)
@@ -262,6 +263,7 @@ export class Minimap {
   setFilter(id, on) {
     if (on) this.hidden.delete(id)
     else this.hidden.add(id)
+    this._landV++
     try { localStorage.setItem(FILTER_KEY, JSON.stringify([...this.hidden])) } catch { /* private mode */ }
     this._last = 0
     this._draw(performance.now())
@@ -517,6 +519,7 @@ export class BigMap {
     this.kinds = sig
     clear(this.legend)
     this.legend.classList.toggle('nv-two', kinds.length > 8)
+    this.legend.classList.toggle('nv-three', kinds.length > 18)
     for (const kind of kinds) {
       const cv = h('canvas', { width: 40, height: 40 })
       drawBlip(cv.getContext('2d'), kind, 20, kind === 'waypoint' ? 18 : 20, 11)
@@ -710,7 +713,7 @@ export class BigMap {
     ctx.textBaseline = 'top'
     ctx.lineJoin = 'round'
     for (const a of mm.areas) {
-      if (a.label && a.on !== 'mini') list.unshift({ label: a.label, x: a.polygon ? mid(a.polygon, 'x') : a.x, z: (a.polygon ? mid(a.polygon, 'z') : a.z) - (r * 1.3 + 9) / v.k })
+      if (a.label && a.on !== 'mini' && !(a.kind && mm.hidden.has(filterOf[a.kind]))) list.unshift({ label: a.label, x: a.polygon ? mid(a.polygon, 'x') : a.x, z: (a.polygon ? mid(a.polygon, 'z') : a.z) - (r * 1.3 + 9) / v.k })
     }
     for (let i = list.length - 1; i >= 0; i--) {
       const b = list[i]

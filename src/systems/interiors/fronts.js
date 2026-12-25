@@ -127,7 +127,7 @@ export class Fronts {
   open(id, seconds = 6, tell = true) {
     const f = this.byId.get(id), now = this.sys.time
     if (!f) return
-    if (f.until < now) this.game.audio?.play(f.kind === 'mall' ? 'doorSlide' : 'gate', { pos: { x: f.at[0], y: f.at[1] + 2, z: f.at[2] }, volume: f.kind === 'mall' ? 0.4 : 0.8 })
+    if (f.until < now) this.game.audio?.play(f.kind === 'mall' ? 'doorSlide' : 'bayDoor'/* nv-audio */, { pos: { x: f.at[0], y: f.at[1] + 2, z: f.at[2] }, volume: f.kind === 'mall' ? 0.4 : 0.8 })
     f.until = Math.max(f.until, now + seconds)
     if (tell) this.sys.tell({ f: id, t: seconds })
   }

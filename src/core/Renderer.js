@@ -8,7 +8,7 @@ import { benchmark } from './benchmark.js'
 // things. small: reach of small props, as a factor. shadowEvery: the shadow map is drawn every so many frames.
 export const QUALITY = {
   low: { name: 'low', pr: 1, minPr: 0.55, shadows: 0, post: false, loTex: true, load: 360, peds: 8, cars: 5, aniso: 1, body: [13, 38], car: [13, 48], bodyShade: 0, crowdShade: 0, carShade: 0, propShade: 0, small: 0.6, shadowEvery: 1 },
-  medium: { name: 'medium', pr: 1.25, minPr: 0.6, shadows: 1024, post: true, loTex: false, load: 500, peds: 14, cars: 7, aniso: 4, body: [24, 58], car: [20, 72], bodyShade: 14, crowdShade: 60, carShade: 75, propShade: 32, small: 1, shadowEvery: 2 },
+  medium: { name: 'medium', pr: 1.25, minPr: 0.6, shadows: 1024, post: true, loTex: false, load: 500, peds: 14, cars: 7, aniso: 4, body: [24, 58], car: [15, 54], bodyShade: 14, crowdShade: 60, carShade: 75, propShade: 32, small: 0.78, shadowEvery: 2 },
   high: { name: 'high', pr: 1.5, minPr: 0.7, shadows: 2048, post: true, loTex: false, load: 680, peds: 20, cars: 9, aniso: 8, body: [35, 80], car: [28, 90], bodyShade: 24, crowdShade: 85, carShade: 85, propShade: 50, small: 1.4, shadowEvery: 1 },
 }
 

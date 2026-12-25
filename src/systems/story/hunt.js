@@ -51,7 +51,7 @@ export class Hunt {
     if (i >= BOXES.length) return
     this.n++; this._drop()
     if (g.economy?.earn) g.economy.earn(PAY[i], 'story', t('story.d.photo', { n: i + 1 })); else g.addCash(PAY[i])
-    g.audio?.play('levelUp')
+    /* nv-audio */ g.audio?.play('tinBox')
     g.ui.hud.notify(t('story.h.found', { n: `${this.n} / ${BOXES.length}` }), 'ok')
     if (this.n === BOXES.length) { g.ui.hud.notify(t('story.h.all'), 'ok'); this.story.grant(LOFT) } else { g.ui.hud.notify(t('story.h.first'), 'info'); this.show(this.n) }
     this.story.saveSoon()

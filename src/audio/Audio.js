@@ -1,14 +1,14 @@
 // Neon Vice sound system. Everything is synthesised at run time: no files, no requests.
 import { SOUNDS, ROUTE, FLOORS, TAILS, bank } from './oneshots.js'
-import { BARKS, barkClip, barkSound } from './voices.js'
+import { BARKS, barkClip, barkSound, barkBudget } from './voices.js'
 import { createMixer, street, closet, atrium } from './mixer.js'
 import { EngineVoice, Emitter, Gearbox, HeliVoice, PROFILES, RoadNoise, SirenVoice, TyreWash, engineOf, isHeli, serviceOf, WARM as CARS } from './engine.js'
 import { Ambience, crickets } from './ambience.js'
-import { Radio, STATIONS, WARM as MUSIC } from './radio.js'
+import { AIR, Radio, STATIONS, WARM as MUSIC } from './radio.js'
 import { WeatherBed } from './weather.js'
 import { Club, PLACES } from './places.js'
 import { Score } from './score.js'
-import { clamp, gain, filter, panner, Glide } from './dsp.js'
+import { clamp, gain, filter, panner, Glide, kept } from './dsp.js'
 
 const TRAFFIC = 3, SIRENS = 3
 // how many one-shots, held sounds, engines and sirens may play at once, by graphics quality
@@ -49,15 +49,19 @@ export class AudioSystem {
   }
 
   // builds every buffer in the background while the menu is up, so nothing stalls mid-game
-  prepare() {
+  prepare(quality) {
     if (!this.bank && typeof OfflineAudioContext !== 'undefined') {
       this.bank = bank()
-      const jobs = [street, closet, atrium, ...MUSIC, ...CARS, crickets]
+      this._limits(quality)
+      // a small machine makes its engines and sirens when they are first heard
+      const jobs = [street, closet, atrium, ...MUSIC, ...(this.bank.limit.lean ? CARS.slice(0, 2) : CARS), crickets]
       const step = () => { const j = jobs.shift(); if (!j) { warm = true; return } try { j() } catch (e) { /* built on demand instead */ } setTimeout(step, 40) }
       if (!warmed) { warmed = true; setTimeout(step, 60) }
     }
     return this.bank?.ready
   }
+
+  _limits(name) { this.bank?.setLimit(name); barkBudget(this.bank?.limit.lean ? 18 : 40) }
 
   // must run inside a user gesture the first time
   unlock() {
@@ -100,13 +104,25 @@ export class AudioSystem {
     if (!Object.hasOwn(SOUNDS, id)) return undefined
     if (name === 'step') {
       const wet = o.wet === true ? 1 : Number.isFinite(o.wet) ? clamp(o.wet, 0, 1) : this.covered || PLACES[this.env].indoors ? 0 : this.wet
-      if (wet > 0.3 && id !== 'step:water') this._fire('step:wet', SOUNDS['step:wet'], pos, vol * wet, 1, 0)
+      const deep = this._deep(pos)
+      if (deep > 0.3) id = 'step:wade'; else if (deep > 0.04) id = 'step:water'
+      else if (wet > 0.3 && id !== 'step:water') this._fire('step:wet', SOUNDS['step:wet'], pos, vol * wet, 1, 0)
+      // shoes stay wet for a while after coming in from the rain
+      else if (this.shoes > 0.15 && this.place.indoors) this._fire('step:slick', SOUNDS['step:slick'], pos, vol * this.shoes, 1, 0)
     }
     if (GUNS.has(name) && pos && this.score && this.me?.pos) { const p = this.me.pos, d = Math.hypot(pos.x - p.x, pos.z - p.z); if (d > 3.5 && d < 45) this.score.danger(0.14) }
     this._fire(id, SOUNDS[id], pos, vol, Number.isFinite(o.pitch) ? o.pitch : 1, Number.isFinite(o.delay) ? clamp(o.delay, 0, 10) : 0)
     if (TAILS[id]) this._tail(id, pos, vol)
     if (name === 'busted') this._fire('cuffs', SOUNDS.cuffs, null, 0.8, 1, 0)
     return undefined
+  }
+
+  // metres of water somebody stands in: the sea, or a flooded street
+  _deep(pos) {
+    const g = this.game, p = pos || this.me?.pos
+    if (!g || !p || this.place.indoors) return 0
+    const wade = p === this.me?.pos ? (this.me.vis?._gait?.wade || 0) * 0.55 : 0
+    return Math.max(wade, g.weatherEvents?.depthAt?.(p) || 0)
   }
 
   // what lies underfoot when the caller did not say: the floor of the room, or the map
@@ -148,10 +164,10 @@ export class AudioSystem {
       if (prev && (now - prev.at) * 1000 < (d.gap ?? 22) && loud < prev.loud * 1.5) return
       this.last.set(gate, { at: now, loud })
     }
-    const place = s && { gain: s.gain, pan: s.pan, lp: s.lp, d: s.d }, bufs = this.bank?.get(id)
+    const place = s && { gain: s.gain, pan: s.pan, lp: s.lp, d: s.d }, bufs = this.bank?.take(id)
     if (bufs?.length) this._start(id, d, bufs, place, vol, loud, pitch, delay)
-    // first use of a rare sound: render it and play it if that did not take too long
-    else if (this.bank && d.lazy) this.bank.want(id).then((b) => { const late = this.ctx.currentTime - now; if (b && late < (d.late ?? 0.35)) this._start(id, d, b, place, vol, loud, pitch, Math.max(0, delay - late)) }).catch(() => {})
+    // not made yet, or dropped since: render it and play it if that did not take too long
+    else if (this.bank) this.bank.head(id).then((b) => { const late = this.ctx.currentTime - now; if (b && late < (d.late ?? (d.ui ? 0.8 : 0.35))) this._start(id, d, b, place, vol, loud, pitch, Math.max(0, delay - late)) }).catch(() => {})
   }
 
   _start(id, d, bufs, s, vol, loud, pitch, delay) {
@@ -228,7 +244,7 @@ export class AudioSystem {
     l.handle.set(o)
     this.loops.set(key, l)
     if (this.loops.size > 40 && this._thin(l)) return l.handle
-    if (l.d) this.bank?.want(id)
+    if (l.d && this._heft(l) >= 0.0015) this.bank?.want(id)
     return l.handle
   }
   // too many: of the sound there is most of, the faintest goes; true if that was the new one
@@ -257,7 +273,8 @@ export class AudioSystem {
     for (const l of this.loops.values()) {
       if (l.id === 'club') { const s = l.pos ? spatial(this.L, l.pos, 6, 70, 60, this.sp) : null; const g = l.volume * (s ? s.gain : 1); if (!this.clubNear || g > this.clubNear.gain) this.clubNear = { gain: g, pan: s ? s.pan : 0, d: s ? s.d : 0 }; continue }
       l.loud = this._heft(l)
-      if (l.loud < 0.0015 || !this.bank?.get(l.id)?.[0]) { if (l.voice) this._unloop(l); continue }
+      if (l.loud < 0.0015) { if (l.voice) this._unloop(l); continue }
+      if (!l.voice && !this.bank?.take(l.id)?.[0]) { this.bank?.want(l.id); continue }
       // one that is playing keeps its place unless clearly beaten
       l.rank = l.loud * (l.voice ? 1.4 : 1)
       list.push(l)
@@ -269,7 +286,7 @@ export class AudioSystem {
       if (!l.pick) continue
       const d = l.d, s = l.pos ? spatial(this.L, l.pos, d.ref || 6, d.max || 60, d.hf || 40, this.sp) : HERE
       if (!l.voice) {
-        const buf = this.bank.get(l.id)[0], v = l.voice = new Emitter(this.ctx, d.ui ? this.mix.ui : s.d < this.place.reach ? this.mix.near : this.mix.outside)
+        const buf = this.bank.take(l.id)[0], v = l.voice = new Emitter(this.ctx, d.ui ? this.mix.ui : s.d < this.place.reach ? this.mix.near : this.mix.outside)
         v.src = this.ctx.createBufferSource(); v.src.buffer = buf; v.src.loop = true; v.src.connect(v.input); v.src.start(now, Math.random() * buf.duration * (d.loop ? 1 : 0)); v.rate = new Glide(v.src.playbackRate, 1)
         if (this.place !== PLACES.street && !d.ui) v.vol.connect(this.mix.rooms)
       }
@@ -309,6 +326,7 @@ export class AudioSystem {
     const m = BUDGET[name] || BUDGET.high
     if (m === this.max && this.slots) return
     this.max = m
+    this._limits(name)
     const w = this.world
     if (!w) return
     const now = this.ctx.currentTime
@@ -316,7 +334,25 @@ export class AudioSystem {
     for (const s of [...w.traffic.slice(m.traffic), ...w.sirens.slice(m.sirens)]) { s.car = null; s.mute(now) }
   }
   // what is playing right now, for the checks and for anybody watching the budget
-  stats() { let held = 0; for (const l of this.loops.values()) if (l.voice) held++; return { voices: this.voices.length, held, loops: this.loops.size, max: this.max, radio: !!this.dial.player, score: !!this.score?.player, club: !!this.club?.player } }
+  stats() { let held = 0; for (const l of this.loops.values()) if (l.voice) held++; return { voices: this.voices.length, held, loops: this.loops.size, max: this.max, radio: !!this.dial.player, score: !!this.score?.player, mood: this.score?.mood || null, club: !!this.club?.player, MB: +((this.bank?.bytes || 0) / 1e6).toFixed(1), fixedMB: +(kept.bytes / 1e6).toFixed(1), names: this.bank?.size || 0, freed: this.bank?.freed || 0 } }
+  // every few seconds: drop what has not been heard for a while
+  _clean(dt) {
+    if ((this.cleanT = (this.cleanT ?? 5) - dt) > 0) return
+    this.cleanT = 4
+    const busy = this.busy ||= new Set()
+    busy.clear(); busy.add('murmur')
+    if (this.wetT > 0) { busy.add('rain:drops'); busy.add('rain:roof') }
+    if (this.world?.heli.r1 || this.world?.chopper.r1) { busy.add('heli:rotor'); busy.add('heli:turbine') }
+    for (const v of this.voices) busy.add(v.id)
+    for (const l of this.loops.values()) if (l.voice) busy.add(l.id)
+    for (const s of this.spots) busy.add(s.n)
+    this.bank.trim(busy)
+  }
+  // the two rain loops exist only while it is wet
+  _rain(dt) {
+    const w = this.world, on = w.sky.rain > 0.005
+    if (on) { if (!(this.wetT > 0)) for (const [id, to] of [['rain:drops', 'drops'], ['rain:roof', 'roof']]) this.bank?.want(id).then((b) => { if (b?.[0] && this.wetT > 0) w.sky.addLoop(to, b[0]) }).catch(() => {}); this.wetT = 45 } else if (this.wetT > 0 && (this.wetT -= dt) <= 0) w.sky.dropLoops()
+  }
   _place() {
     const p = PLACES[this.under ? 'underwater' : this.env]
     if (p === this.place) return
@@ -372,7 +408,7 @@ export class AudioSystem {
       sirens: Array.from({ length: SIRENS }, (_, i) => new SirenVoice(c, out, i)),
     }
     const w = this.world, when = (id, fn) => B?.want(id).then((b) => { if (b?.[0]) fn(b[0]) }).catch(() => {})
-    when('murmur', (b) => w.amb.addMurmur(b)); when('rain:drops', (b) => w.sky.addLoop('drops', b)); when('rain:roof', (b) => w.sky.addLoop('roof', b))
+    when('murmur', (b) => w.amb.addMurmur(b))
     this.club = null
     this.score = new Score(c, this.mix.radio, this.dial.fx, (n) => this.play(n))
   }
@@ -399,12 +435,18 @@ export class AudioSystem {
     w.amb.update(dt, game, this.L, now, car, w.sky.rain, w.sky.wet)
     this._water(dt, game, now)
     if (this.spots.length) this._occasional(dt)
+    this._rain(dt); this._clean(dt)
+    this.shoes = indoors ? Math.max(0, (this.shoes || 0) - dt / 14) : car || this.covered ? this.shoes || 0 : clamp(this.wet, 0, 1)
     this._serveLoops(now)
     this._clubs(dt, now)
     this._listen(game)
     this.score.update(dt, game, !car && this.env !== 'club' && !this.under, now)
+    // the story plays its own music unless somebody turns the dial
+    this.dial.held = !!this.score.mood && !this.dialled; if (!this.score.told) this.dialled = false
     this.dial.sync()
   }
+  setMood(name) { this.score?.setMood(name) }
+  setDay(id) { AIR.day = id || null }
 
   // bubbles, and a heartbeat that quickens as the air runs out
   _water(dt, game, now) {
@@ -489,8 +531,8 @@ export class AudioSystem {
 
   // rotor speed builds over a few seconds, then follows the lever
   _spin(h, car, power, dt, now, doppler) {
-    const B = this.bank, r = B?.get('heli:rotor')?.[0], t = B?.get('heli:turbine')?.[0]
-    if (r && t) h.load(r, t); else { B?.want('heli:rotor'); B?.want('heli:turbine') }
+    const B = this.bank
+    if (!h.r1) { const r = B?.get('heli:rotor')?.[0], t = B?.get('heli:turbine')?.[0]; if (r && t) h.load(r, t); else { B?.want('heli:rotor'); B?.want('heli:turbine') } }
     const own = [car.rotor, car.rotorSpeed, car.spool].find(Number.isFinite)
     h.spool = own !== undefined ? clamp(own, 0, 1) : clamp(h.spool + (car.wrecked || !car.driver ? -dt / 6 : dt / 4), 0, 1)
     h.power = (h.power || 0) + (power - (h.power || 0)) * Math.min(1, dt * 3)
@@ -587,6 +629,7 @@ export class AudioSystem {
   next(d = 1) { this.dial.step(d); this._tuned() }
   tune(i) { this.dial.tune(i); this._tuned() }
   _tuned() {
+    this.dialled = true; this.dial.held = false
     if (this.dial.service) return
     if (!this.dial.powered || !this.ctx) return
     this.play('tune')
@@ -594,9 +637,10 @@ export class AudioSystem {
   }
 }
 
-export function createAudio() {
+// quality: the name of the graphics preset, which sets how much memory sounds may take
+export function createAudio(quality) {
   let sys = null
-  try { sys = new AudioSystem(); sys.prepare() } catch (e) { sys = null }
+  try { sys = new AudioSystem(); sys.prepare(quality) } catch (e) { sys = null }
   const safe = (fn) => (...a) => { if (!sys) return undefined; try { return fn(...a) } catch (e) { return undefined } }
   // the listeners go away once sound is confirmed running; some browsers refuse the first gesture
   const unlock = safe(() => {
@@ -613,6 +657,9 @@ export function createAudio() {
     swap: safe((old, name, opts) => sys.swap(old, name, opts)),
     // speech is on screen: music and street step back
     setTalking: safe((on) => sys.setTalking(!!on)),
+    // 'scene', 'tension', 'chase', 'finale' or null; and the special day the radio joins in with
+    setMood: safe((name) => sys.setMood(name)),
+    setDay: safe((id) => sys.setDay(id)),
     clubTime: safe(() => sys.club?.time),
     get environment() { return !sys ? 'street' : sys.under ? 'underwater' : sys.env },
     update: safe((dt, game) => sys.update(dt, game)),

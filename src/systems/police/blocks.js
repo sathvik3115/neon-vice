@@ -20,7 +20,7 @@ function strip(n) {
 }
 
 export class Blocks {
-  constructor(S) { this.S = S; this.game = S.game; this.strips = new Map(); this.list = []; this.seq = 0 }
+  constructor(S) { this.S = S; this.game = S.game; this.strips = new Map(); this.list = []; this.left = []; this.leftT = 0; this.seq = 0 }
 
   // host: put one on the road the player is taking; false when there is no good place now
   place(p) {
@@ -52,6 +52,7 @@ export class Blocks {
       const car = g.vehicles.spawn(f, x, c.y, z, c.yaw + (i % 2 ? -1 : 1) * (1.57 + (R() - 0.5) * 0.35), heavy ? { color: OLIVE } : {})
       const u = new Unit(this.S, kind, car, p)
       u.mode = 'block'
+      u.blocked = true
       u.need = 2
       u.extra = 0
       u.manned = true
@@ -111,6 +112,7 @@ export class Blocks {
     const g = this.game
     this.tyres()
     if (!g.isHost) return
+    this._tow(dt)
     for (const b of [...this.list]) {
       b.t += dt
       if (b.todo.length && this.S.maySpawn()) {
@@ -126,10 +128,13 @@ export class Blocks {
       }
       const p = b.target, past = (p.pos.x - b.x) * b.fx + (p.pos.z - b.z) * b.fz, d = dist(p.pos, b)
       if (p.wanted && p.alive && b.t < 75 && d < 260 && !(past > 35) && !(p.vehicle === null && d < 40 && b.t > 6)) continue
+      // every car needs somebody to drive it away: the officers still on their way out come first
+      if ((b.over = (b.over || 0) + dt) < 9 && b.todo.some(q => !q.u.gone && !q.u.crew.length)) continue
       this.list.splice(this.list.indexOf(b), 1)
       setTimeout(() => { this.dropStrip(b.id); g.sysSend('police', { k: 'spkx', id: b.id }) }, 9000)
       for (const u of b.units) {
         u.due = 0
+        this.left.push(u)
         if (!this.S.units.includes(u)) continue
         for (const n of u.crew) if (n.alive) { n.cop.post = null; n.cop.cover = null; n.cop.mode = 'hunt' }
         u.mode = 'foot'
@@ -138,5 +143,20 @@ export class Blocks {
     }
   }
 
-  clear() { for (const id of [...this.strips.keys()]) this.dropStrip(id); this.list.length = 0 }
+  // cars whose crew is gone (dead, or off on foot) go as soon as nobody sees them
+  _tow(dt) {
+    if ((this.leftT -= dt) > 0) return
+    this.leftT = 1
+    const g = this.game
+    for (let i = this.left.length - 1; i >= 0; i--) {
+      const u = this.left[i], v = u.v
+      if (!g.vehicles.byId.has(v.id) || v.occupants.some(o => o?.isPlayer) || v.owner !== null) { this.left.splice(i, 1); continue }
+      if (!u.gone || g.playerList().some(p => dist(p.pos, v.pos) < 45) || this.S.traffic?.seen(v.pos.x, v.pos.y + 1, v.pos.z)) continue
+      this.left.splice(i, 1)
+      g.net?.sendVehicleRemove(v)
+      g.vehicles.remove(v)
+    }
+  }
+
+  clear() { this.left.length = 0; for (const id of [...this.strips.keys()]) this.dropStrip(id); this.list.length = 0 }
 }

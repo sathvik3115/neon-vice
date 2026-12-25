@@ -36,12 +36,11 @@ export class Menu {
   _show(fresh) {
     const P = this.game.ui.menuPanel, p = this.stack[this.stack.length - 1]()
     this.items = p.items.map((it, i) => ({ id: String(i), ...it }))
-    // the panel squashes a grid that is taller than the screen, so long lists get one column
-    const columns = this.items.length > 6 ? 1 : p.columns || 1
+    const columns = p.columns || 1   // ui: the panel scrolls a long grid by itself now
     const cash = p.cash === undefined ? this.game.local.cash : p.cash
     if (!fresh && P.isOpen) return P.update(this.items, { cash, title: p.title, subtitle: p.subtitle || '' })
     this.busy = true
-    P.open({ title: p.title, subtitle: p.subtitle, columns, cash: cash === null ? undefined : cash, items: this.items, onPick: (id, text) => this._pick(id, text), onClose: () => { if (!this.busy) this.pop() } })
+    P.open({ title: p.title, subtitle: p.subtitle, columns, cash: cash === null ? undefined : cash, items: this.items, empty: p.empty, onPick: (id, text) => this._pick(id, text), onClose: () => { if (!this.busy) this.pop() } })
     this.busy = false
   }
 

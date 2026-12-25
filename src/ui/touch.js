@@ -1,6 +1,7 @@
 import { h, clamp, tx } from './dom.js'
 import { icon } from './icons.js'
 
+const USE = { none: ['hand', 'touch.interact'], bell: ['bell', 'touch.ring'], buy: ['vendor', 'touch.buy'], talk: ['chat', 'touch.talk'] }
 const isTouch = () => navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches
 
 export class TouchControls {
@@ -34,12 +35,17 @@ export class TouchControls {
     this.enterLabel = h('span', { t: 'touch.enter' })
     this.enterBtn = this._shot(h('button.tb.pill', { type: 'button', tabindex: -1 }, icon('door'), this.enterLabel), 'enterExit')
     // Some things need the button held: a hot-wire, a fuel pump.
-    this.useBtn = this._hold(h('button.tb.pill.use', { type: 'button', tabindex: -1 }, icon('hand'), h('span', { t: 'touch.interact' })), (v) => { if (v) this._pressed.add('interact'); ui.link.hold('interact', v) })
+    this.useBtn = this._hold(h('button.tb.pill.use', { type: 'button', tabindex: -1 }, this.useIcon = h('i', null, icon('hand')), this.useLabel = h('span', { t: 'touch.interact' })), (v) => { if (v) this._pressed.add('interact'); ui.link.hold('interact', v) })
     const pause = this._shot(mk('tpause', 'pause', 'pause'), 'pause')
     const map = this._shot(h('button.tmap', { type: 'button', aria: 'touch.map', tabindex: -1 }), 'map')
     this.chatBtn = this._tap(mk('tchat', 'chat', 'chat'), () => ui.hud.openChat())
 
     this.phoneBtn = this._shot(mk('tphone', 'brick', 'phone'), 'phone')
+
+    this.bagBtn = this._tap(mk('tbag', 'bag', 'bag'), () => ui.bag.open())
+    // somebody to talk to: a kind word or the other sort at once
+    this.greetBtn = this._tap(mk('pill.round', 'wave', 'greet'), () => ui.link.say('greet'))
+    this.insultBtn = this._tap(mk('pill.round', 'insult', 'insult'), () => ui.link.say('insult'))
 
     // ---- buttons that come and go with the situation
     const L = ui.link
@@ -59,7 +65,7 @@ export class TouchControls {
       view: this._shot(mk('tside', 'view', 'view'), 'camera'),
       job: this._tap(mk('tside.tjob', 'job', 'job'), () => L.game?.jobs?.toggle()),
       siren: this._shot(mk('tside', 'siren', 'siren'), 'lights'),
-      radio: this._shot(mk('tside', 'radio', 'radio'), 'radio'),
+      radio: this._dial(mk('tside', 'radio', 'radio')),
     }
     this.sideBox = h('div.tsides', null, Object.values(this.side))
 
@@ -68,7 +74,7 @@ export class TouchControls {
     this.el = h('div.touch', { hidden: true }, this.base,
       h('div.tfoot', null, aim, crouch, jump, reload, swap),
       h('div.tcar', null, gas, brake, hand, horn),
-      fire, h('div.pills', null, this.useBtn, this.enterBtn), Object.values(more), this.sideBox, map, this.scoreBtn, this.chatBtn, this.phoneBtn, pause)
+      fire, h('div.pills', null, h('div.says', null, this.greetBtn, this.insultBtn), this.useBtn, this.enterBtn), Object.values(more), this.sideBox, map, this.scoreBtn, this.chatBtn, this.phoneBtn, this.bagBtn, pause)
     this.rotateEl = h('div.rotate', { hidden: true }, h('div', null, icon('phone')), h('h2', { t: 'touch.rotate' }), h('p', { t: 'touch.rotateHint' }))
 
     this.el.addEventListener('pointerdown', (e) => this._down(e))
@@ -102,7 +108,7 @@ export class TouchControls {
     this.el.classList.toggle('nv-invehicle', n.inVehicle)
     this.enterBtn.hidden = !(n.canEnter || n.inVehicle)
     this.useBtn.hidden = !n.canInteract
-    this.phoneBtn.hidden = !n.phone
+    this.phoneBtn.hidden = this.bagBtn.hidden = !n.phone
     tx(this.enterLabel, n.inVehicle ? 'touch.exit' : 'touch.enter')
   }
 
@@ -118,6 +124,7 @@ export class TouchControls {
     this._sit = s
     // a held aim must not turn into a guard when the weapon changes
     if (s.hand !== p.hand && this.state.aim) this._toggle('aim', this.aimBtn)
+    if (s.act !== p.act || force) this._act(s.act)
     const m = this.more
     const melee = s.hand === 'melee'
     const heli = s.vehicle === 'heli'
@@ -145,6 +152,28 @@ export class TouchControls {
     this.side.radio.hidden = !s.radio
   }
 
+  // The use button says what it does where that is known.
+  _act(act) {
+    const [ic, key] = USE[act] || USE.none
+    this.useIcon.replaceChildren(icon(ic))
+    tx(this.useLabel, key)
+    this.greetBtn.hidden = this.insultBtn.hidden = act !== 'talk'
+  }
+
+  // A tap takes the next station, holding the one before.
+  _dial(btn) {
+    let timer = 0
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation()
+      e.preventDefault()
+      clearTimeout(timer)
+      timer = setTimeout(() => { timer = 0; this.ui.link.radio(-1); btn.animate([{ filter: 'brightness(2)' }, { filter: 'none' }], 180) }, 380)
+    })
+    btn.addEventListener('pointerup', () => { if (timer) { clearTimeout(timer); timer = 0; this.ui.link.radio(1); btn.animate([{ filter: 'brightness(2)' }, { filter: 'none' }], 180) } })
+    btn.addEventListener('pointercancel', () => { clearTimeout(timer); timer = 0 })
+    return btn
+  }
+
   consume() {
     const s = this.state
     const out = { lookDX: s.lookDX, lookDY: s.lookDY, pressed: this._pressed }
@@ -161,7 +190,7 @@ export class TouchControls {
     const portrait = matchMedia('(orientation: portrait)').matches
     this.rotateEl.hidden = !(this.active && portrait)
     const d = ui._death
-    const on = this.active && ui.screen === 'game' && !ui.bigMap?.isOpen && !ui.menuPanel.isOpen && !ui.phone.isOpen && !ui.hud.cinema && !ui.hud.dark && !(d?.visible && !d.spectating)
+    const on = this.active && ui.screen === 'game' && !ui.bigMap?.isOpen && !ui.menuPanel.isOpen && !ui.bag.isOpen && !ui.phone.isOpen && !ui.hud.cinema && !ui.hud.dark && !(d?.visible && !d.spectating)
     this.el.classList.toggle('nv-spectate', !!d?.spectating)
     this.chatBtn.hidden = this.scoreBtn.hidden = !ui.lobby
     if (this.el.hidden === !on) return

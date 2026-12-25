@@ -8,6 +8,7 @@ const S = {
 
   'app.bank': ['Bank', 'Bank'], 'app.property': ['Property', 'Vastgoed'], 'app.cars': ['My cars', 'Mijn auto\'s'], 'app.stats': ['Statistics', 'Statistieken'],
 
+  'bank.none': ['No transactions yet. Deposit cash at a bank or a cash machine.', 'Nog geen overboekingen. Stort contant geld bij een bank of geldautomaat.'], 'gar.none': ['No cars yet. Park one in a garage you own to keep it.', 'Nog geen auto\'s. Zet er een in je eigen garage om hem te houden.'],
   'bank.atm': ['Cash machine', 'Geldautomaat'], 'bank.desk': ['Bank counter', 'Bankbalie'], 'bank.balance': ['Balance: ${n}', 'Saldo: ${n}'], 'bank.both': ['Account ${n}, in your pocket ${cash}', 'Rekening ${n}, op zak ${cash}'],
   'bank.deposit': ['Deposit', 'Storten'], 'bank.withdraw': ['Withdraw', 'Opnemen'], 'bank.safe': ['Money in the bank is safe from fines and hospital bills', 'Geld op de bank is veilig voor boetes en ziekenhuisrekeningen'],
   'bank.all': ['Everything (${n})', 'Alles (${n})'], 'bank.log': ['Statement', 'Afschrift'], 'bank.in': ['${n} deposited. Balance ${bal}', '${n} gestort. Saldo ${bal}'], 'bank.out': ['${n} withdrawn. Balance ${bal}', '${n} opgenomen. Saldo ${bal}'], 'bank.interest': ['Interest: +${n}', 'Rente: +${n}'],
@@ -27,8 +28,12 @@ const S = {
   'gun.knife': ['Knife', 'Mes'], 'gun.bat': ['Baseball bat', 'Honkbalknuppel'], 'gun.pistol': ['Pistol', 'Pistool'], 'gun.smg': ['Submachine gun', 'Machinepistool'], 'gun.shotgun': ['Shotgun', 'Jachtgeweer'], 'gun.rifle': ['Assault rifle', 'Aanvalsgeweer'], 'gun.sniper': ['Sniper rifle', 'Sluipschuttersgeweer'], 'gun.grenade': ['Grenades', 'Granaten'], 'gun.molotov': ['Petrol bombs', 'Benzinebommen'], 'gun.rocket': ['Rocket launcher', 'Raketwerper'],
 
   'wear.title': ['Wardrobe', 'Kledingkast'], 'wear.own': ['Your own clothes', 'Je eigen kleren'], 'wear.ownInfo': ['What you arrived in', 'Waar je mee aankwam'], 'wear.on': ['Wearing it now', 'Heb je nu aan'], 'wear.colours': ['{n} colours', '{n} kleuren'], 'wear.pick': ['Pick a colour', 'Kies een kleur'],
-  'wear.hats': ['Hats', 'Hoeden en petten'], 'wear.hatsInfo': ['For the sun, or for the cameras', 'Tegen de zon, of tegen de camera\'s'], 'wear.glasses': ['Glasses', 'Brillen'], 'wear.glassesInfo': ['It is Miami, after all', 'Het blijft Miami'],
+  'wear.hats': ['Hats', 'Hoeden en petten'], 'wear.hatsInfo': ['For the sun, or for the cameras', 'Tegen de zon, of tegen de camera\'s'], 'wear.glasses': ['Glasses', 'Brillen'], 'wear.glassesInfo': ['The sun never quite goes down here', 'De zon gaat hier nooit echt onder'] /* ui: no real city names */,
   'wear.street': ['T-shirt and jeans', 'T-shirt en jeans'], 'wear.beach': ['Beach day', 'Stranddag'], 'wear.tropic': ['Tropical shirt', 'Tropisch overhemd'], 'wear.track': ['Tracksuit', 'Trainingspak'], 'wear.work': ['Work overalls', 'Werkoverall'], 'wear.jacket': ['Leather jacket', 'Leren jack'], 'wear.office': ['Shirt and trousers', 'Overhemd en pantalon'], 'wear.suit': ['Linen suit', 'Linnen pak'], 'wear.gala': ['Gala suit', 'Galapak'],
+  'wear.swim': ['Swimwear', 'Zwemkleding'], 'wear.hatColour': ['Colour', 'Kleur'], 'log.style': ['Barber or tattoo', 'Kapper of tatoeage'],
+  'par.barber': ['Barber', 'Kapper'], 'par.tattoo': ['Tattoo parlour', 'Tatoeagezaak'], 'par.use': ['Go into {name}', '{name} binnengaan'], 'par.shut': ['{name} is closed', '{name} is gesloten'], 'par.blip': ['{name} ({kind})', '{name} ({kind})'],
+  'wear.h.backwards': ['Cap, backwards', 'Pet achterstevoren'], 'wear.h.beanie': ['Beanie', 'Muts'], 'wear.h.beret': ['Beret', 'Baret'], 'wear.h.cowboy': ['Cowboy hat', 'Cowboyhoed'],
+  'wear.g.visor': ['Neon shades', 'Neonbril'], 'wear.g.square': ['Square frames', 'Vierkant montuur'], 'wear.g.reading': ['Reading glasses', 'Leesbril'],
   'wear.h.none': ['No hat', 'Geen hoofddeksel'], 'wear.h.baseball': ['Baseball cap', 'Honkbalpet'], 'wear.h.visor': ['Sun visor', 'Zonneklep'], 'wear.h.bandana': ['Bandana', 'Bandana'], 'wear.h.headband': ['Headband', 'Hoofdband'], 'wear.h.straw': ['Straw hat', 'Strohoed'], 'wear.h.fedora': ['Fedora', 'Gleufhoed'],
   'wear.g.none': ['No glasses', 'Geen bril'], 'wear.g.aviator': ['Aviators', 'Pilotenbril'], 'wear.g.wayfarer': ['Dark classics', 'Donkere klassieker'], 'wear.g.round': ['Round lenses', 'Ronde glazen'], 'wear.g.cat': ['Cat eyes', 'Vlinderbril'],
 

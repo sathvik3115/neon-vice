@@ -1,13 +1,13 @@
 // Buses and master chain. Used unchanged by the live context and the offline checks.
-import { gain, filter, convolver, impulse, ceilingCurve, Glide } from './dsp.js'
+import { gain, filter, convolver, impulse, ceilingCurve, Glide, keep } from './dsp.js'
 
 let _street = null
-export const street = () => (_street ||= impulse(1.5, { decay: 2.4, pre: 0.02, lp: 0.42, seed: 11, slaps: [[0.07, 0.8], [0.13, 0.55], [0.21, 0.35]] }))
+export const street = () => (_street ||= keep(impulse(1.5, { decay: 2.4, pre: 0.02, lp: 0.42, seed: 11, slaps: [[0.07, 0.8], [0.13, 0.55], [0.21, 0.35]] })))
 
 const OPEN = 20000
 let _closet = null, _atrium = null
-export const closet = () => (_closet ||= impulse(0.42, { decay: 2.6, lp: 0.55, pre: 0.003, seed: 61, slaps: [[0.009, 0.9], [0.017, 0.6]] }))
-export const atrium = () => (_atrium ||= impulse(2.2, { decay: 2.2, lp: 0.4, pre: 0.024, seed: 67, slaps: [[0.04, 0.6], [0.071, 0.45]] }))
+export const closet = () => (_closet ||= keep(impulse(0.42, { decay: 2.6, lp: 0.55, pre: 0.003, seed: 61, slaps: [[0.009, 0.9], [0.017, 0.6]] })))
+export const atrium = () => (_atrium ||= keep(impulse(2.2, { decay: 2.2, lp: 0.4, pre: 0.024, seed: 67, slaps: [[0.04, 0.6], [0.071, 0.45]] })))
 
 // Chrome adds make-up gain to DynamicsCompressor; undo it so quiet signals pass at unity
 function makeup(threshold, ratio, knee) {

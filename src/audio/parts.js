@@ -28,11 +28,11 @@ export function brass(c, o, t, notes, { d = 0.5, h = 0.1, a = 0.012, g = 0.2, lp
   for (const n of notes) for (const s of [-9, 8]) tone(c, f, t, { type: 'sawtooth', f: mtof(n), det: s, a, h, d, g })
 }
 export function kick(c, o, t, g = 0.9) { tone(c, o, t, { f: 165, f2: 46, ft: 0.07, a: 0.001, d: 0.32, g }); hiss(c, o, t, { hp: 1800, a: 0.0005, d: 0.012, g: g * 0.3 }) }
-export function gated(c, o) { const v = convolver(c, impulse(0.3, { gate: 0.55, lp: 0.6, seed: 21 }), o); return gain(c, 0.55, v) }
+export function gated(c, o) { const v = convolver(c, impulse(0.3, { gate: 0.55, lp: 0.6, seed: 21, rate: c.sampleRate }), o); return gain(c, 0.55, v) }
 export function snare(c, o, v, t, r, g = 0.7) {
   const b = gain(c, 1, o); b.connect(v)
   tone(c, b, t, { type: 'triangle', f: 235, f2: 165, ft: 0.05, a: 0.001, d: 0.16, g: g * 0.6 })
   hiss(c, b, t, { bp: 2300, q: 0.4, a: 0.001, d: 0.2, g, r })
 }
 export function tom(c, o, v, t, f, g = 0.8) { const b = gain(c, 1, o); b.connect(v); tone(c, b, t, { f: f * 1.5, f2: f * 0.8, ft: 0.14, a: 0.001, d: 0.34, g }) }
-export function room(c, o, s = 1.6) { const v = convolver(c, impulse(s, { decay: 2.6, lp: 0.4, seed: 5 }), o); return gain(c, 0.35, v) }
+export function room(c, o, s = 1.6) { const v = convolver(c, impulse(s, { decay: 2.6, lp: 0.4, seed: 5, rate: c.sampleRate }), o); return gain(c, 0.35, v) }

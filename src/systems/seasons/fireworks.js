@@ -107,7 +107,7 @@ export class Fireworks {
     for (let i = this.up.length - 1; i >= 0; i--) if (this.t >= this.up[i].t) this._burst(this.up.splice(i, 1)[0])
     if (this.late) for (let i = this.late.length - 1; i >= 0; i--) if (this.t >= this.late[i].t) {
       const l = this.late.splice(i, 1)[0], A = this.game.audio
-      if (!A?.play(l.name, { pos: l.p, volume: l.volume }) && l.name === 'firework') A?.play('explosionSmall', { pos: l.p, volume: 0.5 })
+      A?.play(l.name, { pos: l.p, volume: l.volume }) // nv-audio: both names exist now, no stand-in needed
     }
   }
 

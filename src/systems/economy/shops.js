@@ -1,7 +1,9 @@
 // What stands on the counters: guns, meals, clothes. Sold through interiors.handle('shop'), so every place keeps its own staff.
 import { t } from '../../ui/i18n.js'
 import { WEAPONS, WEAPON_ORDER } from '../../game/Weapons.js'
-import { OUTFITS, HATS, GLASSES } from './outfits.js'
+import { OUTFITS, HATS, GLASSES, HAT_COLOURS } from './outfits.js'
+import { current, decode, slot } from '../../chars/custom.js'
+import { optionName, slotName } from '../../chars/customStrings.js'
 import { HAPPY, hash } from './prices.js'
 
 const HEAVY = new Set(['rifle', 'sniper', 'minigun', 'rocket', 'flamethrower'])
@@ -52,7 +54,7 @@ export class Shops {
       title: t('in.shop.' + k), subtitle: happy ? t('eco.shop.happy') : this.eco.mood(KIND[k]),
       items: MENU[k].filter((m) => served(h, m[4], m[5])).map(([id, base, hp, sound]) => {
         const price = this.eco.price(base, KIND[k])
-        return { icon: hp >= 100 ? 'heart' : 'food', label: t('eco.item.' + id), detail: t('eco.shop.health', { n: hp }), price, fn: () => { if (!this.eco.pay(price, 'shop', t('eco.item.' + id))) return; this.eco.menu.close(); g.audio?.play('till', { pos }); g.interiors.later(0.4, () => g.interiors.uses?.feed(hp, sound)) } }
+        return { icon: hp >= 100 ? 'heart' : 'food', label: t('eco.item.' + id), detail: t('eco.shop.health', { n: hp }), price, fn: () => { if (!this.eco.pay(price, 'shop', t('eco.item.' + id))) return; this.eco.menu.close(); g.audio?.play('till', { pos }); if (this.eco.bag?.keep('eco.item.' + id, hp, sound)) return; /* ui: kept when not hungry */ g.interiors.later(0.4, () => g.interiors.uses?.feed(hp, sound)) } }
       }),
     }
   }
@@ -85,7 +87,7 @@ export class Shops {
   // ---- clothes ----------------------------------------------------------------------------------------------------
   clothes(shop) {
     const w = this.eco.wear, W = this.eco.wardrobe, M = this.eco.menu
-    const items = [{ icon: 'person', label: t('eco.wear.own'), detail: t('eco.wear.ownInfo'), owned: !w.o, fn: () => this.eco.dress({ o: null, c: 0, h: null, g: null }) }]
+    const items = [{ icon: 'person', label: t('eco.wear.own'), detail: t('eco.wear.ownInfo'), owned: !w.o, fn: () => this.eco.dress({}) }]
     for (const o of OUTFITS) {
       const mine = W.has(o.id), price = this.eco.price(o.price, 'clothes')
       if (!mine && !shop) continue
@@ -97,20 +99,53 @@ export class Shops {
     }
     items.push({ icon: 'clothes', label: t('eco.wear.hats'), detail: t('eco.wear.hatsInfo'), fn: () => M.push(() => this.extras('h', HATS, shop)) })
     items.push({ icon: 'clothes', label: t('eco.wear.glasses'), detail: t('eco.wear.glassesInfo'), fn: () => M.push(() => this.extras('g', GLASSES, shop)) })
+    for (const id of ['neck', 'ears', 'wrists', 'metal', 'mask']) items.push({ icon: 'clothes', label: slotName(slot(id)), detail: optionName(slot(id), this.has(id)), fn: () => M.push(() => this.styles(id, shop, true)) })
     return { title: t(shop ? 'in.shop.clothes' : 'eco.wear.title'), subtitle: shop ? this.eco.mood('clothes') : '', items }
   }
   colours(o) {
     const w = this.eco.wear
     return { title: t('eco.wear.' + o.id), subtitle: t('eco.wear.pick'), columns: 2, items: o.colours.map(([name], c) => ({ icon: 'paint', label: t('eco.col.' + name), owned: w.o === o.id && w.c === c, fn: () => this.eco.dress({ ...this.eco.wear, o: o.id, c }) })) }
   }
+  // what the player has in a slot of chars/custom.js, with the clothes of the moment on
+  has(id) { const g = this.game; return current(g.player.look, decode(g.character), id) }
+  // one slot of the character itself. keep: what was bought once stays in the wardrobe and is free to change into
+  styles(id, shop, keep) {
+    const s = slot(id), now = this.has(id), W = this.eco.wardrobe, kind = keep ? 'clothes' : 'style'
+    return {
+      title: slotName(s), subtitle: shop ? this.eco.mood('clothes') : '', columns: 2,
+      items: s.options.filter((o) => shop || o.id === 'none' || o.id === now || W.has(`${id}:${o.id}`)).map((o) => {
+        const key = `${id}:${o.id}`, mine = o.id === now, price = this.eco.price(s.price, 'clothes'), free = mine || (keep && (o.id === 'none' || W.has(key))), name = optionName(s, o.id)
+        return { icon: keep ? 'clothes' : s.shop, label: name, owned: mine, price: free ? undefined : price, fn: () => {
+          if (o.id === this.has(id)) return
+          if (!free && !this.eco.pay(price, kind, name)) return
+          if (keep) { if (now && now !== 'none') W.add(`${id}:${now}`); W.add(key) }
+          if (!free) this.game.audio?.play('till')
+          this.eco.restyle(id, o.id)
+        } }
+      }),
+    }
+  }
+
   extras(k, list, shop) {
-    const w = this.eco.wear, W = this.eco.wardrobe
+    const w = this.eco.wear, W = this.eco.wardrobe, dyed = k === 'h' && w.h && w.h !== 'none'
     return {
       title: t(k === 'h' ? 'eco.wear.hats' : 'eco.wear.glasses'), columns: 2,
-      items: list.filter((o) => shop || !o.price || W.has(k + o.id)).map((o) => {
+      items: (dyed ? [{ icon: 'paint', label: t('eco.wear.hatColour'), detail: w.k === null ? '' : t('cu.hatColour.' + HAT_COLOURS[w.k][0]), fn: () => this.eco.menu.push(() => this.hatColours()) }] : []).concat(list.filter((o) => shop || !o.price || W.has(k + o.id)).map((o) => {
         const mine = !o.price || W.has(k + o.id), price = this.eco.price(o.price, 'clothes')
         return { icon: 'clothes', label: t(`eco.wear.${k}.${o.id}`), owned: mine && w[k] === o.id, price: mine ? undefined : price, fn: () => { if (!mine) { if (!this.eco.pay(price, 'clothes', t(`eco.wear.${k}.${o.id}`))) return; W.add(k + o.id) } this.eco.dress({ ...this.eco.wear, [k]: o.id }) } }
-      }),
+      })),
+    }
+  }
+  hatColours() {
+    return { title: t('eco.wear.hatColour'), columns: 2, items: HAT_COLOURS.map(([id], k) => ({ icon: 'paint', label: t('cu.hatColour.' + id), owned: this.eco.wear.k === k, fn: () => this.eco.dress({ ...this.eco.wear, k }) })) }
+  }
+
+  // ---- barber and tattoo parlour ----------------------------------------------------------------------------------
+  parlour(kind, name) {
+    const M = this.eco.menu, ids = kind === 'barber' ? ['hair', 'hairColour', 'beard'] : ['inkArms', 'inkStyle', 'inkBody', 'inkNeck', 'inkLegs', 'inkColour']
+    return {
+      title: name, subtitle: this.eco.mood('clothes'),
+      items: ids.map((id) => ({ icon: kind, label: slotName(slot(id)), detail: optionName(slot(id), this.has(id)), disabled: id === 'inkStyle' && !['left', 'right', 'both'].includes(this.has('inkArms')), fn: () => M.push(() => this.styles(id, true, false)) })),
     }
   }
 
