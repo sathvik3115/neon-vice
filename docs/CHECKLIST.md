@@ -108,7 +108,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Bullet penetration for selected materials (P3 combat)
 - [x] Bullet holes on walls and vehicles (P3 combat)
 - [x] Muzzle flashes
-- [~] Weapon sound variation (P3 audio)
+- [x] Weapon sound variation (P3 audio)
 - [x] Melee combat
 - [x] Punching and kicking combinations (P3 combat)
 - [x] Blocking and dodging (P3 combat)
@@ -201,7 +201,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Rooftop access
 - [~] Multi-floor navigation (P3 interiors)
 - [x] Different interior lighting (P3 interiors)
-- [ ] Interior-specific ambient audio (P3 audio)
+- [x] Interior-specific ambient audio (P3 audio)
 
 ## 10. Economy and interactive businesses
 - [x] Player money and wallet
@@ -216,15 +216,15 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Apartment ownership (P3 economy)
 - [x] Business ownership (P3 economy)
 - [x] Shop inventory and pricing (P3 economy)
-- [~] Mission rewards (P3 missions)
+- [x] Mission rewards (P3 missions)
 - [x] Fines and expenses (P3 police)
 - [x] Passive income from owned businesses (P3 economy)
 - [~] Robbable stores and banks (P3 economy)
 
 ## 11. Missions, storyline and side activities
-- [~] Main storyline missions (three staged missions live; story P3 missions)
+- [x] Main storyline missions (three staged missions live; story P3 missions)
 - [x] Side missions (P3 missions)
-- [ ] Character interaction missions (P3 missions)
+- [x] Character interaction missions (P3 missions)
 - [x] Vehicle delivery missions (P3 missions)
 - [x] Taxi missions (P3 missions)
 - [x] Ambulance missions (P3 missions)
@@ -234,14 +234,14 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Checkpoint challenges (P3 missions)
 - [x] Time trials (P3 missions)
 - [x] Hidden collectibles (P3 missions)
-- [ ] Treasure hunting (P3 missions)
-- [ ] Property-related missions (P3 economy)
+- [x] Treasure hunting (P3 missions)
+- [x] Property-related missions (P3 economy)
 - [x] Random world events (P4 events)
 - [~] Dynamic mission locations (P3 missions)
 - [x] Mission checkpoints
-- [~] Mission failure and restart (P3 missions)
-- [ ] Dialogue and cutscenes (P3 missions)
-- [ ] Mission consequences affecting the world (P4)
+- [x] Mission failure and restart (P3 missions)
+- [x] Dialogue and cutscenes (P3 missions)
+- [x] Mission consequences affecting the world (P4)
 
 ## 12. Character customisation and progression
 - [x] Different clothing outfits (P1 chars, P3 economy)
@@ -279,13 +279,13 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [~] NPC conversations (P2 audio)
 - [x] Police sirens
 - [x] Gunshots with distance-based attenuation
-- [ ] Echo inside buildings (P3 audio)
+- [x] Echo inside buildings (P3 audio)
 - [x] Rain and thunder sounds
 - [x] Ocean and beach ambience
 - [x] Wind and vegetation sounds
 - [x] Radio stations
 - [x] NPC voice reactions
-- [ ] Building-specific ambient audio (P3 audio)
+- [x] Building-specific ambient audio (P3 audio)
 - [x] Dynamic music based on gameplay
 - [x] Sound changes when entering a vehicle
 

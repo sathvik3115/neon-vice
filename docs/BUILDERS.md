@@ -134,6 +134,24 @@ Multiplayer rule: decide on the host, show everywhere. NPCs and vehicles spawned
 `game.vehicles` are already mirrored to guests. Anything else that guests must see goes through `sysSend`,
 `snapshot` and `restore`. A feature that only makes sense for the local player (camera, HUD) needs none of that.
 
+### Built in wave 4 (live since commit 413e972)
+
+| Thing | Where | Note to read |
+| --- | --- | --- |
+| Story: `game.story` (`begin`, `quit`, `skip`, `retry`, `run`, `done`, `flags`, `open`, `cinema.active`, `grant`), mission and scene script format, cast | `src/systems/story.js`, `story/`, `src/chars/cast.js`, `src/game/missionTexts.js`, `tools/story.mjs` | `story-handover.md` |
+| Interface: `hud.setZone`, `minimap.addArea`, map filters, weapon wheel, text fields with `strip`, previous save, statistics page | `src/ui/**` | `ui-handover.md` |
+| Sound: room beds, radio stations (`]` next, `[` previous), 71 new sound names with their triggers, mix and voice budget | `src/audio/**`, `src/systems/soundscape.js`, `soundscape/` | `audio-handover.md` |
+| Performance: `renderer.instances.add(scene, mesh, { far, reach })`, `game.room(job, patience)`, `world.addCollider`, `World.near`, system `settle()` and `warm()`, `renderer.height`, `QUALITY` caps, `helper.run` worker | `src/core/Instances.js`, `Post.js`, `bodies.js`, `helper.js`, `benchmark.js`, `src/world/Batches.js`, `src/game/Figures.js`, `tools/perf/` | `perf-handover.md` |
+
+Budget since wave 4: a street view at medium is about 100 to 150 draw calls and 180,000 to 290,000 triangles.
+New work may add about 15 calls and 25,000 triangles to a view and 0.3 ms script per frame. Hand an
+InstancedMesh to `renderer.instances` instead of adding it to the scene, and ask `game.room` before a job
+that could wait. Replace a collider by removing and adding it, never by writing into `world.colliders`.
+
+Names: districts, brands and people are our own. Use Neonport, Neon Point, Flamingo Beach, Palm Links,
+Coral Island, Pelican Island, Bayside International, Marlin Memorial Stadium and NVPD; take nothing from
+an existing game or a real company.
+
 ## Reporting
 
 End with: what works (and how you checked it), what does not, every file you touched, every hook you needed that
