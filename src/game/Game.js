@@ -16,6 +16,7 @@ import { Wanted } from './Wanted.js'
 import { WEAPONS, rayCapsule, rayBox } from './Weapons.js'
 import { createMission, MISSIONS, MODES } from './Missions.js'
 import { hashSeed } from '../chars/looks.js'
+import { BASES, fetchAsset } from '../core/assets.js'
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3()
 const _hit = {}
@@ -86,9 +87,15 @@ export class Game {
     // cars are not needed to start walking: fetch them behind the scenes
     this.carsReady = false
     this._carWaiters = []
-    loadCarCatalog('/cars/').then(() => { this.carsReady = true; for (const f of this._carWaiters.splice(0)) f() }).catch((e) => console.warn('[cars]', e.message))
+    const carsIn = () => { if (this.carsReady) return; this.carsReady = true; for (const f of this._carWaiters.splice(0)) f() }
+    const cars = (i, restart = false) => loadCarCatalog(BASES[i] + 'cars/', { restart }).then(carsIn).catch((e) => { if (i + 1 < BASES.length) return cars(i + 1); console.warn('[cars]', e.message) })
+    cars(0)
+    // a mirror that stalls rather than fails still must not block the cars
+    if (BASES.length > 1) setTimeout(() => { if (!this.carsReady) cars(BASES.length - 1, true) }, 20000)
     onProgress(0.9)
-    ui.minimap.setMap(this.world.baseUrl + manifest.map.file + '?v=' + manifest.v, { minX: manifest.map.minX, minZ: manifest.map.minZ, maxX: manifest.map.maxX, maxZ: manifest.map.maxZ })
+    fetchAsset(this.world.baseUrl + manifest.map.file + '?v=' + manifest.v, { as: 'blob' })
+      .then((b) => ui.minimap.setMap(URL.createObjectURL(b), { minX: manifest.map.minX, minZ: manifest.map.minZ, maxX: manifest.map.maxX, maxZ: manifest.map.maxZ }))
+      .catch((e) => console.warn('[map]', e.message))
     this.vehicles = new Vehicles(this)
     this.npcs = new NPCs(this)
     this.pickups = new Pickups(this)

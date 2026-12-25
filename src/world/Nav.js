@@ -1,6 +1,7 @@
 // Coarse top-down knowledge of the whole city (surface class + ground height on a 2 m grid),
 // available before any geometry is streamed in. Used for spawning, zones and AI wandering.
 import { SURF } from './World.js'
+import { fetchAsset } from '../core/assets.js'
 
 const ZONES = [
   ['Hyman Memorial Stadium', -1200, -1790, -620, -1370],
@@ -20,9 +21,11 @@ const ZONES = [
 export class Nav {
   async init(baseUrl, def, version = '') {
     this.def = def
+    const blob = await fetchAsset(baseUrl + def.file + (version ? '?v=' + version : ''), { as: 'blob' })
     const img = new Image()
-    img.src = baseUrl + def.file + (version ? '?v=' + version : '')
+    img.src = URL.createObjectURL(blob)
     await img.decode()
+    URL.revokeObjectURL(img.src)
     const cv = document.createElement('canvas')
     cv.width = def.w; cv.height = def.h
     const ctx = cv.getContext('2d', { willReadFrequently: true })

@@ -2,8 +2,10 @@
 import { BufferGeometry, BufferAttribute } from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { MeshoptDecoder } from 'meshoptimizer'
+import { fetchAsset } from '../core/assets.js'
 
 let strips = null
+let bases = ['/']
 
 async function gunzip(buf) {
   const ds = new DecompressionStream('gzip')
@@ -12,9 +14,7 @@ async function gunzip(buf) {
 }
 
 async function loadTile({ url, key }) {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`tile ${key}: HTTP ${res.status}`)
-  const raw = await gunzip(await res.arrayBuffer())
+  const raw = await gunzip(await fetchAsset(url, { bases }))
   await MeshoptDecoder.ready
   const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
   const headLen = dv.getUint32(0, true)
@@ -82,9 +82,7 @@ async function loadTile({ url, key }) {
 }
 
 async function loadStrip({ url, size, cols, n }) {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`strip: HTTP ${res.status}`)
-  const bmp = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  const bmp = await createImageBitmap(await fetchAsset(url, { bases, as: 'blob' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
   const cv = new OffscreenCanvas(bmp.width, bmp.height)
   const ctx = cv.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(bmp, 0, 0)
@@ -105,7 +103,7 @@ async function loadStrip({ url, size, cols, n }) {
 self.onmessage = async (e) => {
   const { id, type, payload } = e.data
   try {
-    if (type === 'init') { strips = payload.strips; self.postMessage({ id, ok: true }); return }
+    if (type === 'init') { strips = payload.strips; bases = payload.bases || bases; self.postMessage({ id, ok: true }); return }
     const [result, transfer] = type === 'tile' ? await loadTile(payload) : await loadStrip(payload)
     self.postMessage({ id, ok: true, result }, transfer)
   } catch (err) {

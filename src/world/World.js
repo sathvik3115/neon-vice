@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
+import { BASES, fetchAsset } from '../core/assets.js'
 
 export const SURF = { other: 0, road: 1, pave: 2, grass: 3, sand: 4, dirt: 5, water: 6, tarmac: 7 }
 
@@ -89,7 +90,7 @@ function makeWorldMaterial(arrayTex, cutout) {
 }
 
 export class World {
-  constructor(scene, { baseUrl = '/world/', lowTextures = false, workers = 3 } = {}) {
+  constructor(scene, { baseUrl = 'world/', lowTextures = false, workers = 3 } = {}) {
     this.scene = scene
     this.baseUrl = baseUrl
     this.lowTextures = lowTextures
@@ -110,10 +111,9 @@ export class World {
   }
 
   async init() {
-    const res = await fetch(this.baseUrl + 'manifest.json', { cache: 'no-cache' })
-    this.manifest = await res.json()
+    this.manifest = await fetchAsset(this.baseUrl + 'manifest.json', { as: 'json' })
     const m = this.manifest
-    await this.pool.broadcast('init', { strips: m.strips.map(s => ({ solid: s.solid, surf: s.surf })) })
+    await this.pool.broadcast('init', { bases: BASES, strips: m.strips.map(s => ({ solid: s.solid, surf: s.surf })) })
     this.strips = m.strips.map((s, id) => {
       const data = new Uint8Array(s.n * 4)
       for (let i = 0; i < s.n; i++) {

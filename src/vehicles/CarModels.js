@@ -52,7 +52,8 @@ function prepare(def, scene) {
   return { def, root, lamps, beacons, headlights: lampPositions(front), taillights: lampPositions(rear) }
 }
 
-export function loadCarCatalog(baseUrl = '/cars/') {
+export function loadCarCatalog(baseUrl = '/cars/', { restart = false } = {}) {
+  if (restart) loading = null
   loading ??= (async () => {
     const res = await fetch(baseUrl + 'cars.json')
     if (!res.ok) throw new Error(`Car catalog: HTTP ${res.status}`)
