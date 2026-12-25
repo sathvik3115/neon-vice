@@ -7,7 +7,7 @@ const at = (x0, x1, y0, y1, z0, z1, smax = 9, wide = 0) => b => b.s[0] >= wide &
 const tail = poly => [1, -1].map(s => ({ view: 'front', poly: poly.map(([x, y]) => [x * s, y]), z: [-2.3, -1.5], test: n => n[2] < 0.35 && n[1] < 0.8, from: ['paint', 'trim'], set: { group: 'lights_rear', tone: 'taillamp' } }))
 
 export const CARS = [
-  { id: 'pico', hip: [0.52, -0.1], rearHip: [0.55, -0.85], name: 'Pico Sprint', class: 'compact', ...full, body: 34, detail: 35, bodyTex: F('Detachbumperf15carpaintlod11'), length: 4.20, regions: tail([[0.56, 0.74], [0.95, 0.74], [0.95, 1.0], [0.62, 1.0]]), forcePaint: (c, n) => Math.abs(n[0]) > 0.6 && Math.abs(c[2]) < 0.95 && c[1] > 0.3 && c[1] < 0.75,
+  { id: 'pico', drop: [[0.8, 1.0, 0.72, 0.79]], hip: [0.52, -0.1], rearHip: [0.55, -0.85], name: 'Pico Sprint', class: 'compact', ...full, body: 34, detail: 35, bodyTex: F('Detachbumperf15carpaintlod11'), length: 4.20, regions: tail([[0.56, 0.74], [0.95, 0.74], [0.95, 1.0], [0.62, 1.0]]), forcePaint: (c, n) => Math.abs(n[0]) > 0.6 && Math.abs(c[2]) < 0.95 && c[1] > 0.3 && c[1] < 0.75,
     mass: 1080, topSpeed: 47, accel: 7.0, grip: 0.86, colors: ['#e8433f', '#f4f1e6', '#23b5a6', '#f6c445', '#3a6fd8'] },
   { id: 'regent', hip: [0.52, -0.1], rearHip: [0.54, -1.0], name: 'Regent Deluxe', class: 'sedan', ...full, body: 51, detail: 50, openGrille: true, detailTex: F('Detachdoorl40pivotcarinteriorlod11'), length: 5.13,
     mass: 1780, topSpeed: 45, accel: 5.4, grip: 0.76, colors: ['#8fb8d8', '#f2ead8', '#6b2436', '#2f3b4c', '#c9b48a'] },
@@ -16,7 +16,7 @@ export const CARS = [
     mass: 2050, topSpeed: 42, accel: 5.0, grip: 0.74, colors: ['#2e6e62', '#d9d2c0', '#9c4a2c', '#24344f', '#c7cdd4'] },
   { id: 'hauler', hip: [0.8, -0.12], seatX: 0.4, name: 'Hauler HD', class: 'van', pack: 'traffic', body: 12, shared: [], roles: {}, length: 5.2, wheelsFrom: 'palmetto', pickup: true,
     mass: 2150, topSpeed: 39, accel: 4.4, grip: 0.68, colors: ['#c94f3d', '#e9e2cf', '#3f7fb0', '#d8a13a', '#4b5a4a'] },
-  { id: 'stallion', hip: [0.5, -0.2], flip: true, name: 'Stallion Fury', class: 'muscle', ...full, body: 70, detail: 81, bodyTex: F('Detachhood45pivotblackplasticpieceslod11'), length: 4.78,
+  { id: 'stallion', drop: [[0.76, 0.96, 0.58, 0.78], [0.7, 1.08, 0.38, 0.47]], hip: [0.5, -0.2], flip: true, name: 'Stallion Fury', class: 'muscle', ...full, body: 70, detail: 81, bodyTex: F('Detachhood45pivotblackplasticpieceslod11'), length: 4.78,
     mass: 1640, topSpeed: 53, accel: 8.0, grip: 0.76, colors: ['#d8232a', '#141518', '#f2f0ea', '#1f55b5', '#f08a24'] },
   { id: 'riptide', hip: [0.5, -0.15], name: 'Riptide V8', class: 'muscle', ...full, body: 10, detail: 32, bodyTex: F('Chassiscarpaintlod131'), length: 4.84,
     mass: 1720, topSpeed: 52, accel: 7.8, grip: 0.78, colors: ['#f5b51e', '#2b59c3', '#e9e9ec', '#1b1c20', '#c2263a'] },
@@ -31,6 +31,8 @@ export const CARS = [
     mass: 1575, topSpeed: 62, accel: 11, grip: 0.98, colors: ['#ff6a13', '#8a3ffc', '#d4f02a', '#f3f3f3', '#101114'] },
   { id: 'police', hip: [0.53, 0], rearHip: [0.55, -0.9], name: 'Metro Interceptor', class: 'sedan', ...full, body: 69, detail: 2, length: 4.95, variant: 'police', livery: { roofZ: -0.25, doors: [-1.1, 0.95], belt: 0.98, rearBelt: 1.14 },
     mass: 1760, topSpeed: 52, accel: 7.4, grip: 0.86, colors: ['#f4f5f7'] },
-  { id: 'taxi', hip: [0.52, -0.1], rearHip: [0.54, -1.0], name: 'Sunset Cab', class: 'sedan', ...full, body: 51, detail: 50, openGrille: true, detailTex: F('Detachdoorl40pivotcarinteriorlod11'), length: 5.13, variant: 'taxi', livery: { roofZ: -0.3, doors: [-1.2, 1.2], stripe: 0.62 },
+  { id: 'taxi', budget: { paint: 7000 }, hip: [0.52, -0.1], rearHip: [0.54, -1.0], name: 'Sunset Cab', class: 'sedan', ...full, body: 51, detail: 50, openGrille: true, detailTex: F('Detachdoorl40pivotcarinteriorlod11'), length: 5.13, variant: 'taxi', livery: { roofZ: -0.3, doors: [-1.2, 1.2], stripe: 0.62 },
     mass: 1800, topSpeed: 44, accel: 5.2, grip: 0.76, colors: ['#f7b718'] },
+  { id: 'limo', stretch: { z: [-0.32, -0.28], by: 1.5 }, budget: { trim: 5000, paint: 7400 }, hip: [0.52, 0.65], rearHip: [0.54, -1.75], name: 'Regent Grand Limousine', class: 'service', service: 'limo', ...full, body: 51, detail: 50, openGrille: true, detailTex: F('Detachdoorl40pivotcarinteriorlod11'), length: 5.13, variant: 'limo',
+    mass: 2450, topSpeed: 43, accel: 4.2, grip: 0.7, colors: ['#101114', '#f4f1e6', '#e8a0bf'] },
 ]

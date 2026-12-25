@@ -1,17 +1,22 @@
 // Audition page for src/audio, and the offline checks run by src/audio/check.mjs (window.__audioCheck).
 import { AudioSystem, createAudio } from '../../src/audio/Audio.js'
-import { PUBLIC_NAMES, SOUNDS, bank } from '../../src/audio/oneshots.js'
+import { PUBLIC_NAMES, SOUNDS, ROUTE, bank } from '../../src/audio/oneshots.js'
+import { NEW_NAMES } from '../../src/audio/more.js'
+import { BARKS, barkClip } from '../../src/audio/voices.js'
+import { PLACES } from '../../src/audio/places.js'
 import { PROFILES } from '../../src/audio/engine.js'
 import { STATIONS, StationPlayer, compose, SONG_BARS } from '../../src/audio/radio.js'
 import { createMixer } from '../../src/audio/mixer.js'
 
-const TOP = { compact: 47, sedan: 45, suv: 42, van: 39, muscle: 53, sport: 56, hyper: 62 }
+const TOP = { compact: 47, sedan: 45, suv: 42, van: 39, muscle: 53, sport: 56, hyper: 62, bike: 58, diesel: 31, outboard: 27, truck: 31, bus: 27, boat: 27, heli: 48 }
+const KINDS = ['bike', 'truck', 'bus', 'boat', 'heli']
 
 // a stand-in for the Game object, holding only what the audio module reads
 function fakeGame() {
   const player = { alive: true, wanted: 0, vehicle: null, pos: { x: 0, y: 0, z: 0 } }
-  const g = { player, camera: { matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 2, 6, 1] } }, carControl: { throttle: 0, steer: 0, handbrake: false }, vehicles: { list: [] }, nav: { sea: 999, surfAt(x) { return x > this.sea ? 255 : 1 } }, sky: { night: 0 } }
-  g.car = (cls, over = {}) => ({ speed: 0, slip: 0, grounded: true, wrecked: false, sirenOn: false, surf: 1, driver: player, def: { class: cls, topSpeed: TOP[cls] }, pos: { x: 0, y: 0, z: 0 }, ...over })
+  const g = { player, camera: { matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 2, 6, 1] } }, carControl: { throttle: 0, steer: 0, handbrake: false }, vehicles: { list: [] }, nav: { sea: 999, surfAt(x) { return x > this.sea ? 255 : 1 } }, sky: { night: 0 }, npcs: { list: [] }, local: { breath: 1 },
+    weather: { state: 'clear', rain: 0, wetness: 0, wind: { x: 0, y: 0, z: 0 } }, roof: 0, world: { raycast: (o, d, max, out) => (g.roof ? Object.assign(out || {}, { distance: g.roof }) : null) } }
+  g.car = (cls, over = {}) => ({ speed: 0, slip: 0, grounded: true, wrecked: false, sirenOn: false, surf: 1, driver: player, def: { class: cls, kind: KINDS.includes(cls) ? cls : undefined, topSpeed: TOP[cls] }, pos: { x: 0, y: 0, z: 0 }, ...over })
   return g
 }
 
@@ -35,20 +40,39 @@ for (const n of PUBLIC_NAMES) {
   else shots.append(button(n, () => fire(n)))
 }
 const fire = (n, o = {}) => audio.play(n, S.distance ? { ...o, pos: { x: S.distance * 0.5, y: 2, z: 6 - S.distance * 0.866 } } : o)
-let burst = null
-const cls = el('select'); for (const c in PROFILES) cls.append(el('option', { value: c, textContent: c }))
+let burst = null, voiceNo = 0
+const extra = el('div')
+for (const n of NEW_NAMES) {
+  if (n === 'bark' || n === 'glass' || n === 'metal') continue
+  extra.append(button(n, () => fire(n)))
+}
+for (const [n, o] of [['glass', { size: 'small' }], ['glass', { size: 'large' }], ['metal', { weight: 'light' }], ['metal', { weight: 'heavy' }], ['raceStart', { step: 3 }], ['raceStart', { step: 0 }], ['step', { wet: true }], ['step', { surf: 6 }], ...KINDS.slice(0, 4).map((kind) => ['horn', { kind }])]) extra.append(button(n + ' ' + (o.wet ? 'wet' : o.surf === 6 ? 'water' : Object.values(o)[0]), () => fire(n, o)))
+const speech = el('div'); for (const kind in BARKS) speech.append(button(kind, () => fire('bark', { kind, voice: voiceNo })))
+const held = el('div'), handles = {}
+for (const n of ['fire', 'scrape', 'spray', 'elevator', 'crowd', 'club', 'bubbles']) held.append(toggle(n, (on) => { if (on) handles[n] = audio.play(n, { loop: true, pos: S.distance ? { x: S.distance * 0.5, y: 2, z: 6 - S.distance * 0.866 } : undefined }); else handles[n]?.stop() }))
+const where = el('select'); for (const n in PLACES) if (n !== 'underwater') where.append(el('option', { value: n, textContent: n }))
+where.onchange = () => audio.setEnvironment(where.value)
+const people = (n) => { game.npcs.list = Array.from({ length: n }, (_, i) => ({ alive: true, pos: { x: Math.sin(i * 2.4) * (5 + i * 0.6), y: 0, z: 6 + Math.cos(i * 2.4) * (5 + i * 0.6) } })) }
+const cls = el('select'); for (const c of [...Object.keys(PROFILES).filter((k) => k !== 'diesel' && k !== 'outboard' && k !== 'bike'), ...KINDS]) cls.append(el('option', { value: c, textContent: c }))
 cls.value = 'sport'
 const seat = toggle('In car', (on) => { game.player.vehicle = on ? game.car(cls.value) : null })
 cls.onchange = () => { if (game.player.vehicle) game.player.vehicle = game.car(cls.value) }
 const station = el('strong'), meter = el('i')
 const cop = game.car('sedan', { driver: {}, sirenOn: true, pos: { x: 40, y: 0, z: -30 } })
 const traffic = [0, 1, 2].map((i) => game.car(['sedan', 'van', 'sport'][i], { driver: {}, speed: 14 + i * 4, pos: { x: 0, y: 0, z: 0 }, phase: i * 2.1 }))
+const bird = game.car('heli', { driver: {}, speed: 25, pos: { x: 0, y: 30, z: 0 } })
 const report = el('pre')
 document.getElementById('app').append(
   card('One-shots', slider('Distance m', 0, 300, 0, 5, (v) => { S.distance = v }), shots, toggle('Hold SMG fire', (on) => { clearInterval(burst); if (on) burst = setInterval(() => fire('smg'), 82) })),
-  card('Car', cls, ' ', seat, toggle('Drive itself', (on) => { S.auto = on }), toggle('Handbrake', (on) => { game.carControl.handbrake = on }), toggle('Off road', (on) => { if (game.player.vehicle) game.player.vehicle.surf = on ? 3 : 1 }),
+  card('Places, props, movement and menus', extra),
+  card('Voices', slider('Voice', 0, 23, 0, 1, (v) => { voiceNo = v }), speech, el('p', { textContent: 'Even numbers are men, odd numbers are women.' })),
+  card('Held sounds', held),
+  card('Weather', slider('Rain', 0, 1, 0, 0.05, (v) => { game.weather.rain = v }), slider('Wetness', 0, 1, 0, 0.05, (v) => { game.weather.wetness = v }), slider('Wind m/s', 0, 22, 0, 1, (v) => { game.weather.wind.x = v }), toggle('Under a roof', (on) => { game.roof = on ? 3 : 0 }), button('Thunder near', () => audio.play('thunder', { pos: { x: 90, y: 200, z: -80 } })), button('Thunder far', () => audio.play('thunder', { pos: { x: 600, y: 200, z: -600 }, volume: 0.6 }))),
+  card('Places', where, ' ', slider('Club depth', 0, 1, 1, 0.05, (v) => audio.setEnvironment(where.value, { depth: v })), toggle('Swim underwater', (on) => { game.player.vis = { state: { swim: on ? 2 : 0 } } }), slider('Breath', 0, 1, 1, 0.05, (v) => { game.local.breath = v }), slider('People near', 0, 40, 0, 1, people)),
+  card('Car', cls, ' ', seat, toggle('Drive itself', (on) => { S.auto = on }), toggle('Handbrake', (on) => { game.carControl.handbrake = on }), toggle('Indicator', (on) => { if (game.player.vehicle) game.player.vehicle.indicator = on ? 1 : 0 }), toggle('Police radio', (on) => { if (game.player.vehicle) game.player.vehicle.beacon = on }), toggle('Off road', (on) => { if (game.player.vehicle) game.player.vehicle.surf = on ? 3 : 1 }),
     slider('Speed m/s', -15, 62, 0, 1, (v) => { S.speed = v }), slider('Throttle', -1, 1, 0, 0.05, (v) => { S.throttle = v }), slider('Slip m/s', 0, 16, 0, 0.5, (v) => { S.slip = v })),
   card('World', toggle('Beach', (on) => { game.nav.sea = on ? 12 : 999 }), toggle('Night', (on) => { game.sky.night = on ? 1 : 0 }), toggle('Police siren', (on) => { game.vehicles.list = game.vehicles.list.filter((v) => v !== cop).concat(on ? cop : []) }), toggle('Traffic', (on) => { game.vehicles.list = game.vehicles.list.filter((v) => !traffic.includes(v)).concat(on ? traffic : []) }),
+    toggle('Helicopter', (on) => { game.vehicles.list = game.vehicles.list.filter((v) => v !== bird).concat(on ? bird : []) }),
     button('stopAll', () => { audio.stopAll(); running = false }), button('Resume updates', () => { running = true }), slider('Wanted', 0, 5, 0, 1, (v) => { game.player.wanted = v })),
   card('Radio (plays while in car)', el('p', {}, 'Station: ', station), button('Next station', () => audio.radio.next()), toggle('Radio without car', (on) => { running = !on; if (on) { audio.stopAll(); audio.radio.on() } else audio.radio.off() })),
   card('Volume', slider('Master', 0, 1, 0.8, 0.05, (v) => audio.setVolumes({ master: v })), slider('Effects', 0, 1, 0.9, 0.05, (v) => audio.setVolumes({ sfx: v })), slider('Music', 0, 1, 0.6, 0.05, (v) => audio.setVolumes({ music: v })), el('div', { id: 'meter' }, meter)),
@@ -62,7 +86,7 @@ const frame = () => {
   if (v) {
     if (S.auto) { const c = T % 22; game.carControl.throttle = c < 14 ? 1 : c < 16 ? 0 : -1; v.speed += c < 14 ? 8 * (1 - (v.speed / v.def.topSpeed) ** 1.5) * dt : -(c < 16 ? 2 : 11) * dt; v.speed = Math.max(0, v.speed); v.slip = c > 9 && c < 11 ? 9 : 0 } else { v.speed = S.speed; v.slip = S.slip; game.carControl.throttle = S.throttle }
   }
-  const a = T * 0.5; cop.pos.x = Math.sin(a) * 60; cop.pos.z = Math.cos(a) * 45
+  const a = T * 0.5; cop.pos.x = Math.sin(a) * 60; cop.pos.z = Math.cos(a) * 45; bird.pos.x = Math.sin(a * 0.6) * 130; bird.pos.z = Math.cos(a * 0.6) * 130
   for (const c of traffic) { c.pos.x = ((T * c.speed + c.phase * 40) % 160) - 80; c.pos.z = -4 - c.phase }
   if (running) audio.update(dt, game)
   station.textContent = audio.radio.stationName ?? 'Radio off'
@@ -101,20 +125,21 @@ function centroid(buf, from = 0, n = 8192) {
 
 // one sound through the whole system, fired once the compressors have settled
 const LEAD = 0.25
-async function single(seconds, fn) {
+async function single(seconds, fn, need = []) {
   const c = new OfflineAudioContext(2, Math.ceil((seconds + LEAD) * R), R), sys = new AudioSystem()
-  sys.offline = true; sys.vol = { master: 1, sfx: 1, music: 1 }; sys.prepare(); await sys.bank.ready; sys.open(c)
+  sys.offline = true; sys.vol = { master: 1, sfx: 1, music: 1 }; sys.prepare(); await sys.bank.ready; await Promise.all(need.map((n) => sys.bank.want(n))); sys.open(c)
   c.suspend(LEAD).then(() => { fn(sys); c.resume() })
   return c.startRendering()
 }
 
 // runs a scripted match through the whole system inside an OfflineAudioContext
-async function scene(seconds, script, { volumes = { master: 1, sfx: 1, music: 1 }, radio = 0 } = {}) {
+const QUIET = { radio: 3 }
+async function scene(seconds, script, { volumes = { master: 1, sfx: 1, music: 1 }, radio = 0, need = [] } = {}) {
   const c = new OfflineAudioContext(2, Math.ceil(seconds * R), R), sys = new AudioSystem()
   sys.offline = true; sys.vol = volumes; sys.prepare(); sys.open(c); sys.dial.pos = radio
-  await sys.bank.ready
+  await sys.bank.ready; await Promise.all(need.map((n) => sys.bank.want(n)))
   const g = fakeGame(), STEP = 1 / 40
-  const tick = (t) => { script(sys, g, t, STEP); sys.dial.tick(0.3) }
+  const tick = (t) => { script(sys, g, t, STEP); sys.sequence(0.3) }
   for (let k = 1; k * STEP < seconds; k++) { const at = k * STEP; c.suspend(at).then(() => { try { tick(at) } catch (e) { sys.error = e } c.resume() }) }
   tick(0)
   const buf = await c.startRendering()
@@ -123,7 +148,31 @@ async function scene(seconds, script, { volumes = { master: 1, sfx: 1, music: 1 
   return buf
 }
 
-const GROUPS = ['shots', 'distance', 'radio', 'engines', 'world', 'mix', 'safety']
+// a stretch of a longer render
+const cut = (buf, a, b) => { const o = new AudioBuffer({ length: Math.round((b - a) * R), numberOfChannels: 2, sampleRate: R }); for (const c of [0, 1]) o.copyToChannel(buf.getChannelData(c).slice(Math.round(a * R), Math.round(b * R)), c); return o }
+// average level in dB above and below a corner, to tell muffled from open
+function split(buf, hz) {
+  const d = buf.getChannelData(0), k = 1 - Math.exp((-2 * Math.PI * hz) / R); let a = 0, b = 0, lo = 0, hi = 0
+  for (const x of d) { a += (x - a) * k; b += (a - b) * k; lo += b * b; hi += (x - b) ** 2 }
+  return { lo: 10 * Math.log10(lo / d.length + 1e-12), hi: 10 * Math.log10(hi / d.length + 1e-12) }
+}
+// median pitch of a voice clip by autocorrelation
+function pitchOf(buf) {
+  const d = buf.getChannelData(0), sr = buf.sampleRate, W = 960, all = []
+  let top = 0; for (const x of d) top = Math.max(top, Math.abs(x))
+  for (let i = 0; i + W * 2 < d.length; i += 480) {
+    let e = 0; for (let j = 0; j < W; j++) e += d[i + j] ** 2
+    if (Math.sqrt(e / W) < top * 0.12) continue
+    let best = 0, lag = 0; const c = []
+    for (let l = Math.floor(sr / 520); l < sr / 65; l++) { let s = 0, q = 0; for (let j = 0; j < W; j += 2) { s += d[i + j] * d[i + j + l]; q += d[i + j + l] ** 2 } c[l] = s / Math.sqrt((e / 2) * q + 1e-9); if (c[l] > best) { best = c[l]; lag = l } }
+    // take the shortest lag that is nearly as good, to avoid landing an octave low
+    for (let l = Math.floor(sr / 520); l < lag; l++) if (c[l] > best * 0.93 && c[l] >= (c[l - 1] || 0) && c[l] >= (c[l + 1] || 0)) { lag = l; break }
+    if (best > 0.55) all.push(sr / lag)
+  }
+  return all.sort((a, b) => a - b)[all.length >> 1] || 0
+}
+
+const GROUPS = ['shots', 'more1', 'more2', 'more3', 'voices', 'weather', 'places', 'held', 'music', 'distance', 'radio', 'engines', 'vehicles', 'world', 'mix', 'safety']
 // runs the named groups; check.mjs gives each its own page so they render side by side
 async function check(groups = GROUPS, onBuffer = async () => {}) {
   const want = (g) => groups.includes(g)
@@ -141,7 +190,7 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
 
   const b = await bank().ready
   if (want('shots')) {
-  that('every sound rendered', Object.keys(SOUNDS).every((n) => b.get(n)?.length === SOUNDS[n].n) && !b.error, `${[...b.values()].flat().length} buffers, ${(([...b.values()].flat().reduce((s, x) => s + x.length * x.numberOfChannels * 4, 0)) / 1e6).toFixed(1)} MB${b.error ? ' ' + b.error : ''}`)
+  that('every sound rendered', (await b.all(), Object.keys(SOUNDS).every((n) => b.get(n)?.length === (SOUNDS[n].n || 1))) && !b.error, `${[...b.values()].flat().length} buffers, ${(([...b.values()].flat().reduce((s, x) => s + x.length * x.numberOfChannels * 4, 0)) / 1e6).toFixed(1)} MB${b.error ? ' ' + b.error : ''}`)
 
   head('One-shots, centred, all volumes at 1, through the master chain')
   for (const n of PUBLIC_NAMES) {
@@ -151,6 +200,124 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
       await row(n + (s === null ? '' : ` surf ${s}`), await single((SOUNDS[n] || SOUNDS['step:' + id]).dur + 0.4, (sys) => sys.play(n, s === null ? undefined : { surf: s })))
     }
   }
+  }
+
+  const part = ['more1', 'more2', 'more3'].findIndex(want)
+  if (part >= 0) {
+    if (!part) head('Places, props, movement, animals, races and menus')
+    const list = [...NEW_NAMES.filter((n) => !['bark', 'thunder', 'club', 'glass', 'metal'].includes(n)).map((n) => [n, {}]), ['glass', { size: 'small' }], ['glass', { size: 'large' }], ['metal', { weight: 'light' }], ['metal', { weight: 'heavy' }],
+      ['raceStart', { step: 3 }], ['raceStart', { step: 0 }], ['step', { wet: true }], ['step', { surf: 6 }], ['horn', { kind: 'truck' }], ['horn', { kind: 'boat' }], ['horn', { kind: 'bike' }], ['heart', {}], ['slap', {}], ['indicatorOn', {}], ['indicatorOff', {}]]
+    for (const [i, [n, o]] of list.entries()) {
+      if (i % 3 !== part) continue
+      const id = ROUTE[n] ? ROUTE[n](o) : n
+      if (!SOUNDS[id]) { that(n, false, 'no such sound'); continue }
+      await row([n, ...Object.values(o)].join(' '), await single(Math.min(SOUNDS[id].dur, 16) + 0.4, (sys) => sys.play(n, o), [id]), { min: 0.03 })
+    }
+  }
+
+  if (want('voices')) {
+    head('Voices')
+    for (const kind in BARKS) { await Promise.all([0, 1, 2, 3].flatMap((v) => [0, 1].map((k) => barkClip(kind, v, k).ready))); await row('bark ' + kind, await single(BARKS[kind][2] + 0.4, (sys) => sys.play('bark', { kind, voice: 2 }))) }
+    const f0 = []
+    for (let v = 0; v < 24; v++) f0.push(pitchOf(await barkClip('chat', v, 0).ready))
+    const men = f0.filter((_, i) => !(i & 1)).sort((a, z) => a - z), women = f0.filter((_, i) => i & 1).sort((a, z) => a - z), mid = (a) => a[a.length >> 1]
+    that('women are pitched above men', mid(women) > mid(men) * 1.4 && women[2] > men[9], `men ${Math.round(men[0])} to ${Math.round(men[11])} Hz, women ${Math.round(women[0])} to ${Math.round(women[11])} Hz`)
+    that('people do not share one voice', new Set(f0.map((x) => Math.round(x / 4))).size >= 12, `${new Set(f0.map((x) => Math.round(x / 4))).size} distinct pitches among 24`)
+    let n = 0
+    await single(0.2, (sys) => { for (let i = 0; i < 40; i++) sys.play('bark', { kind: 'chat', voice: i % 4, pos: { x: i, y: 0, z: 0 } }); n = sys.voices.length }); that('a crowd shouting stays within its voice limit', n <= 5, `${n} at once`)
+  }
+
+  if (want('weather')) {
+    head('Weather')
+    const sky = (o, secs = 4) => scene(secs, (sys, g, t, dt) => { Object.assign(g.weather, { rain: o.rain || 0, wetness: o.wet || 0 }); g.weather.wind.x = o.wind || 0; g.roof = o.roof || 0; if (o.car) { g.player.vehicle ||= g.car('sedan', { speed: o.speed || 0 }) } sys.update(dt, g) }, QUIET)
+    const L = async (o) => { const x = cut(await sky(o), 2, 4); return { ...stats(x), ...split(x, 1800) } }
+    await row('light rain', await sky({ rain: 0.3, wet: 0.5 }), { min: 0.02 }); await row('downpour and gale', await sky({ rain: 1, wet: 1, wind: 18 }))
+    const [dry, light, hard, roof, car, windy] = await Promise.all([{}, { rain: 0.25 }, { rain: 1 }, { rain: 1, roof: 3 }, { rain: 1, car: 1 }, { wind: 16 }].map(L))
+    that('rain follows its intensity', light.hi > dry.hi + 4 && hard.hi > light.hi + 4, `highs ${[dry, light, hard].map((x) => f(x.hi)).join(' / ')} dB dry, light, hard`)
+    that('a roof dulls the rain', roof.hi < hard.hi - 5, `${f(roof.hi)} against ${f(hard.hi)} dB of highs`)
+    that('rain is duller again in a car', car.hi < hard.hi - 6, `${f(car.hi)} dB of highs`)
+    that('wind is heard', windy.rms > dry.rms + 4, `${f(windy.rms)} against ${f(dry.rms)} dB`)
+    const [dryRoad, wetRoad] = await Promise.all([{ car: 1, speed: 26 }, { car: 1, speed: 26, wet: 1 }].map(L))
+    that('tyres hiss on a wet road', wetRoad.hi > dryRoad.hi + 2, `${f(wetRoad.hi)} against ${f(dryRoad.hi)} dB of highs`)
+    const claps = []
+    for (const [n, pos] of [['near', { x: 90, y: 60, z: -80 }], ['near again', { x: 90, y: 60, z: -80 }], ['far', { x: 500, y: 200, z: -600 }]]) { const x = await single(9, (sys) => sys.play('thunder', { pos, volume: 1 })); claps.push(x); await row('thunder ' + n, x, { min: 0.03 }) }
+    const [p, q] = claps.map((x) => x.getChannelData(0)); let pq = 0, pp = 0, qq = 0; for (let i = 0; i < p.length; i++) { pq += p[i] * q[i]; pp += p[i] * p[i]; qq += q[i] * q[i] }
+    that('no two thunderclaps are the same', Math.abs(pq / Math.sqrt(pp * qq)) < 0.5, `correlation ${(pq / Math.sqrt(pp * qq)).toFixed(2)}`)
+    that('thunder keeps rolling', stats(cut(claps[0], 4, 6)).rms > -55, `${f(stats(cut(claps[0], 4, 6)).rms)} dB four seconds in`)
+    let ids = []
+    await single(0.2, (sys) => { sys.wet = 1; sys.play('step', { surf: 1 }); ids = sys.voices.map((v) => v.id) }); that('steps splash when the ground is wet', ids.includes('step:wet'), ids.join(', '))
+    await single(0.2, (sys) => { sys.wet = 1; sys.covered = true; sys.play('step', { surf: 1 }); ids = sys.voices.map((v) => v.id) }); that('steps stay dry under cover', !ids.includes('step:wet'), ids.join(', '))
+  }
+
+  if (want('places')) {
+    head('Places')
+    const shot = (env, d, name = 'rifle') => scene(2.6, (sys, g, t, dt) => { sys.setEnvironment(env); sys.update(dt, g); if (Math.abs(t - 1.2) < 0.012) { const rnd = Math.random; Math.random = () => 0.5; sys.play(name, { pos: { x: 0, y: 2, z: 6 - d } }); Math.random = rnd } }, { radio: 3, volumes: { master: 1, sfx: 1, music: 0 } })
+    const far = {}, close = {}
+    for (const e of ['street', 'interior', 'hall', 'club']) { far[e] = split(cut(await shot(e, 70), 1.15, 2.2), 1500); if (e !== 'club') close[e] = split(cut(await shot(e, 4, 'door'), 1.45, 2.5), 300) }
+    for (const e of ['interior', 'hall', 'club']) that(`${e}: a shot outside is muffled`, far[e].hi < far.street.hi - 10, `${f(far[e].hi)} against ${f(far.street.hi)} dB of highs in the street`)
+    that('hall rings longer than a room', close.hall.hi > close.interior.hi + 3, `tail ${f(close.hall.hi)} against ${f(close.interior.hi)} dB`)
+    let hearts = 0, bub = 0
+    const water = await scene(6, (sys, g, t, dt) => { g.weather.rain = 1; g.local.breath = Math.max(0, 1 - t / 5); g.player.vis = { state: { swim: t > 1.5 ? 2 : 0 } }; sys.update(dt, g); if (sys.voices.some((v) => v.id === 'heart')) hearts++; if (sys.bubbles?.playing) bub++; if (t < 1.4 && hearts) hearts = -999 }, { ...QUIET, need: ['bubbles', 'heart'] })
+    await row('going under, breath running out', water, { min: 0.02 })
+    that('water swallows the highs', split(cut(water, 2.5, 4), 1500).hi < split(cut(water, 0.5, 1.4), 1500).hi - 12, `${f(split(cut(water, 2.5, 4), 1500).hi)} against ${f(split(cut(water, 0.5, 1.4), 1500).hi)} dB of highs`)
+    that('bubbles below, heartbeat only when breath is low', bub > 60 && hearts > 10, `heart in ${hearts} of 240 ticks`)
+    const door = await scene(9, (sys, g, t, dt) => { if (t === 0) sys.play('club', { loop: true, pos: { x: 0, y: 2, z: -6 } }); if (t > 4) sys.setEnvironment('club'); sys.update(dt, g) }, { radio: 3, volumes: { master: 1, sfx: 0, music: 1 } })
+    await row('walking into the club', door)
+    const co = split(cut(door, 2, 4), 900), ci = split(cut(door, 7, 9), 900)
+    that('club music opens up inside', ci.hi > co.hi + 14 && ci.lo > co.lo, `highs ${f(co.hi)} dB outside, ${f(ci.hi)} dB inside`)
+  }
+
+  if (want('held')) {
+    head('Held sounds')
+    for (const n of ['fire', 'scrape', 'spray', 'elevator', 'crowd']) {
+      let h = null, was = false, id = ROUTE[n] ? ROUTE[n]({ loop: true }) : n
+      const x = await scene(4, (sys, g, t, dt) => { if (t === 0) h = sys.play(n, { loop: true, pos: { x: 2, y: 1, z: 3 } }); sys.update(dt, g); if (t > 1 && t < 1.5) was = h.playing; if (Math.abs(t - 2) < 0.012) h.stop() }, { ...QUIET, need: [id] })
+      const on = stats(cut(x, 1, 2)), off = stats(cut(x, 3, 4)); that(`${n} holds, then stops`, was && !h.playing && on.rms > off.rms + 3 && !on.bad, `${f(on.rms)} dB held, ${f(off.rms)} dB after`); await onBuffer('held ' + n, x)
+    }
+    let most = 0, left = -1
+    await scene(2, (sys, g, t, dt) => { if (t === 0) for (let i = 0; i < 60; i++) sys.play('fire', { loop: true, pos: { x: i, y: 0, z: 0 } }); sys.update(dt, g); most = Math.max(most, [...sys.loops.values()].filter((l) => l.voice).length); if (t > 1.5) { sys.stopAll(); left = sys.loops.size } }, QUIET)
+    that('sixty fires stay within the limit and stopAll clears them', most <= 10 && most > 5 && left === 0, `${most} sounding, ${left} left`)
+    let same = false, pos = { x: 0, y: 0, z: 0 }
+    await single(0.2, (sys) => { const a = sys.play('fire', { loop: true, pos }), z = sys.play('fire', { loop: true, pos }); same = a === z && sys.loops.size === 1; sys.play('rain', { loop: true, volume: 1 }); same &&= sys.loops.size === 1; sys.play('spray', { loop: true }); sys.play('spray', { loop: true, volume: 0 }); same &&= sys.loops.size === 1 }); that('asking twice for one place gives one loop, volume 0 ends it', same)
+    const folk = async (n, cars) => split(cut(await scene(5, (sys, g, t, dt) => { if (t === 0) { g.npcs.list = Array.from({ length: n }, (_, i) => ({ alive: true, pos: { x: Math.sin(i) * (4 + i / 3), y: 0, z: 6 + Math.cos(i) * (4 + i / 3) } })); g.vehicles.list = Array.from({ length: cars }, (_, i) => g.car('sedan', { driver: null, speed: 14, pos: { x: Math.sin(i) * 45, y: 0, z: Math.cos(i) * 45 } })) } sys.update(dt, g) }, { ...QUIET, need: ['murmur'] }), 3, 5), 300)
+    const none = await folk(0, 0), few = await folk(5, 0), many = await folk(30, 0), jam = await folk(0, 14)
+    that('crowd murmur grows with the crowd', few.hi > none.hi + 1 && many.hi > few.hi + 3, `${[none, few, many].map((x) => f(x.hi)).join(' / ')} dB for 0, 5, 30 people`)
+    that('traffic bed follows moving cars', jam.hi > none.hi + 4, `${f(jam.hi)} against ${f(none.hi)} dB`)
+  }
+
+  if (want('music')) {
+    head('Music on foot')
+    const run = async (o, secs = 9) => { let heat = 0, calls = [], player = false; const x = await scene(secs, (sys, g, t, dt) => { if (t === 0) { const real = sys.play.bind(sys); sys.play = (n, p) => { calls.push(n); return real(n, p) } } g.ui = { settings: { get: () => o.setting } }; if (o.car) { g.player.vehicle ||= g.car('sedan') } g.player.wanted = o.wanted && t > 1 && t < (o.until || 99) ? o.wanted : 0; if (o.shots && t > 1 && Math.round(t * 40) % 8 === 0) sys.play('smg', { pos: { x: 12, y: 1, z: 0 } }); sys.update(dt, g); heat = sys.score?.heat || 0; player ||= !!sys.score?.player }, { volumes: o.volumes, radio: 3, need: ['chaseStart', 'chaseLost'] }); return { x, heat, calls, player } }
+    const calm = await run({}), hot = await run({ wanted: 4 }), low = await run({ wanted: 1 }), off = await run({ wanted: 4, setting: false }), car = await run({ wanted: 4, car: 1 }), shot = await run({ shots: 1 }), lost = await run({ wanted: 3, until: 6 }), mute = await run({ wanted: 4, volumes: { master: 1, sfx: 1, music: 0 } })
+    that('silent when nothing is wrong', !calm.player && !calm.calls.includes('chaseStart'))
+    await row('four stars on foot', hot.x)
+    const h = stats(cut(hot.x, 6, 9)).rms, l = stats(cut(low.x, 6, 9)).rms, c = stats(cut(calm.x, 6, 9)).rms
+    that('tension rises with the stars', h > l + 2 && l > c + 1, `${[c, l, h].map((x) => f(x)).join(' / ')} dB for 0, 1, 4 stars`)
+    that('chase stinger, and another when they lose you', hot.calls.filter((n) => n === 'chaseStart').length === 1 && !hot.calls.includes('chaseLost') && lost.calls.includes('chaseLost'), lost.calls.join(', '))
+    that('gunfire near the player is enough', shot.player)
+    that('dynamicMusic off keeps it silent', !off.player && !off.calls.includes('chaseStart'))
+    that('the radio has the car to itself', !car.player)
+    that('obeys the music volume', Math.abs(stats(cut(mute.x, 6, 9)).rms - c) < 1.5, `${f(stats(cut(mute.x, 6, 9)).rms)} dB with music at 0`)
+  }
+
+  if (want('vehicles')) {
+    head('Bikes, trucks, boats and helicopters')
+    const heard = (o, script) => { const calls = []; let car = null; return scene(o.secs || 6, (sys, g, t, dt) => { if (t === 0) { const real = sys.play.bind(sys); sys.play = (n, p) => { calls.push(n); return real(n, p) } } if (!car) { car = g.car(o.kind, { driver: null, ...o.car }); if (o.other) { car.driver = {}; g.vehicles.list = [car] } else { car.driver = g.player; g.player.vehicle = car } } script?.(car, g, t, dt, sys); sys.update(dt, g) }, { ...QUIET, need: ['heli:rotor', 'heli:turbine'] }).then((x) => ({ x, calls })) }
+    const heli = await heard({ kind: 'heli', secs: 9 }, (c, g, t) => { g.carControl.throttle = t < 6 ? 0 : 1; c.speed = t < 6 ? 0 : (t - 6) * 6 })
+    await row('helicopter, start up and lift', heli.x)
+    that('rotor spools up', stats(cut(heli.x, 5, 6)).rms > stats(cut(heli.x, 0.3, 1)).rms + 5, `${f(stats(cut(heli.x, 0.3, 1)).rms)} to ${f(stats(cut(heli.x, 5, 6)).rms)} dB`)
+    let rate = []
+    await heard({ kind: 'heli', secs: 8, car: { speed: 20 } }, (c, g, t, dt, sys) => { g.carControl.throttle = t < 4 ? 0 : 1; const v = sys.world?.heli.r1?.v; if (t > 3.8 && !rate[0]) rate[0] = v; rate[1] = v }); that('rotor pitch follows the throttle', rate[1] > rate[0] * 1.1, `rate ${rate.map((x) => x?.toFixed(2)).join(' to ')}`)
+    await row('helicopter overhead', (await heard({ kind: 'heli', other: 1, car: { speed: 30, pos: { x: -120, y: 30, z: 0 } } }, (c, g, t) => { c.pos.x = -120 + t * 40 })).x)
+    await row('saloon passing', (await heard({ kind: 'sedan', other: 1, car: { speed: 25 } }, (c, g, t) => { c.pos.x = -75 + t * 25 })).x, { min: 0.03 })
+    await row('motorcycle passing', (await heard({ kind: 'bike', other: 1, car: { speed: 25 } }, (c, g, t) => { c.pos.x = -75 + t * 25 })).x, { min: 0.03 })
+    await row('boat passing', (await heard({ kind: 'boat', other: 1, car: { speed: 15 } }, (c, g, t) => { c.pos.x = -45 + t * 15 })).x, { min: 0.03 })
+    const truck = await heard({ kind: 'truck', car: { speed: 14 } }, (c, g, t, dt) => { g.carControl.throttle = t < 1 ? 0.6 : -1; c.speed = t < 1 ? 14 : Math.max(-3, c.speed - 6 * dt) })
+    await row('truck braking, then reversing', truck.x)
+    that('air brakes and reversing beeper', truck.calls.includes('airBrake') && truck.calls.filter((n) => n === 'reverseBeep').length > 1, truck.calls.join(', '))
+    const cab = await heard({ kind: 'sedan', secs: 12, car: { beacon: true, indicator: 1 } })
+    that('indicator ticks, police radio chatters', cab.calls.filter((n) => n.startsWith('indicator')).length > 20 && cab.calls.includes('radio'), `${cab.calls.filter((n) => n.startsWith('indicator')).length} ticks in 12 s`)
+    const sea = await heard({ kind: 'boat', car: { speed: 20 } }, (c, g) => { g.carControl.throttle = 0.8 }); that('hull slaps at speed', sea.calls.includes('slap'))
   }
 
   if (want('distance')) {
@@ -177,7 +344,7 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
 
   if (want('engines')) {
   head('Engines: full throttle from rest, lift off, brake (10 s)')
-  for (const k in PROFILES) {
+  await Promise.all(Object.keys(PROFILES).map(async (k) => {
     let car = null
     const top = []
     const buf = await scene(10, (sys, g, t, dt) => {
@@ -187,7 +354,7 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
       sys.update(dt, g); top.push([sys.world.box.gear, Math.round(sys.world.box.rpm)])
     }, { radio: 3 })
     await row('engine ' + k, buf, { note: `gear ${Math.max(...top.map((x) => x[0])) + 1} of ${PROFILES[k].gears.length}, up to ${Math.max(...top.map((x) => x[1]))} rpm` })
-  }
+  }))
   let sk = null
   await row('tyre screech', await scene(3, (sys, g, t, dt) => { if (!sk) { sk = g.car('sport', { speed: 20 }); sk.driver = g.player; g.player.vehicle = sk } sk.slip = t > 0.5 && t < 2 ? 10 : 0; sys.update(dt, g) }, { radio: 3 }))
   }
@@ -225,7 +392,7 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
   head('Interface safety')
   const keep = [globalThis.AudioContext, globalThis.OfflineAudioContext]
   let threw = null
-  const poke = (a) => { a.play('pistol'); a.play('nope'); a.play('toString'); a.play('step', { surf: 99, volume: NaN }); a.play('door', { pos: null }); a.play(); a.update(0.016, fakeGame()); a.update(0.016, null); a.update(); a.setVolumes({ master: 0.5 }); a.setVolumes(); a.setListener({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }); a.radio.on(); a.radio.next(); a.radio.off(); a.stopAll(); void a.radio.stationName }
+  const poke = (a) => { a.play('pistol'); a.play('nope'); a.play('fire', { loop: true, pos: { x: NaN } }).stop(); a.play('nope', { loop: true }).set({ volume: 2 }); a.play('bark'); a.play('bark', { kind: 'x', voice: NaN, pos: {} }); a.play('thunder'); a.play('glass', { size: null }); a.setEnvironment('hall'); a.setEnvironment('nope'); a.setEnvironment(); a.setEnvironment('club', { depth: NaN }); void a.environment; a.update(0.016, { player: { vehicle: {} }, weather: {}, npcs: {}, vehicles: {}, events: {}, ui: {} }); a.play('toString'); a.play('step', { surf: 99, volume: NaN }); a.play('door', { pos: null }); a.play(); a.update(0.016, fakeGame()); a.update(0.016, null); a.update(); a.setVolumes({ master: 0.5 }); a.setVolumes(); a.setListener({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }); a.radio.on(); a.radio.next(); a.radio.off(); a.stopAll(); void a.radio.stationName }
   try { poke(createAudio()); globalThis.AudioContext = undefined; globalThis.OfflineAudioContext = undefined; const a = createAudio(); poke(a); a.init(); poke(a) } catch (err) { threw = err } finally { [globalThis.AudioContext, globalThis.OfflineAudioContext] = keep }
   that('no throw before a gesture or without Web Audio', !threw, threw ? String(threw) : '')
   const dial = createAudio(), seen = Array.from({ length: 4 }, () => { dial.radio.next(); return dial.radio.stationName })

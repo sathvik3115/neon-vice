@@ -56,7 +56,189 @@ class WorkerPool {
   }
 }
 
+// kept for Game.js; the shader takes its night level from WORLD_FX.uNvNight
 export const WORLD_GLOW = { value: 0 }
+
+const tex1 = (data, format) => { const t = new THREE.DataTexture(data, 1, 1, format); t.needsUpdate = true; return t }
+
+// Shared by every world material. Sky.js, src/systems/weather.js and src/systems/citylights.js drive these; the
+// defaults leave the city dry, calm and dark, so nothing depends on those systems being there.
+export const WORLD_FX = {
+  uNvTime: { value: 0 },
+  uNvNight: { value: 0 }, // 0 to 1: lamps, signs and windows are on
+  uNvFx: { value: new THREE.Vector4(0, 0, 1, 1) }, // wetness, rain, share of windows still lit, detail (0 low, 1 full)
+  uNvWind: { value: new THREE.Vector2(1.5, 0) }, // m/s along x and z
+  uNvHorizon: { value: new THREE.Color(0.6, 0.7, 0.8) },
+  uNvZenith: { value: new THREE.Color(0.2, 0.4, 0.8) },
+  uNvSunDir: { value: new THREE.Vector3(0, 1, 0) },
+  uNvSunCol: { value: new THREE.Color(0, 0, 0) },
+  uNvRect: { value: new THREE.Vector4(0, 0, 0, 0) }, // world x, z of the maps below and 1 / size
+  uNvCover: { value: tex1(new Float32Array([-100]), THREE.RedFormat) }, // height of the top-most surface: what the rain hits
+  uNvLamps: { value: tex1(new Uint8Array([0, 0, 0, 255]), THREE.RGBAFormat) }, // lamplight, ground height, tint
+  uNvLayers: { value: tex1(new Uint8Array([0, 0, 0, 0]), THREE.RGBAFormat) }, // per texture layer, see tools/map/layers.mjs
+  uNvMasks: { value: tex1(new Uint8Array([0]), THREE.RedFormat) }, // 32 x 32 pane numbers per facade texture
+}
+WORLD_FX.uNvCover.value.type = THREE.FloatType
+
+const FX_VERT_PARS = `
+attribute float layer;
+uniform highp sampler2D uNvLayers, uNvCover;
+uniform float uNvStrip, uNvTime;
+uniform vec2 uNvWind;
+uniform vec4 uNvRect;
+varying float vLayer;
+varying vec3 vNvP, vNvN;
+flat varying vec4 vNvA;
+flat varying vec2 vNvB;`
+
+const FX_VERT = `
+vLayer = layer;
+vNvA = vec4( 0.0, 0.0, 0.3, 0.0 );
+vNvB = vec2( 0.0, 0.5 );
+if ( uNvStrip >= 0.0 ) {
+  ivec2 nvC = ivec2( int( layer + 0.5 ), int( uNvStrip + 0.5 ) * 2 );
+  vNvA = texelFetch( uNvLayers, nvC, 0 );
+  vNvA.x = floor( vNvA.x * 255.0 + 0.5 );
+  vec4 nvD = texelFetch( uNvLayers, nvC + ivec2( 0, 1 ), 0 ) * 255.0;
+  vNvB = vec2( floor( nvD.x + 0.5 ) + floor( nvD.y + 0.5 ) * 256.0, nvD.z / 255.0 );
+  if ( vNvA.x == 7.0 ) {
+    // plants bend with the wind, more the further they are above the ground below them
+    float nvUp = clamp( position.y - textureLod( uNvCover, ( position.xz - uNvRect.xy ) * uNvRect.zw, 0.0 ).r, 0.0, 11.0 );
+    float nvF = length( uNvWind ) + 1.0;
+    vec2 nvW = uNvWind / nvF;
+    float nvPh = dot( position.xz, vec2( 0.21, 0.17 ) );
+    float nvS = sin( uNvTime * ( 1.1 + nvF * 0.05 ) + nvPh ) * 0.6 + sin( uNvTime * 2.7 + nvPh * 2.3 ) * 0.3;
+    float nvFl = sin( uNvTime * ( 5.0 + nvF * 0.25 ) + dot( position, vec3( 2.3, 1.7, 1.9 ) ) );
+    transformed.xz += ( nvW * ( 0.35 + nvS ) + vec2( -nvW.y, nvW.x ) * nvFl * 0.3 ) * nvUp * nvF * 0.0032;
+    transformed.y += nvFl * nvUp * nvF * 0.0008;
+  }
+}
+vNvP = transformed;
+vNvN = normal;`
+
+const FX_FRAG_PARS = `
+uniform highp sampler2DArray uArr;
+uniform highp sampler2D uNvCover, uNvMasks;
+uniform sampler2D uNvLamps;
+uniform float uNvTime, uNvNight;
+uniform vec2 uNvWind;
+uniform vec4 uNvRect, uNvFx;
+uniform vec3 uNvHorizon, uNvZenith, uNvSunDir, uNvSunCol;
+varying float vLayer;
+varying vec3 vNvP, vNvN;
+flat varying vec4 vNvA;
+flat varying vec2 vNvB;
+float nvH( vec2 p ) { p = fract( p * vec2( 0.12334, 0.45621 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y * 7.31 ); }
+float nvN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( nvH( i ), nvH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( nvH( i + vec2( 0.0, 1.0 ) ), nvH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
+// one expanding ring per cell and beat: slope of the water it leaves behind
+vec2 nvRing( vec2 p, float k ) {
+  vec2 c = floor( p ); float t = uNvTime * 1.6 + nvH( c + k ) * 7.0;
+  vec2 o = 0.3 + 0.4 * vec2( nvH( c + floor( t ) + 1.7 + k ), nvH( c.yx + floor( t ) + 4.1 + k ) );
+  vec2 d = fract( p ) - o; float r = length( d ) + 1e-4, a = fract( t );
+  return d / r * sin( ( r - a * 0.42 ) * 55.0 ) * smoothstep( 0.07, 0.0, abs( r - a * 0.42 ) ) * ( 1.0 - a );
+}`
+
+const FX_MAP = `
+vec4 texel = texture( uArr, vec3( vMapUv, floor( vLayer + 0.5 ) ) );
+float lum = dot( texel.rgb, vec3( 0.299, 0.587, 0.114 ) );
+texel.rgb = max( mix( vec3( lum ), texel.rgb, 1.22 ), 0.0 );
+vec2 nvUv = ( vNvP.xz - uNvRect.xy ) * uNvRect.zw;
+float nvCell = max( length( dFdx( vMapUv ) ), length( dFdy( vMapUv ) ) ) * 32.0;
+float nvGlass = 0.0;
+int nvKind = int( vNvA.x + 0.5 );
+if ( nvKind > 0 && nvKind < 7 ) {
+  vec3 nvE = vec3( 0.0 );
+  if ( nvKind < 3 ) {
+    int m = int( vNvB.x + 0.5 ) - 1;
+    if ( m >= 0 ) {
+      float lumS = sqrt( lum );
+      float id = floor( texelFetch( uNvMasks, ivec2( m & 31, m >> 5 ) * 32 + ivec2( fract( vMapUv ) * 32.0 ), 0 ).r * 255.0 + 0.5 );
+      nvGlass = step( 0.5, id ) * ( 1.0 - 0.8 * smoothstep( vNvB.y - 0.01, vNvB.y + 0.12, lumS ) );
+      if ( uNvNight > 0.001 ) {
+        // each pane decides for itself, seeded by the wall it sits in, so no two fronts match
+        vec3 nn = floor( vNvN * 4.0 + 0.5 );
+        float face = floor( dot( vNvN, vNvP ) * 0.25 + 0.37 ) + nn.x * 7.0 + nn.z * 13.0;
+        vec2 t = floor( vMapUv );
+        vec2 seed = vec2( id * 3.17 + t.x * 17.3 + face * 1.71, t.y * 9.7 + vLayer * 0.73 + id * 0.31 );
+        float h = nvH( seed ), h2 = nvH( seed + 31.7 ), h3 = nvH( seed + 77.1 );
+        float on = smoothstep( h2 * 0.7, h2 * 0.7 + 0.3, uNvNight );
+        vec3 warm = h3 < 0.55 ? vec3( 1.0, 0.66, 0.3 ) : h3 < 0.75 ? vec3( 1.0, 0.8, 0.5 ) : h3 < 0.9 ? vec3( 0.75, 0.9, 1.0 ) : vec3( 1.0, 0.45, 0.4 );
+        if ( nvKind == 1 ) {
+          float chance = vNvA.y * uNvFx.z;
+          if ( h3 > 0.95 ) warm = vec3( 0.35, 0.55, 1.0 ) * ( 0.7 + 0.3 * nvH( vec2( floor( uNvTime * 5.0 ), h * 91.0 ) ) );
+          vec3 one = warm * step( h, chance ) * nvGlass * ( 0.35 + 0.75 * h2 ) * ( 0.75 + 0.5 * texel.g );
+          nvE = mix( one, vec3( 1.0, 0.72, 0.42 ) * chance * vNvA.w * 0.42, smoothstep( 1.5, 5.0, nvCell ) ) * on;
+        } else {
+          float open = step( h, 0.35 + 0.6 * uNvFx.z );
+          nvE = ( texel.rgb * 2.2 + warm * 0.16 ) * mix( vec3( 1.0 ), warm, 0.4 ) * nvGlass * open * on;
+        }
+      }
+    }
+  } else if ( nvKind == 3 ) nvE = texel.rgb * ( 0.25 + 0.35 * uNvNight );
+  else if ( uNvNight > 0.001 ) {
+    if ( nvKind < 6 ) {
+      vec2 spot = floor( vNvP.xz / 9.0 );
+      float h = nvH( spot ), mode = floor( vNvA.w * 255.0 + 0.5 ), k = 1.0;
+      if ( mode == 1.0 ) { float q = nvH( vec2( floor( uNvTime * 11.0 ), h * 57.0 ) ); k = nvN( vec2( uNvTime * 0.55, h * 31.0 ) ) > 0.62 ? step( 0.45, q ) * 0.9 + 0.1 : 1.0; }
+      else if ( mode == 2.0 ) k = 0.12 + 0.88 * smoothstep( -0.15, 0.15, sin( uNvTime * 2.6 + h * 6.0 ) );
+      else if ( mode == 3.0 ) k = 0.35 + 0.65 * step( 0.5, fract( vMapUv.x * 2.0 - uNvTime * 0.8 ) );
+      float hi = max( texel.r, max( texel.g, texel.b ) );
+      nvE = ( nvKind == 4 ? pow( texel.rgb / max( hi, 0.02 ), vec3( 1.7 ) ) * hi * 2.7 : texel.rgb * texel.rgb * vNvA.y * 2.4 ) * k * uNvNight;
+    }
+    else nvE = ( texel.rgb * 0.5 + 0.5 ) * vec3( 1.0, 0.86, 0.62 ) * smoothstep( 0.1, 0.5, lum ) * 2.6 * uNvNight;
+  }
+  totalEmissiveRadiance += nvE;
+}
+float nvWet = 0.0, nvPud = 0.0, nvRise = 0.0;
+if ( uNvFx.x > 0.004 ) {
+  float open = smoothstep( -2.2, -0.9, vNvP.y - texture( uNvCover, nvUv ).r );
+  nvRise = smoothstep( 0.72, 0.95, vNvN.y );
+  nvWet = uNvFx.x * open * vNvA.z * ( 0.35 + 0.65 * nvRise );
+  if ( uNvFx.w > 0.5 && nvRise > 0.0 && vNvA.z > 0.6 ) {
+    float n = nvN( vNvP.xz * 0.16 ) * 0.62 + nvN( vNvP.xz * 0.53 + 9.0 ) * 0.28 + nvN( vNvP.xz * 1.9 ) * 0.1;
+    float lo = mix( 0.95, 0.52, uNvFx.x );
+    nvPud = smoothstep( lo, lo + 0.07, n + ( 0.45 - lum ) * 0.12 ) * open * nvRise;
+  }
+  texel.rgb *= mix( 1.0, 0.5, nvWet ) * mix( 1.0, 0.62, nvPud );
+}
+diffuseColor *= texel;`
+
+const FX_LIGHT = `
+vec4 nvL = vec4( 0.0 );
+if ( uNvNight > 0.001 ) {
+  // lamplight baked from lamps.json: a pool on the ground that climbs the walls next to it
+  nvL = texture( uNvLamps, nvUv );
+  float up = vNvP.y - nvL.g * 64.0 + 8.0;
+  float reach = smoothstep( -3.5, -1.5, up ) * ( 1.0 - smoothstep( 3.0, 10.0, up ) );
+  vec3 tint = mix( vec3( 1.0, 0.58, 0.24 ), vec3( 0.86, 0.92, 1.0 ), nvL.b );
+  outgoingLight += diffuseColor.rgb * tint * nvL.r * reach * ( 0.3 + 0.7 * max( vNvN.y, 0.0 ) ) * 3.2 * uNvNight * ( 1.0 - 0.55 * nvWet );
+}
+if ( nvWet * nvRise > 0.01 || nvGlass > 0.0 ) {
+  vec3 v = normalize( cameraPosition - vNvP );
+  vec3 n = normalize( vNvN );
+  float dist = distance( cameraPosition, vNvP );
+  if ( nvPud > 0.01 && uNvFx.y > 0.03 && dist < 34.0 ) {
+    vec2 r = nvRing( vNvP.xz * 1.7, 0.0 ) + nvRing( vNvP.xz * 2.9 + 3.3, 9.0 );
+    n.xz += r * 0.22 * uNvFx.y * ( 1.0 - dist / 34.0 );
+  } else if ( nvWet > 0.01 && uNvFx.w > 0.5 ) n.xz += ( lum - 0.35 ) * 0.1 * ( 1.0 - nvPud );
+  n = normalize( n );
+  float f = pow( 1.0 - clamp( dot( n, v ), 0.0, 1.0 ), 4.0 );
+  vec3 r = reflect( -v, n );
+  vec3 sky = mix( uNvHorizon, uNvZenith, clamp( r.y * 1.3, 0.0, 1.0 ) );
+  float gloss = max( nvWet * nvRise * 0.8 * smoothstep( 0.45, 0.8, vNvA.z ), nvPud );
+  vec3 sheen = sky * ( 0.05 + 0.75 * f ) + uNvSunCol * pow( max( dot( r, uNvSunDir ), 0.0 ), mix( 40.0, 400.0, nvPud ) ) * mix( 0.5, 3.0, nvPud );
+  if ( uNvNight > 0.001 && nvRise > 0.0 ) {
+    // look the lamps up where the mirrored ray passes lamp height: long streaks on wet asphalt
+    vec2 off = r.xz / max( r.y, 0.05 ) * uNvRect.zw;
+    vec4 a = texture( uNvLamps, nvUv + off * 6.6 ), b = texture( uNvLamps, nvUv + off * 4.4 );
+    float hot = smoothstep( 0.42, 0.74, a.r ) + 0.45 * smoothstep( 0.42, 0.74, b.r ) + 0.12 * a.r;
+    sheen += mix( vec3( 1.0, 0.6, 0.27 ), vec3( 0.86, 0.92, 1.0 ), a.b ) * hot * ( 0.3 + 1.5 * f ) * uNvNight / ( 1.0 + 5.0 * uNvHorizon.g );
+  }
+  outgoingLight = mix( outgoingLight, outgoingLight * ( 1.0 - 0.5 * f * nvPud ) + sheen, gloss );
+  outgoingLight += sky * nvGlass * ( 0.04 + 0.5 * f ) * 0.5;
+}
+#include <opaque_fragment>`
 
 function makeWorldMaterial(arrayTex, cutout) {
   const dummy = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
@@ -70,20 +252,17 @@ function makeWorldMaterial(arrayTex, cutout) {
     mat.polygonOffsetUnits = -2
   }
   mat.userData.uArr = { value: arrayTex }
+  // stays at -1 (no layer data) until citylights.js has loaded layers.json and sets the strip number
+  mat.userData.uStrip = { value: -1 }
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uArr = mat.userData.uArr
-    shader.uniforms.uGlow = WORLD_GLOW
+    Object.assign(shader.uniforms, WORLD_FX, { uArr: mat.userData.uArr, uNvStrip: mat.userData.uStrip })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nvarying float vLayer;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = layer;')
+      .replace('#include <common>', '#include <common>' + FX_VERT_PARS)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>' + FX_VERT)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray uArr;\nuniform float uGlow;\nvarying float vLayer;')
-      .replace('#include <map_fragment>', `
-        vec4 texel = texture( uArr, vec3( vMapUv, floor( vLayer + 0.5 ) ) );
-        float lum = dot( texel.rgb, vec3( 0.299, 0.587, 0.114 ) );
-        texel.rgb = max( mix( vec3( lum ), texel.rgb, 1.22 ), 0.0 );
-        totalEmissiveRadiance += texel.rgb * smoothstep( 0.5, 0.95, lum ) * uGlow;
-        diffuseColor *= texel;`)
+      .replace('#include <common>', '#include <common>' + FX_FRAG_PARS)
+      .replace('#include <map_fragment>', FX_MAP)
+      .replace('#include <opaque_fragment>', FX_LIGHT)
   }
   mat.customProgramCacheKey = () => 'nv-world-' + (cutout ? 'c' : 'o')
   return mat

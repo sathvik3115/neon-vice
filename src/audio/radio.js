@@ -36,7 +36,8 @@ const FORM = [
   { id: 'chorus3', bars: 8, prog: 'chorus', kick: 1, snare: 1, hat: 1, open: 1, bass: 1, arp: 1, pad: 1, lead: 1, stab: 1, extra: 1, harmony: 1 },
   { id: 'outro', bars: 4, prog: 'verse', kick: 1, snare: 1, hat: 1, bass: 1, pad: 1, arp: 0.6 },
 ]
-export const SONG_BARS = FORM.reduce((s, f) => s + f.bars, 0)
+const total = (form) => form.reduce((s, f) => s + f.bars, 0)
+export const SONG_BARS = total(FORM)
 
 const RHYTHMS = [
   [[0, 3], [3, 3], [6, 2], [8, 6], [16, 3], [19, 3], [22, 8]],
@@ -94,7 +95,7 @@ const hallIR = () => (_hall ||= impulse(1.9, { decay: 2.1, lp: 0.42, pre: 0.02, 
 export const WARM = [gateIR, hallIR]
 
 // reverbs shared by all stations; setting up a convolver is too slow to repeat on every retune
-function effects(ctx, out) {
+export function effects(ctx, out) {
   const tilt = filter(ctx, 'highshelf', 3600, null, out); tilt.gain.value = 3.5
   return {
     gate: filter(ctx, 'highpass', 220, 0.6, convolver(ctx, gateIR(), gain(ctx, 0.62, tilt))),
@@ -105,7 +106,7 @@ function effects(ctx, out) {
 // one tuned station: voices, effects and a step scheduler
 export class StationPlayer {
   constructor(ctx, out, station, { bar = 0, fx = null } = {}) {
-    this.ctx = ctx; this.st = station; this.r = rng(station.seed + 3)
+    this.ctx = ctx; this.st = station; this.r = rng(station.seed + 3); this.form = station.form || FORM; this.bars = total(this.form)
     this.out = gain(ctx, 0.0001, out); this.trash = []
     const tilt = filter(ctx, 'highshelf', 3600, null, this.out); tilt.gain.value = 3.5
     const bus = this.bus = gain(ctx, 0.5 * station.level, filter(ctx, 'highpass', 38, 0.6, tilt))
@@ -115,7 +116,7 @@ export class StationPlayer {
     const room = fx || effects(ctx, out)
     this.sends = [room.gate, room.hall].map((to) => gain(ctx, 0.0001, to));
     [this.gate, this.hall] = this.sends.map((g) => gain(ctx, 0.5 * station.level, g))
-    this.song = compose(station, this.index = Math.floor(bar / SONG_BARS)); this.bar = bar % SONG_BARS; this.step = 0; this.time = null
+    this.song = compose(station, this.index = Math.floor(bar / this.bars)); this.bar = bar % this.bars; this.step = 0; this.time = null
     this.echo = this._echo(bus)
   }
   _echo(bus) {
@@ -141,10 +142,10 @@ export class StationPlayer {
       const s16 = 60 / this.song.bpm / 4
       this._step(this.time + (this.step & 1 ? s16 * this.st.swing * 2 : 0), s16)
       this.time += s16
-      if (++this.step === 16) { this.step = 0; if (++this.bar === SONG_BARS) { this.bar = 0; this.song = compose(this.st, ++this.index) } }
+      if (++this.step === 16) { this.step = 0; if (++this.bar === this.bars) { this.bar = 0; this.song = compose(this.st, ++this.index) } }
     }
   }
-  _where() { let b = this.bar; for (const f of FORM) { if (b < f.bars) return [f, b]; b -= f.bars } return [FORM[0], 0] }
+  _where() { let b = this.bar; for (const f of this.form) { if (b < f.bars) return [f, b]; b -= f.bars } return [this.form[0], 0] }
   _step(t, s16) {
     const [f, b] = this._where(), { song, st, step } = this, r = this.r
     const prog = song.prog[f.prog], deg = prog[b % prog.length], lastBar = b === f.bars - 1, rise = f.build ? b / f.bars : 1

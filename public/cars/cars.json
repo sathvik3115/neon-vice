@@ -2,6 +2,7 @@
  {
   "id": "pico",
   "name": "Pico Sprint",
+  "kind": "car",
   "class": "compact",
   "file": "pico.glb",
   "length": 4.205,
@@ -58,6 +59,11 @@
    1.465,
    0.05
   ],
+  "engine": [
+   0,
+   0.641,
+   1.537
+  ],
   "mass": 1080,
   "topSpeed": 47,
   "accel": 7,
@@ -68,11 +74,67 @@
    "#23b5a6",
    "#f6c445",
    "#3a6fd8"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.817,
+     0.731,
+     0.885
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.819,
+     0.731,
+     0.885
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     0.943,
+     1.09
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     1.41,
+     -1.29
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.257
+   }
+  },
+  "bodyWidth": 1.716
  },
  {
   "id": "regent",
   "name": "Regent Deluxe",
+  "kind": "car",
   "class": "sedan",
   "file": "regent.glb",
   "length": 5.13,
@@ -129,6 +191,11 @@
    1.513,
    0.05
   ],
+  "engine": [
+   0,
+   0.711,
+   1.835
+  ],
   "mass": 1780,
   "topSpeed": 45,
   "accel": 5.4,
@@ -139,11 +206,93 @@
    "#6b2436",
    "#2f3b4c",
    "#c9b48a"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.88,
+     0.745,
+     1.015
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.882,
+     0.749,
+     1.015
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "door_rl": {
+    "pivot": [
+     0.88,
+     0.764,
+     -0.05
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_rr": {
+    "pivot": [
+     -0.881,
+     0.764,
+     -0.05
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     1.028,
+     1.31
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     1.13,
+     -2.02
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   }
+  },
+  "bodyWidth": 1.847
  },
  {
   "id": "palmetto",
   "name": "Palmetto Trail",
+  "kind": "car",
   "class": "suv",
   "file": "palmetto.glb",
   "length": 4.86,
@@ -200,6 +349,11 @@
    1.454,
    0.1
   ],
+  "engine": [
+   0,
+   0.869,
+   1.542
+  ],
   "mass": 2050,
   "topSpeed": 42,
   "accel": 5,
@@ -210,11 +364,93 @@
    "#9c4a2c",
    "#24344f",
    "#c7cdd4"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.9,
+     0.857,
+     0.795
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.901,
+     0.857,
+     0.795
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "door_rl": {
+    "pivot": [
+     0.963,
+     0.863,
+     -0.315
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_rr": {
+    "pivot": [
+     -0.966,
+     0.863,
+     -0.315
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     1.137,
+     0.875
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     1.57,
+     -1.54
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.292
+   }
+  },
+  "bodyWidth": 1.995
  },
  {
   "id": "hauler",
   "name": "Hauler HD",
+  "kind": "car",
   "class": "van",
   "file": "hauler.glb",
   "length": 5.2,
@@ -261,6 +497,11 @@
    1.672,
    0.03
   ],
+  "engine": [
+   0,
+   0.971,
+   1.9
+  ],
   "mass": 2150,
   "topSpeed": 39,
   "accel": 4.4,
@@ -271,11 +512,67 @@
    "#3f7fb0",
    "#d8a13a",
    "#4b5a4a"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.945,
+     0.992,
+     1.01
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.944,
+     0.992,
+     1.01
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     1.278,
+     1.35
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     0.74,
+     -2.5
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -1.571
+   }
+  },
+  "bodyWidth": 1.968
  },
  {
   "id": "stallion",
   "name": "Stallion Fury",
+  "kind": "car",
   "class": "muscle",
   "file": "stallion.glb",
   "length": 4.78,
@@ -322,6 +619,11 @@
    1.49,
    -0.05
   ],
+  "engine": [
+   0,
+   0.646,
+   1.585
+  ],
   "mass": 1640,
   "topSpeed": 53,
   "accel": 8,
@@ -332,11 +634,67 @@
    "#f2f0ea",
    "#1f55b5",
    "#f08a24"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.879,
+     0.719,
+     0.7
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.877,
+     0.719,
+     0.7
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     0.985,
+     0.85
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     1.08,
+     -1.82
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   }
+  },
+  "bodyWidth": 1.855
  },
  {
   "id": "riptide",
   "name": "Riptide V8",
+  "kind": "car",
   "class": "muscle",
   "file": "riptide.glb",
   "length": 4.84,
@@ -383,6 +741,11 @@
    1.447,
    0
   ],
+  "engine": [
+   0,
+   0.635,
+   1.56
+  ],
   "mass": 1720,
   "topSpeed": 52,
   "accel": 7.8,
@@ -393,11 +756,67 @@
    "#e9e9ec",
    "#1b1c20",
    "#c2263a"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.872,
+     0.59,
+     0.75
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.872,
+     0.59,
+     0.75
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     0.907,
+     0.93
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     0.97,
+     -1.8
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   }
+  },
+  "bodyWidth": 1.825
  },
  {
   "id": "kestrel",
   "name": "Kestrel Turbo",
+  "kind": "car",
   "class": "sport",
   "file": "kestrel.glb",
   "length": 4.35,
@@ -444,6 +863,11 @@
    1.358,
    -0.15
   ],
+  "engine": [
+   0,
+   0.72,
+   -1.818
+  ],
   "mass": 1340,
   "topSpeed": 56,
   "accel": 8.8,
@@ -454,11 +878,67 @@
    "#39c2c9",
    "#22252b",
    "#f29ab8"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.802,
+     0.667,
+     0.63
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.799,
+     0.667,
+     0.63
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     0.833,
+     0.73
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     0.94,
+     -1.62
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 0.838
+   }
+  },
+  "bodyWidth": 1.742
  },
  {
   "id": "belmonte",
   "name": "Belmonte GT",
+  "kind": "car",
   "class": "sport",
   "file": "belmonte.glb",
   "length": 4.4,
@@ -505,6 +985,11 @@
    1.508,
    -0.25
   ],
+  "engine": [
+   0,
+   0.376,
+   1.429
+  ],
   "mass": 1560,
   "topSpeed": 55,
   "accel": 8.3,
@@ -515,11 +1000,67 @@
    "#7a1f2b",
    "#f2c84b",
    "#2d3f6b"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.855,
+     0.619,
+     0.555
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.855,
+     0.619,
+     0.555
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     0.842,
+     0.69
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     0.95,
+     -1.75
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   }
+  },
+  "bodyWidth": 1.853
  },
  {
   "id": "navaja",
   "name": "Navaja V12",
+  "kind": "car",
   "class": "hyper",
   "file": "navaja.glb",
   "length": 4.2,
@@ -566,6 +1107,11 @@
    1.504,
    0.1
   ],
+  "engine": [
+   0,
+   0.83,
+   -1.714
+  ],
   "mass": 1470,
   "topSpeed": 60,
   "accel": 10.2,
@@ -576,11 +1122,67 @@
    "#ffd21f",
    "#17181b",
    "#ff5fa8"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.861,
+     0.7,
+     0.82
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   },
+   "door_fr": {
+    "pivot": [
+     -0.863,
+     0.7,
+     0.82
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     0.443,
+     2
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     0.95,
+     -1.49
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   }
+  },
+  "bodyWidth": 1.922
  },
  {
   "id": "phantasma",
   "name": "Phantasma LX",
+  "kind": "car",
   "class": "hyper",
   "file": "phantasma.glb",
   "length": 4.78,
@@ -627,6 +1229,11 @@
    1.589,
    0.05
   ],
+  "engine": [
+   0,
+   0.745,
+   -1.39
+  ],
   "mass": 1575,
   "topSpeed": 62,
   "accel": 11,
@@ -637,11 +1244,67 @@
    "#d4f02a",
    "#f3f3f3",
    "#101114"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.926,
+     0.62,
+     0.8
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   },
+   "door_fr": {
+    "pivot": [
+     -0.927,
+     0.62,
+     0.8
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     0.794,
+     1.35
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     1.08,
+     -0.72
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 0.733
+   }
+  },
+  "bodyWidth": 2.007
  },
  {
   "id": "police",
   "name": "Metro Interceptor",
+  "kind": "car",
   "class": "sedan",
   "file": "police.glb",
   "variant": "police",
@@ -699,17 +1362,104 @@
    1.562,
    0.15
   ],
+  "engine": [
+   0,
+   0.661,
+   1.685
+  ],
   "mass": 1760,
   "topSpeed": 52,
   "accel": 7.4,
   "grip": 0.86,
   "colors": [
    "#f4f5f7"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.933,
+     0.767,
+     1.01
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.936,
+     0.767,
+     1.01
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "door_rl": {
+    "pivot": [
+     0.933,
+     0.8,
+     -0.24
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_rr": {
+    "pivot": [
+     -0.938,
+     0.8,
+     -0.24
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     1.076,
+     1.03
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     1.21,
+     -1.94
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   }
+  },
+  "bodyWidth": 1.953
  },
  {
   "id": "taxi",
   "name": "Sunset Cab",
+  "kind": "car",
   "class": "sedan",
   "file": "taxi.glb",
   "variant": "taxi",
@@ -767,12 +1517,1513 @@
    1.513,
    0.05
   ],
+  "engine": [
+   0,
+   0.711,
+   1.835
+  ],
   "mass": 1800,
   "topSpeed": 44,
   "accel": 5.2,
   "grip": 0.76,
   "colors": [
    "#f7b718"
-  ]
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.88,
+     0.745,
+     1.015
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.882,
+     0.749,
+     1.015
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "door_rl": {
+    "pivot": [
+     0.88,
+     0.764,
+     -0.05
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_rr": {
+    "pivot": [
+     -0.881,
+     0.764,
+     -0.05
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     1.028,
+     1.31
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     1.13,
+     -2.02
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   }
+  },
+  "bodyWidth": 1.847
+ },
+ {
+  "id": "limo",
+  "name": "Regent Grand Limousine",
+  "kind": "car",
+  "class": "service",
+  "file": "limo.glb",
+  "service": "limo",
+  "length": 6.63,
+  "width": 2.126,
+  "height": 1.487,
+  "wheelRadius": 0.351,
+  "wheelBase": 4.33,
+  "track": 1.568,
+  "wheels": {
+   "fr": [
+    -0.784,
+    0.351,
+    2.269
+   ],
+   "rl": [
+    0.787,
+    0.351,
+    -2.061
+   ],
+   "rr": [
+    -0.787,
+    0.351,
+    -2.061
+   ],
+   "fl": [
+    0.784,
+    0.351,
+    2.269
+   ]
+  },
+  "seats": [
+   [
+    0.36,
+    0.52,
+    0.65
+   ],
+   [
+    -0.36,
+    0.52,
+    0.65
+   ],
+   [
+    0.36,
+    0.54,
+    -1.75
+   ],
+   [
+    -0.36,
+    0.54,
+    -1.75
+   ]
+  ],
+  "doorSide": [
+   1.513,
+   0.8
+  ],
+  "engine": [
+   0,
+   0.711,
+   2.585
+  ],
+  "mass": 2450,
+  "topSpeed": 43,
+  "accel": 4.2,
+  "grip": 0.7,
+  "colors": [
+   "#101114",
+   "#f4f1e6",
+   "#e8a0bf"
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.88,
+     0.745,
+     1.765
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.882,
+     0.749,
+     1.765
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "door_rl": {
+    "pivot": [
+     0.881,
+     0.761,
+     -1.14
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_rr": {
+    "pivot": [
+     -0.882,
+     0.761,
+     -1.14
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     1.028,
+     2.06
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.908
+   },
+   "boot": {
+    "pivot": [
+     0,
+     1.13,
+     -2.77
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   }
+  },
+  "bodyWidth": 1.846
+ },
+ {
+  "id": "packhorse",
+  "name": "Packhorse 500",
+  "kind": "truck",
+  "class": "truck",
+  "file": "packhorse.glb",
+  "bodyWidth": 2.38,
+  "length": 7.061,
+  "width": 2.56,
+  "height": 3.183,
+  "wheelRadius": 0.43,
+  "wheelBase": 4.2,
+  "track": 1.76,
+  "wheels": {
+   "fl": [
+    0.88,
+    0.43,
+    2.5
+   ],
+   "fr": [
+    -0.88,
+    0.43,
+    2.5
+   ],
+   "rl": [
+    0.86,
+    0.43,
+    -1.7
+   ],
+   "rr": [
+    -0.86,
+    0.43,
+    -1.7
+   ]
+  },
+  "seats": [
+   [
+    0.45,
+    1.36,
+    2.3
+   ],
+   [
+    -0.45,
+    1.36,
+    2.3
+   ]
+  ],
+  "doorSide": [
+   1.55,
+   2.4
+  ],
+  "engine": [
+   0,
+   1.05,
+   2.9
+  ],
+  "bed": [
+   [
+    -1.1,
+    1.03,
+    -3.35
+   ],
+   [
+    1.1,
+    3.07,
+    1.5
+   ]
+  ],
+  "mass": 5200,
+  "topSpeed": 33,
+  "accel": 2.8,
+  "grip": 0.62,
+  "colors": [
+   "#e9e4d6",
+   "#3f7fb0",
+   "#d8a13a",
+   "#b8432f",
+   "#4f7a5a"
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     1,
+     1.464,
+     3.22
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -1,
+     1.464,
+     3.22
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "boot": {
+    "pivot": [
+     0,
+     3.05,
+     -3.42
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.71
+   }
+  }
+ },
+ {
+  "id": "gravelback",
+  "name": "Gravelback T8",
+  "kind": "truck",
+  "class": "truck",
+  "file": "gravelback.glb",
+  "bodyWidth": 2.44,
+  "length": 6.101,
+  "width": 2.56,
+  "height": 2.876,
+  "wheelRadius": 0.48,
+  "wheelBase": 3.7,
+  "track": 1.8,
+  "wheels": {
+   "fl": [
+    0.9,
+    0.48,
+    2.15
+   ],
+   "fr": [
+    -0.9,
+    0.48,
+    2.15
+   ],
+   "rl": [
+    0.9,
+    0.48,
+    -1.55
+   ],
+   "rr": [
+    -0.9,
+    0.48,
+    -1.55
+   ]
+  },
+  "seats": [
+   [
+    0.45,
+    1.41,
+    1.95
+   ],
+   [
+    -0.45,
+    1.41,
+    1.95
+   ]
+  ],
+  "doorSide": [
+   1.55,
+   2.05
+  ],
+  "engine": [
+   0,
+   1.1,
+   2.55
+  ],
+  "bed": [
+   [
+    -1.1,
+    1.16,
+    -2.7
+   ],
+   [
+    1.1,
+    1.92,
+    1.1
+   ]
+  ],
+  "mass": 7400,
+  "topSpeed": 30,
+  "accel": 2.5,
+  "grip": 0.62,
+  "colors": [
+   "#e8a21c",
+   "#c94f3d",
+   "#5b7f95",
+   "#d9d2c0"
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     1,
+     1.514,
+     2.87
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -1,
+     1.514,
+     2.87
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "boot": {
+    "pivot": [
+     0,
+     1.93,
+     -2.75
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": 1.082
+   }
+  }
+ },
+ {
+  "id": "bayline",
+  "name": "Bayline Transit",
+  "kind": "bus",
+  "class": "bus",
+  "file": "bayline.glb",
+  "length": 11.215,
+  "width": 2.96,
+  "height": 3.14,
+  "wheelRadius": 0.48,
+  "wheelBase": 6.1,
+  "track": 2.08,
+  "wheels": {
+   "fl": [
+    1.04,
+    0.48,
+    3.35
+   ],
+   "fr": [
+    -1.04,
+    0.48,
+    3.35
+   ],
+   "rl": [
+    1,
+    0.48,
+    -2.75
+   ],
+   "rr": [
+    -1,
+    0.48,
+    -2.75
+   ]
+  },
+  "seats": [
+   [
+    0.72,
+    1.24,
+    4.25
+   ],
+   [
+    -0.74,
+    1.1,
+    2.2
+   ],
+   [
+    0.74,
+    1.1,
+    1.35
+   ],
+   [
+    -0.74,
+    1.1,
+    -1.1
+   ]
+  ],
+  "doorSide": [
+   -1.7,
+   4.45
+  ],
+  "engine": [
+   0,
+   1,
+   -4.9
+  ],
+  "mass": 9800,
+  "topSpeed": 29,
+  "accel": 2.2,
+  "grip": 0.6,
+  "colors": [
+   "#2aa5a0",
+   "#e9e2cf",
+   "#e06a8c"
+  ],
+  "parts": {
+   "door_fr": {
+    "pivot": [
+     -1.21,
+     1.276,
+     4.92
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.396
+   },
+   "door_rr": {
+    "pivot": [
+     -1.21,
+     1.276,
+     0.52
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.396
+   }
+  },
+  "bodyWidth": 2.5
+ },
+ {
+  "id": "razor",
+  "name": "Razor 750",
+  "kind": "bike",
+  "class": "bike",
+  "file": "razor.glb",
+  "length": 2.034,
+  "width": 0.78,
+  "height": 1.13,
+  "wheels": {
+   "f": [
+    0,
+    0.3,
+    0.72
+   ],
+   "r": [
+    0,
+    0.31,
+    -0.71
+   ]
+  },
+  "wheelRadius": 0.3,
+  "wheelRadiusRear": 0.31,
+  "wheelBase": 1.43,
+  "rake": 0.42,
+  "seats": [
+   [
+    0,
+    0.88,
+    -0.27
+   ],
+   [
+    0,
+    0.95,
+    -0.6
+   ]
+  ],
+  "doorSide": [
+   0.65,
+   -0.2
+  ],
+  "engine": [
+   0,
+   0.5,
+   0.1
+  ],
+  "handlebar": [
+   [
+    0.3,
+    0.935,
+    0.375
+   ],
+   [
+    -0.3,
+    0.935,
+    0.375
+   ]
+  ],
+  "pegs": [
+   [
+    0.2,
+    0.34,
+    -0.25
+   ],
+   [
+    -0.2,
+    0.34,
+    -0.25
+   ]
+  ],
+  "mass": 210,
+  "topSpeed": 62,
+  "accel": 11.5,
+  "grip": 0.92,
+  "colors": [
+   "#d8232a",
+   "#1f55b5",
+   "#17181b",
+   "#23b5a6",
+   "#f6c445"
+  ],
+  "bodyWidth": 0.78
+ },
+ {
+  "id": "marrow",
+  "name": "Marrow Chopper",
+  "kind": "bike",
+  "class": "bike",
+  "file": "marrow.glb",
+  "length": 2.623,
+  "width": 0.96,
+  "height": 1.489,
+  "wheels": {
+   "f": [
+    0,
+    0.35,
+    1.16
+   ],
+   "r": [
+    0,
+    0.33,
+    -0.7
+   ]
+  },
+  "wheelRadius": 0.35,
+  "wheelRadiusRear": 0.33,
+  "wheelBase": 1.86,
+  "rake": 0.66,
+  "headlight": [
+   0,
+   0.86,
+   1.013
+  ],
+  "seats": [
+   [
+    0,
+    0.72,
+    -0.25
+   ],
+   [
+    0,
+    0.85,
+    -0.6
+   ]
+  ],
+  "doorSide": [
+   0.7,
+   -0.2
+  ],
+  "engine": [
+   0,
+   0.6,
+   0.13
+  ],
+  "handlebar": [
+   [
+    0.39,
+    1.27,
+    0.41
+   ],
+   [
+    -0.39,
+    1.27,
+    0.41
+   ]
+  ],
+  "pegs": [
+   [
+    0.22,
+    0.34,
+    0.45
+   ],
+   [
+    -0.22,
+    0.34,
+    0.45
+   ]
+  ],
+  "mass": 290,
+  "topSpeed": 47,
+  "accel": 7.6,
+  "grip": 0.76,
+  "colors": [
+   "#5b1a66",
+   "#17181b",
+   "#a8231f",
+   "#1c5a6b"
+  ],
+  "bodyWidth": 0.96
+ },
+ {
+  "id": "squall",
+  "name": "Squall 27",
+  "kind": "boat",
+  "class": "boat",
+  "file": "squall.glb",
+  "length": 8.97,
+  "width": 2.54,
+  "height": 2.025,
+  "propeller": [
+   0,
+   0,
+   -4.66
+  ],
+  "waterline": 0.42,
+  "draught": 0.42,
+  "deck": 0.46,
+  "seats": [
+   [
+    0.42,
+    0.95,
+    -0.12
+   ],
+   [
+    -0.42,
+    0.95,
+    -0.12
+   ],
+   [
+    0.45,
+    0.96,
+    -1.8
+   ],
+   [
+    -0.45,
+    0.96,
+    -1.8
+   ]
+  ],
+  "doorSide": [
+   1.7,
+   -0.4
+  ],
+  "engine": [
+   0,
+   1.05,
+   -3.2
+  ],
+  "wheelRadius": 0,
+  "mass": 1900,
+  "topSpeed": 30,
+  "accel": 5,
+  "grip": 0.5,
+  "colors": [
+   "#e8433f",
+   "#23b5a6",
+   "#f4f1e6",
+   "#ff5fa8",
+   "#1f55b5"
+  ],
+  "bodyWidth": 2.416
+ },
+ {
+  "id": "skipper",
+  "name": "Old Skipper",
+  "kind": "boat",
+  "class": "boat",
+  "file": "skipper.glb",
+  "length": 9.542,
+  "width": 3.278,
+  "height": 6.1,
+  "propeller": [
+   0,
+   0.3,
+   -4.15
+  ],
+  "waterline": 0.8,
+  "draught": 0.8,
+  "deck": 1,
+  "seats": [
+   [
+    0.35,
+    2.38,
+    1.18
+   ],
+   [
+    0.9,
+    1.25,
+    -2.2
+   ],
+   [
+    -0.9,
+    1.25,
+    -2.2
+   ]
+  ],
+  "doorSide": [
+   2,
+   -1.5
+  ],
+  "engine": [
+   0,
+   1.4,
+   -0.4
+  ],
+  "wheelRadius": 0,
+  "mass": 6800,
+  "topSpeed": 13,
+  "accel": 1.8,
+  "grip": 0.4,
+  "colors": [
+   "#2e6e8c",
+   "#3b7a57",
+   "#d9d2c0"
+  ],
+  "bodyWidth": 3.01
+ },
+ {
+  "id": "dragonfly",
+  "name": "Dragonfly 206",
+  "kind": "heli",
+  "class": "heli",
+  "file": "dragonfly.glb",
+  "length": 8.64,
+  "width": 2.14,
+  "height": 3.22,
+  "rotorRadius": 4.9,
+  "mainRotor": [
+   0,
+   3.02,
+   -0.05
+  ],
+  "tailRotor": [
+   0.17,
+   2.32,
+   -5.62
+  ],
+  "tailRotorRadius": 0.78,
+  "skidHeight": 0.62,
+  "wheelRadius": 0,
+  "seats": [
+   [
+    0.4,
+    1.2,
+    0.66
+   ],
+   [
+    -0.4,
+    1.2,
+    0.66
+   ],
+   [
+    0.4,
+    1.22,
+    -0.3
+   ],
+   [
+    -0.4,
+    1.22,
+    -0.3
+   ]
+  ],
+  "doorSide": [
+   1.6,
+   0.6
+  ],
+  "engine": [
+   0,
+   2.5,
+   -0.6
+  ],
+  "mass": 1450,
+  "topSpeed": 58,
+  "accel": 5.5,
+  "grip": 0.5,
+  "colors": [
+   "#e8433f",
+   "#2b59c3",
+   "#f4f1e6",
+   "#23b5a6"
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.838,
+     1.424,
+     1.17
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.292
+   },
+   "door_fr": {
+    "pivot": [
+     -0.838,
+     1.424,
+     1.17
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.292
+   }
+  },
+  "bodyWidth": 1.739
+ },
+ {
+  "id": "airone",
+  "name": "Metro Air One",
+  "kind": "heli",
+  "class": "heli",
+  "file": "airone.glb",
+  "service": "police",
+  "length": 8.64,
+  "width": 2.14,
+  "height": 3.22,
+  "rotorRadius": 4.9,
+  "mainRotor": [
+   0,
+   3.02,
+   -0.05
+  ],
+  "tailRotor": [
+   0.17,
+   2.32,
+   -5.62
+  ],
+  "tailRotorRadius": 0.78,
+  "skidHeight": 0.62,
+  "wheelRadius": 0,
+  "seats": [
+   [
+    0.4,
+    1.2,
+    0.66
+   ],
+   [
+    -0.4,
+    1.2,
+    0.66
+   ],
+   [
+    0.4,
+    1.22,
+    -0.3
+   ],
+   [
+    -0.4,
+    1.22,
+    -0.3
+   ]
+  ],
+  "doorSide": [
+   1.6,
+   0.6
+  ],
+  "engine": [
+   0,
+   2.5,
+   -0.6
+  ],
+  "spotlight": [
+   0.5,
+   0.44,
+   1.5
+  ],
+  "mass": 1700,
+  "topSpeed": 62,
+  "accel": 6,
+  "grip": 0.5,
+  "colors": [
+   "#1b2d5c"
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.838,
+     1.424,
+     1.17
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.292
+   },
+   "door_fr": {
+    "pivot": [
+     -0.838,
+     1.424,
+     1.17
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.292
+   }
+  },
+  "bodyWidth": 1.74
+ },
+ {
+  "id": "ambulance",
+  "name": "Metro Ambulance",
+  "kind": "truck",
+  "class": "service",
+  "file": "ambulance.glb",
+  "service": "ambulance",
+  "length": 6.357,
+  "width": 2.42,
+  "height": 2.81,
+  "wheelRadius": 0.38,
+  "wheelBase": 3.65,
+  "track": 1.64,
+  "wheels": {
+   "fl": [
+    0.82,
+    0.38,
+    2.1
+   ],
+   "fr": [
+    -0.82,
+    0.38,
+    2.1
+   ],
+   "rl": [
+    0.84,
+    0.38,
+    -1.55
+   ],
+   "rr": [
+    -0.84,
+    0.38,
+    -1.55
+   ]
+  },
+  "seats": [
+   [
+    0.45,
+    0.86,
+    0.96
+   ],
+   [
+    -0.45,
+    0.86,
+    0.96
+   ],
+   [
+    -0.78,
+    1.32,
+    -0.8
+   ],
+   [
+    -0.78,
+    1.32,
+    -1.6
+   ]
+  ],
+  "doorSide": [
+   1.5,
+   1.15
+  ],
+  "engine": [
+   0,
+   0.907658536585366,
+   2.4299999999999997
+  ],
+  "mass": 3300,
+  "topSpeed": 43,
+  "accel": 4.4,
+  "grip": 0.7,
+  "colors": [
+   "#f4f3ee"
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.939,
+     1.06,
+     1.81
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.939,
+     1.06,
+     1.81
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     1.231,
+     2.02
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.873
+   },
+   "door_rl": {
+    "pivot": [
+     1.03,
+     0.61,
+     -3.005
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.955
+   },
+   "door_rr": {
+    "pivot": [
+     -1.03,
+     0.61,
+     -3.005
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.955
+   }
+  },
+  "bodyWidth": 2.16
+ },
+ {
+  "id": "firetruck",
+  "name": "Metro Fire Engine",
+  "kind": "truck",
+  "class": "service",
+  "file": "firetruck.glb",
+  "service": "firetruck",
+  "length": 8.896,
+  "width": 2.84,
+  "height": 2.98,
+  "wheelRadius": 0.5,
+  "wheelBase": 5.05,
+  "track": 2,
+  "wheels": {
+   "fl": [
+    1,
+    0.5,
+    2.95
+   ],
+   "fr": [
+    -1,
+    0.5,
+    2.95
+   ],
+   "rl": [
+    0.96,
+    0.5,
+    -2.1
+   ],
+   "rr": [
+    -0.96,
+    0.5,
+    -2.1
+   ]
+  },
+  "seats": [
+   [
+    0.55,
+    1.44,
+    3
+   ],
+   [
+    -0.55,
+    1.44,
+    3
+   ],
+   [
+    0.6,
+    1.44,
+    1.8
+   ],
+   [
+    -0.6,
+    1.44,
+    1.8
+   ]
+  ],
+  "doorSide": [
+   1.7,
+   3.15
+  ],
+  "engine": [
+   0,
+   1.1,
+   3.4
+  ],
+  "ladder": [
+   [
+    0,
+    2.86,
+    -4
+   ],
+   [
+    0,
+    2.86,
+    2.9
+   ]
+  ],
+  "mass": 11500,
+  "topSpeed": 36,
+  "accel": 3,
+  "grip": 0.62,
+  "colors": [
+   "#c4161c"
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     1.159,
+     1.628,
+     3.87
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -1.159,
+     1.628,
+     3.87
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "door_rl": {
+    "pivot": [
+     1.16,
+     1.316,
+     2.45
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_rr": {
+    "pivot": [
+     -1.16,
+     1.316,
+     2.45
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   }
+  },
+  "bodyWidth": 2.4
+ },
+ {
+  "id": "swat",
+  "name": "Metro SWAT Van",
+  "kind": "truck",
+  "class": "service",
+  "file": "swat.glb",
+  "service": "swat",
+  "length": 6.345,
+  "width": 2.42,
+  "height": 2.579,
+  "wheelRadius": 0.38,
+  "wheelBase": 3.7,
+  "track": 1.68,
+  "wheels": {
+   "fl": [
+    0.84,
+    0.38,
+    2.1
+   ],
+   "fr": [
+    -0.84,
+    0.38,
+    2.1
+   ],
+   "rl": [
+    0.82,
+    0.38,
+    -1.6
+   ],
+   "rr": [
+    -0.82,
+    0.38,
+    -1.6
+   ]
+  },
+  "seats": [
+   [
+    0.45,
+    0.86,
+    0.96
+   ],
+   [
+    -0.45,
+    0.86,
+    0.96
+   ],
+   [
+    0.7,
+    1.06,
+    -0.6
+   ],
+   [
+    -0.7,
+    1.06,
+    -0.6
+   ],
+   [
+    0.7,
+    1.06,
+    -1.6
+   ],
+   [
+    -0.7,
+    1.06,
+    -1.6
+   ]
+  ],
+  "doorSide": [
+   1.5,
+   1.15
+  ],
+  "engine": [
+   0,
+   0.907658536585366,
+   2.4299999999999997
+  ],
+  "mass": 4600,
+  "topSpeed": 41,
+  "accel": 4,
+  "grip": 0.72,
+  "colors": [
+   "#18202e"
+  ],
+  "parts": {
+   "door_fl": {
+    "pivot": [
+     0.939,
+     1.06,
+     1.81
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.152
+   },
+   "door_fr": {
+    "pivot": [
+     -0.939,
+     1.06,
+     1.81
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.152
+   },
+   "bonnet": {
+    "pivot": [
+     0,
+     1.231,
+     2.02
+    ],
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "angle": -0.873
+   },
+   "door_rl": {
+    "pivot": [
+     0.82,
+     0.62,
+     -2.905
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": -1.955
+   },
+   "door_rr": {
+    "pivot": [
+     -0.82,
+     0.62,
+     -2.905
+    ],
+    "axis": [
+     0,
+     1,
+     0
+    ],
+    "angle": 1.955
+   }
+  },
+  "bodyWidth": 2.037
  }
 ]

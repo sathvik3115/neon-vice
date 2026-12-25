@@ -1,4 +1,4 @@
-// City bed, surf, crickets, gulls and a low pulse while the player is wanted.
+// City bed, surf, crickets, gulls, distant traffic and the murmur of a crowd.
 import { RATE, rng, clamp, makeBuffer, gain, filter, panner, noises, Glide } from './dsp.js'
 
 let _crickets = null
@@ -45,14 +45,35 @@ export class Ambience {
     src(N.brown, filter(ctx, 'lowpass', 150, 0.6, gain(ctx, 0.5, this.waves)), 3)
     this.bugs = gain(ctx, 0, out); this.gBugs = new Glide(this.bugs.gain, 0)
     src(crickets(), this.bugs)
-    // wanted: muted low pulse, faster with each star
-    this.heat = gain(ctx, 0, out); this.gHeat = new Glide(this.heat.gain, 0)
-    const pulse = gain(ctx, 0.5, this.heat), low = filter(ctx, 'lowpass', 190, 2, pulse)
-    this.beat = ctx.createOscillator(); this.beat.type = 'sine'; this.beat.frequency.value = 2; this.beat.connect(gain(ctx, 0.5, pulse.gain)); this.beat.start(t); this.srcs.push(this.beat)
-    this.gBeat = new Glide(this.beat.frequency, 2)
-    for (const f of [55, 55.6, 82.4]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(low); o.start(t); this.srcs.push(o) }
+    // steady wash of cars beyond the three that have their own engine
+    this.roads = panner(ctx, 0, out); this.pRoads = this.roads.pan ? new Glide(this.roads.pan, 0) : null
+    const road = gain(ctx, 0, this.roads); this.gRoads = new Glide(road.gain, 0)
+    this.roadIn = filter(ctx, 'bandpass', 420, 0.4, road); this.fRoads = new Glide(this.roadIn.frequency, 420)
+    src(N.pink, this.roadIn, 3.1, 0.9); src(N.brown, filter(ctx, 'lowpass', 160, 0.6, gain(ctx, 0.6, road)), 1.9)
+    this.folk = panner(ctx, 0, out); this.pFolk = this.folk.pan ? new Glide(this.folk.pan, 0) : null
+    this.people = gain(ctx, 0, this.folk); this.gFolk = new Glide(this.people.gain, 0)
+    this.scan = 0; this.traffic = 0; this.crowd = 0; this.tx = this.tz = this.cx = this.cz = 0
   }
-  update(dt, game, L, now, inCar) {
+  // looping buffers that are rendered in the background arrive here when ready
+  addMurmur(buf) { const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(this.people); s.start(); this.srcs.push(s) }
+  _count(game, L, mine) {
+    let s = 0, x = 0, z = 0
+    for (const v of game.vehicles?.list || []) {
+      if (v === mine || !v?.pos || v.wrecked || !(Math.abs(v.speed) > 2)) continue
+      const dx = v.pos.x - L.x, dz = v.pos.z - L.z, d = Math.sqrt(dx * dx + dz * dz)
+      if (d < 85) { const w = 1 - d / 85; s += w; x += (dx / (d + 4)) * w; z += (dz / (d + 4)) * w }
+    }
+    this.traffic = s; this.tx = x / (s || 1); this.tz = z / (s || 1)
+    s = x = z = 0
+    for (const n of game.npcs?.list || []) {
+      if (!n?.pos || n.alive === false || n.vehicle) continue
+      const dx = n.pos.x - L.x, dz = n.pos.z - L.z, d = Math.sqrt(dx * dx + dz * dz)
+      if (d < 34) { const w = 1 / (1 + (d / 9) * (d / 9)); s += w; x += (dx / (d + 3)) * w; z += (dz / (d + 3)) * w }
+    }
+    this.crowd = s; this.cx = x / (s || 1); this.cz = z / (s || 1)
+  }
+  update(dt, game, L, now, mine, rain = 0, wet = 0) {
+    const inCar = !!mine
     this.probe -= dt
     if (this.probe <= 0 && game.nav?.surfAt) {
       this.probe = 0.25
@@ -65,18 +86,23 @@ export class Ambience {
     this.gCity.to(0.12 * quiet * (1 - this.sea * 0.45) * (night ? 0.75 : 1), now, 0.8)
     this.gSea.to(Math.pow(this.sea, 1.2) * 0.3 * quiet, now, 0.6)
     this.gPan?.to(clamp(this.sx * L.rx + this.sz * L.rz, -1, 1) * 0.7, now, 0.25)
-    this.gBugs.to(night * 0.035 * quiet * (1 - this.sea * 0.5), now, 1.2)
-    const w = game.player?.wanted || 0
-    this.gHeat.to(w >= 2 ? 0.016 + w * 0.009 : 0, now, 0.8); this.gBeat.to(1.5 + w * 0.35, now, 0.5)
+    this.gBugs.to(night * 0.035 * quiet * (1 - this.sea * 0.5) * Math.max(0, 1 - rain * 3), now, 1.2)
+    this.scan -= dt
+    if (this.scan <= 0) { this.scan = 0.3; this._count(game, L, mine) }
+    this.gRoads.to((1 - Math.exp(-this.traffic / 3.2)) * 0.24 * quiet, now, 0.7); this.fRoads.to(420 + wet * 900, now, 1)
+    this.pRoads?.to(clamp(this.tx * L.rx + this.tz * L.rz, -1, 1) * 0.6, now, 0.4)
+    // one or two people are not a crowd
+    this.gFolk.to((1 - Math.exp(-Math.max(0, this.crowd - 0.8) / 3.5)) * 0.2 * quiet, now, 0.7)
+    this.pFolk?.to(clamp(this.cx * L.rx + this.cz * L.rz, -1, 1) * 0.5, now, 0.4)
     this.gull -= dt
     if (this.gull <= 0) {
       this.gull = 5 + Math.random() * 14
-      if (!night && this.sea > 0.18) {
+      if (!night && this.sea > 0.18 && rain < 0.3) {
         const a = Math.random() * 6.2832, d = 14 + Math.random() * 40
         this.playGull?.({ x: L.x + Math.sin(a) * d, y: L.y + 12, z: L.z + Math.cos(a) * d })
       }
     }
   }
-  silence(now) { for (const g of [this.gCity, this.gSea, this.gBugs, this.gHeat]) g.to(0, now, 0.15) }
+  silence(now) { for (const g of [this.gCity, this.gSea, this.gBugs, this.gRoads, this.gFolk]) g.to(0, now, 0.15) }
   dispose() { for (const s of this.srcs) { try { s.stop() } catch (e) { /* already stopped */ } } }
 }

@@ -1,9 +1,9 @@
 // Every one-shot effect. A recipe draws into `out` from time t; the bank renders the variants
 // to buffers once and scales each to peak 1, so `level` is the real loudness control.
-import { RATE, rng, clamp, mtof, gain, filter, shaper, convolver, panner, impulse, tone, hiss, fm, noises } from './dsp.js'
-
-const metal = (c, o, t, fs, d, g, r) => { for (const f of fs) tone(c, o, t, { f: f * (0.98 + r() * 0.04), a: 0.001, d: d * (0.6 + r() * 0.6), g: g * (0.6 + r() * 0.5) }) }
-const click = (c, o, t, f, g, r, d = 0.02) => { hiss(c, o, t, { bp: f, q: 1.6, a: 0.0005, d, g, r }); tone(c, o, t, { f: f * 0.62, type: 'triangle', a: 0.0005, d: d * 1.4, g: g * 0.35 }) }
+import { RATE, rng, mtof, gain, filter, shaper, panner, tone, hiss, fm, noises } from './dsp.js'
+import { renderSound } from './render.js'
+import { metal, click, voice, brass, kick, gated, snare, tom, room } from './parts.js'
+import { MORE } from './more.js'
 
 function gun(c, o, t, r, s) {
   const j = 0.94 + r() * 0.12
@@ -32,39 +32,6 @@ const step = (s) => (c, o, t, r) => {
   hiss(c, o, toe, { bp: s.scuff * j, q: 0.7, a: s.soft ? 0.025 : 0.008, d: s.d * 1.1, g: s.scuffG * (0.6 + r() * 0.6), r })
   if (s.grit) for (let i = 0; i < 4; i++) hiss(c, o, t + 0.02 + r() * 0.09, { bp: 1800 + r() * 2600, q: 3, a: 0.0005, d: 0.014, g: 0.35 * r(), r })
 }
-
-// throat pulse through three vowel formants
-function voice(c, o, t, r, { f, f2, dur, vowel, breath, a = 0.012 }) {
-  const body = gain(c, 0, o)
-  body.gain.setValueAtTime(0.0001, t)
-  body.gain.linearRampToValueAtTime(1, t + a)
-  body.gain.setValueAtTime(1, t + dur * 0.35)
-  body.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-  const src = c.createOscillator(); src.type = 'sawtooth'
-  src.frequency.setValueAtTime(f * 1.08, t); src.frequency.linearRampToValueAtTime(f * 1.2, t + dur * 0.15); src.frequency.exponentialRampToValueAtTime(f2, t + dur)
-  const wob = c.createOscillator(); wob.type = 'triangle'; wob.frequency.value = 27 + r() * 9; wob.connect(gain(c, f * 0.05, src.frequency))
-  const soft = filter(c, 'lowpass', 1900, 0.5)
-  src.connect(soft)
-  vowel.forEach((h, i) => { const b = filter(c, 'bandpass', h, 5 + i * 2, gain(c, [1, 0.65, 0.28][i] * 2.4, body)); soft.connect(b) })
-  hiss(c, body, t, { kind: 'pink', bp: vowel[1], q: 1.2, a: 0.02, d: dur, g: breath, r })
-  src.start(t); wob.start(t); src.stop(t + dur + 0.02); wob.stop(t + dur + 0.02)
-}
-
-// layered saw brass with a filter swell, used by the stingers
-function brass(c, o, t, notes, { d = 0.5, h = 0.1, a = 0.012, g = 0.2, lp = 3200, from = 500 } = {}) {
-  const f = filter(c, 'lowpass', from, 1.1, o)
-  f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(lp, t + 0.06 + a); f.frequency.exponentialRampToValueAtTime(from, t + a + h + d)
-  for (const n of notes) for (const s of [-9, 8]) tone(c, f, t, { type: 'sawtooth', f: mtof(n), det: s, a, h, d, g })
-}
-function kick(c, o, t, g = 0.9) { tone(c, o, t, { f: 165, f2: 46, ft: 0.07, a: 0.001, d: 0.32, g }); hiss(c, o, t, { hp: 1800, a: 0.0005, d: 0.012, g: g * 0.3 }) }
-function gated(c, o) { const v = convolver(c, impulse(0.3, { gate: 0.55, lp: 0.6, seed: 21 }), o); return gain(c, 0.55, v) }
-function snare(c, o, v, t, r, g = 0.7) {
-  const b = gain(c, 1, o); b.connect(v)
-  tone(c, b, t, { type: 'triangle', f: 235, f2: 165, ft: 0.05, a: 0.001, d: 0.16, g: g * 0.6 })
-  hiss(c, b, t, { bp: 2300, q: 0.4, a: 0.001, d: 0.2, g, r })
-}
-function tom(c, o, v, t, f, g = 0.8) { const b = gain(c, 1, o); b.connect(v); tone(c, b, t, { f: f * 1.5, f2: f * 0.8, ft: 0.14, a: 0.001, d: 0.34, g }) }
-function room(c, o, s = 1.6) { const v = convolver(c, impulse(s, { decay: 2.6, lp: 0.4, seed: 5 }), o); return gain(c, 0.35, v) }
 
 const siren = (c, o, t, pts, g) => {
   const amp = gain(c, 0, o), horn = filter(c, 'bandpass', 1150, 0.7, amp), src = c.createOscillator()
@@ -224,44 +191,46 @@ export const SOUNDS = {
 
 const add = (name, d) => { SOUNDS[name] = { n: 5, dur: 0.34, level: 0.2, gap: 60, cap: 4, prio: 0, draw: step(d) } }
 for (const k in STEPS) add('step:' + k, STEPS[k])
-export const STEP_OF = ['step:hard', 'step:tarmac', 'step:pave', 'step:grass', 'step:sand', 'step:dirt', 'step:sand', 'step:tarmac']
+export const STEP_OF = ['step:hard', 'step:tarmac', 'step:pave', 'step:grass', 'step:sand', 'step:dirt', 'step:water', 'step:tarmac']
+
+Object.assign(SOUNDS, MORE)
+
+// names whose recipe depends on the options passed to play()
+const heavy = (v) => (v === 'heavy' || v === 'large' || v === 'big' || (typeof v === 'number' && v > 0.5) ? 1 : 0)
+export const ROUTE = {
+  step: (o) => STEP_OF[o.surf] || STEP_OF[0],
+  glass: (o) => (heavy(o.size) ? 'glass:large' : 'glass:small'),
+  metal: (o) => (heavy(o.weight ?? o.size) ? 'metal:heavy' : 'metal:light'),
+  horn: (o) => ({ truck: 'horn:truck', bus: 'horn:truck', boat: 'horn:boat', bike: 'horn:bike' })[o.kind] || 'horn',
+  raceStart: (o) => (o.step === undefined ? 'raceStart' : o.step > 0 ? 'race:beep' : 'race:go'),
+  elevator: (o) => (o.loop ? 'elevator:hum' : 'elevator'),
+  gullCry: () => 'gull', swim: () => 'swimStroke', crowd: () => 'murmur',
+}
 
 export const PUBLIC_NAMES = ['pistol', 'smg', 'shotgun', 'rifle', 'empty', 'reload', 'punch', 'step', 'land', 'hurt', 'death', 'pickup', 'cash', 'door', 'horn', 'crash', 'thud', 'explosion', 'splash', 'siren', 'objective', 'missionStart', 'missionPassed', 'missionFailed', 'click', 'hover']
 
 const FIRST = ['click', 'hover', 'pistol', 'smg', 'rifle', 'shotgun', 'step:hard', 'step:tarmac', 'step:pave', 'door', 'missionStart']
 
-async function render(name, v) {
-  const d = SOUNDS[name]
-  const c = new OfflineAudioContext(d.stereo ? 2 : 1, Math.ceil(d.dur * RATE), RATE)
-  let seed = 17 + v * 7919
-  for (let i = 0; i < name.length; i++) seed = (seed * 31 + name.charCodeAt(i)) | 0
-  // keep subsonic drift out of the mix, and fade the last 20 ms so nothing is cut off
-  const out = filter(c, 'highpass', 24, 0.7)
-  const fade = gain(c, 1, c.destination)
-  out.connect(fade)
-  fade.gain.setValueAtTime(1, d.dur - 0.02); fade.gain.linearRampToValueAtTime(0, d.dur - 0.001)
-  d.draw(c, out, 0.001, rng(seed))
-  const buf = await c.startRendering()
-  let peak = 0
-  for (let ch = 0; ch < buf.numberOfChannels; ch++) { const a = buf.getChannelData(ch); for (let i = 0; i < a.length; i++) peak = Math.max(peak, Math.abs(a[i])) }
-  if (peak > 1e-5) for (let ch = 0; ch < buf.numberOfChannels; ch++) { const a = buf.getChannelData(ch); for (let i = 0; i < a.length; i++) a[i] = clamp(a[i] / peak, -1, 1) }
-  return buf
-}
+const seedOf = (name, v) => { let s = 17 + v * 7919; for (let i = 0; i < name.length; i++) s = (s * 31 + name.charCodeAt(i)) | 0; return s }
 
 let _bank = null
-// Map name -> AudioBuffer[]; fills in the background, `ready` resolves when complete
+// Map name -> AudioBuffer[]. Everyday sounds fill in at load (`ready`), `lazy` ones on first use through want().
 export function bank() {
   if (_bank) return _bank
-  const map = new Map()
-  const names = [...FIRST, ...Object.keys(SOUNDS).filter((n) => !FIRST.includes(n))]
+  const map = new Map(), jobs = new Map()
   noises()
-  map.ready = (async () => {
-    for (const name of names) {
-      for (let v = 0; v < SOUNDS[name].n; v++) {
-        try { const b = await render(name, v); if (!map.has(name)) map.set(name, []); map.get(name).push(b) } catch (e) { map.error = e }
+  map.want = (name) => {
+    if (!jobs.has(name)) jobs.set(name, (async () => {
+      const d = SOUNDS[name]
+      for (let v = 0; v < (d.n || 1); v++) {
+        try { const b = await renderSound(d, seedOf(name, v)); if (!map.has(name)) map.set(name, []); map.get(name).push(b) } catch (e) { map.error = e }
       }
-    }
-    return map
-  })()
+      return map.get(name)
+    })())
+    return jobs.get(name)
+  }
+  const names = [...FIRST, ...Object.keys(SOUNDS).filter((n) => !FIRST.includes(n) && !SOUNDS[n].lazy)]
+  map.ready = (async () => { for (const n of names) await map.want(n); return map })()
+  map.all = () => Promise.all(Object.keys(SOUNDS).map((n) => map.want(n)))
   return (_bank = map)
 }

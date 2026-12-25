@@ -4,6 +4,7 @@ import { MeshoptSimplifier } from 'meshoptimizer'
 import { loadObj, loadTexture } from './source.mjs'
 import { nearestTone, toneU } from './palette.mjs'
 import * as G from './geo.mjs'
+import { cutParts, revealOpen } from './parts.mjs'
 
 const MIN_ALTITUDE = 1.5e-4
 
@@ -273,9 +274,27 @@ export async function processCar(cfg, donors) {
   const before = tris.length
   const badges = tris.filter(t => isBadge(t, L, H))
   tris = tris.filter(t => !badges.includes(t)).concat(patches(badges.filter(t => !cfg.openGrille || t.comp.c[2] < 0)))
-  tris = tris.filter(t => t.group === 'glass' || t.group.startsWith('lights') || t.fixed || t.inn > 0.012)
+  for (const [z0, z1, y0, y1] of cfg.drop || []) tris = tris.filter(t => !(t.group !== 'glass' && Math.abs(G.centroid(t)[0]) > 0.6 && (t.comp ? Math.max(...t.comp.s) < 0.45 : true) && t.v.every(v => v.p[2] > z0 && v.p[2] < z1 && v.p[1] > y0 && v.p[1] < y1)))
   for (const r of cfg.regions || []) tris = G.carve(tris, r)
-  return { cfg, tris, wheels, wheelTris, H, before, flips }
+  if (cfg.stretch) tris = stretch(tris, wheels, wheelTris, cfg.stretch)
+  let info = {}
+  if (cfg.parts) {
+    ({ tris, info } = cutParts(tris, cfg.parts))
+    revealOpen(tris, info)
+  }
+  tris = tris.filter(t => t.group === 'glass' || t.group.startsWith('lights') || t.fixed || t.inn > 0.012)
+  return { cfg, tris, wheels, wheelTris, H, before, flips, parts: info }
+}
+
+// pulls the car apart at a cross-section and extrudes the slice between the halves
+function stretch(tris, wheels, wheelTris, { z: [z0, z1], by }) {
+  const f = z => (z >= z1 ? z + by / 2 : z <= z0 ? z - by / 2 : -by / 2 + z0 + (z - z0) / (z1 - z0) * (z1 - z0 + by)), P = p => [p[0], p[1], f(p[2])], seen = new Set()
+  let out = []
+  for (const t of tris) { const [a, b] = G.clip(t, p => p[2] - z1); out.push(...a); for (const q of b) { const [c, d] = G.clip(q, p => p[2] - z0); out.push(...c, ...d) } }
+  const S = l => l.map(t => { if (t.comp && !seen.has(t.comp)) { seen.add(t.comp); const c = t.comp; c.mn = P(c.mn); c.mx = P(c.mx); c.c = c.mn.map((a, k) => (a + c.mx[k]) / 2); c.s = c.mn.map((a, k) => c.mx[k] - a) } return { ...t, v: t.v.map(v => G.vert(P(v.p), v.n, v.uv)) } })
+  out = S(out)
+  for (const k in wheels) { wheelTris[k] = S(wheelTris[k]); wheels[k].c = P(wheels[k].c) }
+  return out
 }
 
 export function wheelMesh(res, key, rimTone = 'rim') {
@@ -299,16 +318,16 @@ export function wheelMesh(res, key, rimTone = 'rim') {
 export function toMesh(tris, locked, target, { normalWeight = 0.4, maxError = 0.02, flags = [] } = {}) {
   const map = new Map(), pos = [], nor = [], uv = [], col = [], lock = [], idx = []
   for (const t of tris) {
-    const u = t.tone ? toneU(t.tone) : 0, c = t.color || null
+    const u = t.zone !== undefined ? (t.zone + 0.5) / 8 : t.tone ? toneU(t.tone) : 0, w = t.ch !== undefined ? (t.ch + 0.5) / 32 : 0.5 / 32, c = t.color || null
     for (const v of t.v) {
-      const pk = G.posKey(v.p), k = pk + '|' + v.n.map(x => Math.round(x * 50)).join() + '|' + u + '|' + (c ? c.join() : '')
+      const pk = G.posKey(v.p), k = pk + '|' + v.n.map(x => Math.round(x * 50)).join() + '|' + u + '|' + w + '|' + (c ? c.join() : '')
       let i = map.get(k)
-      if (i === undefined) { i = map.size; map.set(k, i); pos.push(...v.p.map(x => +x.toFixed(4))); nor.push(...v.n); uv.push(u, 0.5); col.push(...(c || [1, 1, 1])); lock.push(locked && locked.has(pk) ? 1 : 0) }
+      if (i === undefined) { i = map.size; map.set(k, i); pos.push(...v.p.map(x => +x.toFixed(4))); nor.push(...v.n); uv.push(u, w); col.push(...(c || [1, 1, 1])); lock.push(locked && locked.has(pk) ? 1 : 0) }
       idx.push(i)
     }
   }
   const P = new Float32Array(pos), A = new Float32Array(map.size * 4)
-  for (let i = 0; i < map.size; i++) { A.set([nor[3 * i], nor[3 * i + 1], nor[3 * i + 2], uv[2 * i] * 40], 4 * i) }
+  for (let i = 0; i < map.size; i++) { A.set([nor[3 * i], nor[3 * i + 1], nor[3 * i + 2], uv[2 * i] * 40 + uv[2 * i + 1] * 1280], 4 * i) }
   let I = new Uint32Array(idx)
   if (I.length > target * 3) {
     let e = 0.002, best = I
@@ -320,7 +339,7 @@ export function toMesh(tris, locked, target, { normalWeight = 0.4, maxError = 0.
   }
   const re = new Map(), o = { pos: [], nor: [], uv: [], col: [], idx: [], hasColor: tris.some(t => t.color) }
   for (const i of I) {
-    if (!re.has(i)) { re.set(i, re.size); o.pos.push(P[3 * i], P[3 * i + 1], P[3 * i + 2]); o.nor.push(nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]); o.uv.push(uv[2 * i], 0.5); o.col.push(col[3 * i], col[3 * i + 1], col[3 * i + 2]) }
+    if (!re.has(i)) { re.set(i, re.size); o.pos.push(P[3 * i], P[3 * i + 1], P[3 * i + 2]); o.nor.push(nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]); o.uv.push(uv[2 * i], uv[2 * i + 1]); o.col.push(col[3 * i], col[3 * i + 1], col[3 * i + 2]) }
     o.idx.push(re.get(i))
   }
   return o

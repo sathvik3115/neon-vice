@@ -372,7 +372,7 @@ export class Mover {
     for (const n of g.npcs.list) {
       if (!n.alive || n.vehicle) continue
       const dx = n.pos.x - b.pos.x, dz = n.pos.z - b.pos.z, d = Math.hypot(dx, dz)
-      if (d > 0.72 || d < 1e-3 || Math.abs(n.pos.y - b.pos.y) > 1.2) continue
+      if (!(d <= 0.72 && d >= 1e-3) || Math.abs(n.pos.y - b.pos.y) > 1.2) continue
       const nx = dx / d, nz = dz / d
       const into = b.vel.x * nx + b.vel.z * nz
       if (into > 3.2 && !(n._shoveT > g.time)) {

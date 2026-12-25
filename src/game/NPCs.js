@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { Actor } from './Actor.js'
-import { MASK } from '../world/Nav.js'
 import { WEAPONS } from './Weapons.js'
 import { randomLook } from '../chars/Humanoid.js'
+import { ARCHETYPES, dress, pickArchetype } from '../systems/peds/archetypes.js'
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3()
 const _hit = {}
@@ -16,7 +16,27 @@ const COMBAT = {
   rifle: { min: 14, max: 32, acc: 0.38, burst: [3, 5], pause: [0.9, 1.7] },
 }
 
-// Host-side brains for pedestrians, gang members and police. Clients only mirror their state.
+// What a guest needs to see of somebody's activity, packed into one number (order matters: add at the end only)
+const EMOTES = [null, 'talk', 'wave', 'handsup', 'cower', 'phone', 'text', 'photo', 'smoke', 'drink', 'eat', 'lean', 'dance', 'argue', 'point', 'clap', 'shrug', 'read', 'watch', 'sweep', 'hail']
+const SITS = [null, 'bench', 'chair', 'ground', 'stool', 'lie']
+const SEAT_H = { bench: 0.5, chair: 0.5, stool: 0.78 }
+const _x = new THREE.Vector3(1, 0, 0), _flat = new THREE.Quaternion().setFromAxisAngle(_x, -Math.PI / 2)
+const _g = {}, _fwd = new THREE.Vector3()
+const lookFor = (kind, seed) => ARCHETYPES[kind] ? dress(kind, seed) : randomLook(seed, kind)
+
+// The list of everybody who is not a player, with the shooting AI for gangs and police. The minds of pedestrians
+// live in src/systems/peds.js, which registers itself as `crowd`. Clients only mirror their state.
+// Deaths fall as ragdolls. The push is copied first: Humanoid.die() hands over a scratch vector that ragdoll() overwrites.
+// Somebody who dies sitting slides to the ground: the seat itself would throw them up.
+function limp(a, floor) {
+  const vis = a.vis
+  if (!vis.setGround) return
+  let seat = null
+  vis.setGround((x, z, y) => { const f = floor(x, z, y); return seat !== null && f > seat + 0.2 && f < seat + 1.2 ? seat : f })
+  const fall = vis.ragdoll
+  vis.ragdoll = (o = {}) => { seat = a.sit ? a.pos.y : null; fall.call(vis, { ...o, impulse: o.impulse && { x: o.impulse.x, y: o.impulse.y, z: o.impulse.z } }) }
+}
+
 export class NPCs {
   constructor(game) {
     this.game = game
@@ -24,15 +44,18 @@ export class NPCs {
     this.byId = new Map()
     this.seq = 0
     this.spawnT = 0
+    this.crowd = null
+    // floor under a falling body
+    this._floor = (x, z, y) => { const w = game.world; if (!w.ready(x, z, 2)) return game.nav.heightAt(x, z); return w.ground(x, z, y + 0.6, 6, _g)?.y ?? null }
     this.noise = { t: -99, x: 0, z: 0, by: null }
   }
 
   // kind: 'ped' | 'enemy' | 'cop'
   spawn(kind, x, y, z, opts = {}) {
     const id = opts.id || 'n' + (++this.seq)
-    const lookKind = opts.lookKind || (kind === 'ped' ? (Math.random() < 0.35 ? 'tourist' : 'civilian') : kind === 'cop' ? 'cop' : 'gang_a')
+    const lookKind = opts.lookKind || (kind === 'ped' ? pickArchetype(this.crowd?.district(x, z) || 'suburb', this.game.sky.hour) : kind === 'cop' ? 'cop' : 'gang_a')
     const seed = opts.seed ?? Math.floor(Math.random() * 1e6)
-    const a = new Actor(this.game, { id, kind, look: randomLook(seed, lookKind), team: opts.team || 0, name: opts.name || '' })
+    const a = new Actor(this.game, { id, kind, look: opts.look || lookFor(lookKind, seed), team: opts.team || 0, name: opts.name || '' })
     a.lookKind = lookKind
     a.seed = seed
     a.pos.set(x, y, z)
@@ -47,6 +70,7 @@ export class NPCs {
       strafe: 0, strafeT: 0, burst: 0, shotT: 0, pauseT: 0.6 + Math.random(), probeT: Math.random() * 0.3, alertT: 0,
       acc: opts.acc ?? 1, sight: opts.sight ?? 48, fleeT: 0, stuck: 0, aggressive: !!opts.aggressive,
     }
+    limp(a, this._floor)
     a.vis.snap()
     this.list.push(a)
     this.byId.set(id, a)
@@ -57,7 +81,7 @@ export class NPCs {
   // client side mirror
   spawnRemote(s) {
     if (this.byId.has(s.id)) return this.byId.get(s.id)
-    const a = new Actor(this.game, { id: s.id, kind: s.k, look: randomLook(s.sd, s.lk), team: s.tm || 0 })
+    const a = new Actor(this.game, { id: s.id, kind: s.k, look: lookFor(s.lk, s.sd), team: s.tm || 0 })
     a.lookKind = s.lk; a.seed = s.sd
     a.pos.fromArray(s.p)
     a.yaw = s.y
@@ -65,6 +89,8 @@ export class NPCs {
     a.remote = true
     a.group = s.g || null
     a.bot = !!s.b
+    if (s.e) this._unpack(a, s.e)
+    limp(a, this._floor)
     a.vis.snap()
     this.list.push(a)
     this.byId.set(s.id, a)
@@ -75,6 +101,7 @@ export class NPCs {
     const i = this.list.indexOf(a)
     if (i >= 0) this.list.splice(i, 1)
     this.byId.delete(a.id)
+    this.crowd?.forget(a)
     if (!silent) this.game.net?.sendNpcRemove(a)
     a.dispose()
   }
@@ -158,55 +185,6 @@ export class NPCs {
   }
 
   _face(a, yaw, dt, rate = 8) { a.yaw += angDiff(yaw, a.yaw) * Math.min(1, dt * rate) }
-
-  _ped(a, dt) {
-    const g = this.game, ai = a.ai
-    // threats
-    if (g.time - this.noise.t < 0.3 && ai.fleeT <= 0) {
-      const d = Math.hypot(this.noise.x - a.pos.x, this.noise.z - a.pos.z)
-      if (d < 45) { ai.fleeT = 6 + Math.random() * 6; ai.heading = Math.atan2(a.pos.x - this.noise.x, a.pos.z - this.noise.z) + (Math.random() - 0.5); a.emote = null }
-    }
-    if (ai.fleeT > 0) {
-      ai.fleeT -= dt
-      const s = Math.sin(ai.heading), c = Math.cos(ai.heading)
-      if (!this._move(a, s, c, 5.6, dt)) {
-        ai.heading += (Math.random() < 0.5 ? 1 : -1) * (0.7 + Math.random())
-        if (ai.stuck > 1.2) a.emote = 'cower'
-      } else a.emote = null
-      this._face(a, ai.heading, dt)
-      if (ai.fleeT <= 0) a.emote = null
-      return
-    }
-    ai.t -= dt
-    if (ai.state === 'idle') {
-      a.vel.set(0, 0, 0)
-      if (ai.t <= 0) { ai.state = 'wander'; ai.t = 4 + Math.random() * 10; a.emote = null }
-      return
-    }
-    if (ai.t <= 0) {
-      if (Math.random() < 0.18) { ai.state = 'idle'; ai.t = 2 + Math.random() * 5; a.emote = Math.random() < 0.3 ? 'talk' : null; return }
-      ai.heading += (Math.random() - 0.5) * 1.2
-      ai.t = 3 + Math.random() * 7
-    }
-    // look ahead: stay on pavements where there are some, avoid roads and edges
-    const s = Math.sin(ai.heading), c = Math.cos(ai.heading)
-    const ax = a.pos.x + s * 2.6, az = a.pos.z + c * 2.6
-    const surf = 1 << g.nav.surfAt(ax, az)
-    const here = 1 << g.nav.surfAt(a.pos.x, a.pos.z)
-    const bad = !(surf & MASK.walk) || ((here & MASK.pave) && (surf & MASK.drive) && Math.random() < 0.9)
-    if (bad || !this._move(a, s, c, ai.speed, dt)) {
-      let best = ai.heading + Math.PI, bs = -1
-      for (let i = 0; i < 8; i++) {
-        const h = ai.heading + (i - 3.5) * 0.5
-        const m = 1 << g.nav.surfAt(a.pos.x + Math.sin(h) * 3, a.pos.z + Math.cos(h) * 3)
-        const sc = (m & MASK.pave ? 3 : m & MASK.walk ? 1.5 : 0) + Math.random()
-        if (sc > bs) { bs = sc; best = h }
-      }
-      ai.heading = best
-      a.vel.set(0, 0, 0)
-    }
-    this._face(a, ai.heading, dt, 5)
-  }
 
   _pickTarget(a) {
     const g = this.game, ai = a.ai
@@ -308,31 +286,27 @@ export class NPCs {
     }
   }
 
-  // host: ambient pedestrians around every player
+  // host: the dead and the far away leave; living pedestrians come and go in src/systems/peds.js
   populate(dt) {
     this.spawnT -= dt
     if (this.spawnT > 0) return
     this.spawnT = 0.35
-    const g = this.game
-    const players = g.playerList()
-    let peds = 0
-    for (const a of this.list) if (a.kind === 'ped') peds++
-    const want = g.quality.peds * Math.min(2, Math.max(1, players.length * 0.7)) * (g.pedDensity ?? 1)
-    if (peds < want) {
-      const p = players[Math.floor(Math.random() * players.length)]
-      if (p) {
-        const k = p.vehicle ? 1.6 : 1
-        const c = g.nav.findNear(p.pos.x, p.pos.z, 30 * k, 85 * k, MASK.pave, Math.random, 14) || g.nav.findNear(p.pos.x, p.pos.z, 30 * k, 85 * k, MASK.walk & ~(1 << 4), Math.random, 6)
-        if (c && c.y > 0.2 && c.y < 60 && !players.some(q => Math.hypot(q.pos.x - c.x, q.pos.z - c.z) < 24)) this.spawn('ped', c.x, c.y, c.z)
-      }
-    }
+    const players = this.game.playerList()
     for (const a of [...this.list]) {
-      const dead = !a.alive && a.deadT > (a.kind === 'ped' ? 25 : 40)
+      const dead = !a.alive && a.deadT > (a.kind === 'ped' ? 45 : 40)
       let far = true
-      const lim = a.kind === 'ped' ? 140 : a.kind === 'cop' ? 170 : 1e9
+      const lim = a.kind === 'ped' ? 210 : a.kind === 'cop' ? 170 : 1e9
       for (const p of players) if (Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < lim) { far = false; break }
       if (dead || (far && !a.group && !a.bot)) this.remove(a)
     }
+  }
+
+  // knocked down (Game.knockDown): no brain; the game core moves them with the ragdoll, only the height is ours
+  _lying(a, dt) {
+    a.vel.set(0, 0, 0)
+    if (a.kind === 'ped' && !a.brain) this.crowd?.floored(a)
+    const y = this._floor(a.pos.x, a.pos.z, a.pos.y)
+    if (y !== null) a.pos.y += (y - a.pos.y) * Math.min(1, dt * 10)
   }
 
   update(dt) {
@@ -342,18 +316,19 @@ export class NPCs {
       for (const a of this.list) {
         if (a.alive) {
           if (a.ai.alertT > 0) a.ai.alertT -= dt
+          if (a.downT) { this._lying(a, dt); continue }
           if (a.brain) a.brain(a, dt, this)
-          else if (a.kind === 'ped') this._ped(a, dt)
+          else if (a.kind === 'ped') { if (this.crowd) this.crowd.tick(a, dt); else a.vel.set(0, 0, 0) }
           else this._fighter(a, dt)
         } else a.vel.set(0, 0, 0)
       }
       // keep them from standing inside each other
       for (let i = 0; i < this.list.length; i++) {
         const a = this.list[i]
-        if (!a.alive) continue
+        if (!a.alive || a.fixed || a.vehicle || a.downT) continue
         for (let j = i + 1; j < this.list.length; j++) {
           const b = this.list[j]
-          if (!b.alive) continue
+          if (!b.alive || b.fixed || b.vehicle || b.downT) continue
           const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d2 = dx * dx + dz * dz
           if (d2 < 0.36 && d2 > 1e-6) { const d = Math.sqrt(d2), k = (0.6 - d) * 0.5 / d; a.pos.x -= dx * k; a.pos.z -= dz * k; b.pos.x += dx * k; b.pos.z += dz * k }
         }
@@ -362,11 +337,58 @@ export class NPCs {
     } else {
       for (const a of this.list) a.interpolate(dt)
     }
-    for (const a of this.list) a.updateVisual(dt, cam)
+    if (cam) cam.getWorldDirection(_fwd)
+    for (const a of this.list) {
+      // people behind the camera are posed every fourth frame
+      if (cam && a.kind === 'ped' && a.alive && !a.vehicle && !a.downT) {
+        const x = a.pos.x - cam.position.x, z = a.pos.z - cam.position.z
+        a._late = (a._late || 0) + dt
+        if (x * _fwd.x + z * _fwd.z < -5 && (a._turn = (a._turn || 0) + 1) & 3 && a._late < 0.09) continue
+      }
+      const step = a._late || dt
+      a._late = 0
+      if (a.gaze) a.vis.lookAt?.(_a.set(a.gaze.pos.x, a.gaze.pos.y + 1.6, a.gaze.pos.z))
+      else if (a._gazed) a.vis.lookAt?.(null)
+      a._gazed = !!a.gaze
+      a.updateVisual(step, cam)
+      if (a.sit === 'lie' && a.alive && !a.vehicle) {
+        // flat on the back, feet the way the actor faces; the actor stands at the middle of the body
+        const r = a.vis.root
+        r.quaternion.multiply(_flat)
+        r.position.x += Math.sin(a.yaw) * 0.95; r.position.z += Math.cos(a.yaw) * 0.95; r.position.y += 0.13
+      }
+    }
   }
 
+  // take or leave a seat: null, 'bench', 'chair', 'stool', 'ground' or 'lie'
+  setSit(a, sit) {
+    if ((a.sit || null) === sit) return
+    a.sit = sit
+    a.vis.setState({ sit: sit === 'lie' ? null : sit, seatHeight: SEAT_H[sit] ?? null })
+  }
+
+  setLimp(a, on) { if (!!a.limp !== on) { a.limp = on; a.vis.setState({ limp: on ? 0.7 : 0 }) } }
+
+  _pack(a) { return Math.max(0, EMOTES.indexOf(a.emote || null)) | Math.max(0, SITS.indexOf(a.sit || null)) << 5 | (a.umbrella ? 256 : 0) | (a.limp ? 512 : 0) | (a.crouch ? 1024 : 0) }
+  _unpack(a, e) {
+    a.emote = EMOTES[e & 31] || null
+    this.setSit(a, SITS[e >> 5 & 7] || null)
+    a.umbrella = !!(e & 256)
+    this.setLimp(a, !!(e & 512))
+    a.crouch = !!(e & 1024)
+  }
+
+  // [id, x, y, z, yaw, hp, aiming, pitch, activity, who they look at]; [0] when nothing changed since last time
   state(a) {
-    return [a.id, +a.pos.x.toFixed(2), +a.pos.y.toFixed(2), +a.pos.z.toFixed(2), +a.yaw.toFixed(2), Math.round(a.hp), (a.aiming ? 1 : 0) | (a.emote === 'cower' ? 2 : 0) | (a.emote === 'talk' ? 4 : 0), +a.aimPitch.toFixed(2)]
+    const s = [a.id, +a.pos.x.toFixed(2), +a.pos.y.toFixed(2), +a.pos.z.toFixed(2), +a.yaw.toFixed(2), Math.round(a.hp), a.aiming ? 1 : 0, +a.aimPitch.toFixed(2)]
+    const e = this._pack(a), w = a.gaze?.id || 0
+    if (e || w) s.push(e)
+    if (w) s.push(w)
+    const o = a._sent
+    if (o && o.length === s.length && a._sentN++ < 20) { let same = true; for (let i = 1; i < s.length; i++) if (s[i] !== o[i]) { same = false; break } if (same) return [0] }
+    a._sent = s
+    a._sentN = 0
+    return s
   }
 
   applyState(s) {
@@ -376,12 +398,13 @@ export class NPCs {
     a.net.p.set(s[1], s[2], s[3]); a.net.yaw = s[4]
     if (a.alive && s[5] <= 0) a.kill()
     a.hp = s[5]
-    a.aiming = !!(s[6] & 1)
-    a.emote = s[6] & 2 ? 'cower' : s[6] & 4 ? 'talk' : null
+    a.aiming = !!s[6]
     a.aimPitch = s[7]
+    this._unpack(a, s[8] || 0)
+    a.gaze = s[9] ? this.game.actorById(s[9]) : null
   }
 
   spawnState(a) {
-    return { id: a.id, k: a.kind, lk: a.lookKind, sd: a.seed, p: a.pos.toArray(), y: a.yaw, hp: a.hp, w: a.weapon, tm: a.team, g: a.group, b: a.bot ? 1 : 0 }
+    return { id: a.id, k: a.kind, lk: a.lookKind, sd: a.seed, p: a.pos.toArray().map(v => +v.toFixed(2)), y: +a.yaw.toFixed(2), hp: a.hp, w: a.weapon, tm: a.team, g: a.group, b: a.bot ? 1 : 0, e: this._pack(a) || undefined }
   }
 }

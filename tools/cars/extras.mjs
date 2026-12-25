@@ -58,10 +58,18 @@ export function taxi(res) {
   const s = 0.075
   for (let i = 0; doors[0] + (i + 1) * s <= doors[1]; i++) for (let j = 0; j < 2; j++) {
     const z = doors[0] + i * s, yy = stripe + j * s
-    res.tris = G.carve(res.tris, { view: 'side', poly: [[z, yy], [z + s, yy], [z + s, yy + s], [z, yy + s]], test: n => Math.abs(n[0]) > 0.6, set: fixed({ group: 'trim', tone: (i + j) % 2 ? 'plastic' : 'checker' }), from: ['paint'] })
+    res.tris = G.carve(res.tris, { view: 'side', poly: [[z, yy], [z + s, yy], [z + s, yy + s], [z, yy + s]], test: n => Math.abs(n[0]) > 0.6, set: fixed({ group: 'trim', mark: 1, tone: (i + j) % 2 ? 'plastic' : 'checker' }), from: ['paint'] })
   }
   res.tris.push(
     ...G.box([0, y + 0.02, roofZ], [0.62, 0.04, 0.2], fixed({ group: 'trim', tone: 'plastic' })),
     ...G.box([0, y + 0.115, roofZ], [0.56, 0.15, 0.15], fixed({ group: 'beacon_taxi', tone: 'sign' })),
   )
+}
+
+export function limo(res) {
+  const F = o => fixed({ group: 'trim', ...o })
+  for (const [a, b] of [[0.42, 0.5], [-0.34, -0.26], [-1.1, -1.02]]) res.tris = G.carve(res.tris, { view: 'side', poly: [[a, 0.9], [b, 0.9], [b, 1.6], [a, 1.6]], from: ['glass'], test: n => Math.abs(n[0]) > 0.5, set: F({ tone: 'plastic' }) })
+  const y = res.roofY(-1.5)
+  for (const s of [1, -1]) res.tris.push(...G.box([s * 0.62, 0.62, -0.35], [0.42, 0.2, 1.5], F({ tone: 'leather' })), ...G.box([s * 0.76, 0.8, -0.35], [0.1, 0.34, 1.5], F({ tone: 'leather' })))
+  res.tris.push(...G.box([0, 0.44, -0.3], [1.5, 0.05, 2.2], F({ tone: 'hull' })), ...G.box([0, 0.8, 0.5], [1.4, 0.75, 0.08], F({ tone: 'wood' })), ...G.box([0, y + 0.05, -1.5], [0.02, 0.1, 0.02], F({ tone: 'chrome' })), ...G.box([0, y + 0.1, -1.55], [0.6, 0.015, 0.05], F({ tone: 'chrome' })))
 }

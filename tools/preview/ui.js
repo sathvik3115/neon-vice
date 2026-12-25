@@ -1,4 +1,6 @@
 // Preview harness: /tools/preview/ui.html?screen=menu|lobby|loading|game|pause|results|death|bigmap|scoreboard
+// Also: char, charlobby, panel, panelgrid, dialogue, phone, messages, phonepanel, cinema, fade.
+// HUD extras: rich=1 (all optional fields), water=1, checklist=1, wx=<weather id>, subtitle=1, sms=1, cont=1 (Continue entry), nochars=1.
 // Extras: touch=1, lang=en|nl, sub=settings|controls|solo|quit|join, guest=1, car=1, solo=1, kind=<banner kind>,
 // spectate=1, live=1, still=1 (freeze motion), quiet=1 (no transient HUD events), nomap=1.
 import { UI } from '../../src/ui/UI.js'
@@ -14,7 +16,7 @@ paintScene(stage.querySelector('canvas'))
 const ui = new UI(stage)
 window.ui = ui
 window.events = []
-for (const e of ['solo', 'host', 'join', 'lobbyStart', 'lobbySetTeam', 'lobbySetOptions', 'lobbyLeave', 'resume', 'quitToMenu', 'respawn', 'chat', 'setting', 'mapWaypoint', 'returnToLobby', 'mapToggle']) {
+for (const e of ['solo', 'host', 'join', 'lobbyStart', 'lobbySetTeam', 'lobbySetOptions', 'lobbyLeave', 'resume', 'quitToMenu', 'respawn', 'chat', 'setting', 'mapWaypoint', 'returnToLobby', 'mapToggle', 'lobbySetCharacter', 'continue']) {
   ui.on(e, (d) => { window.events.push([e, d]); console.log('[event]', e, JSON.stringify(d ?? null)) })
 }
 if (q.get('lang')) ui.settings.set('lang', q.get('lang'))
@@ -42,6 +44,22 @@ const lobby = {
   players: names.slice(0, 7).map((name, i) => ({ id: 'p' + (i + 1), name, team: (i % 2) + 1, isHost: i === 0 })),
 }
 ui.setMissions(missions)
+const cast = [
+  ['rico', 'Rico Valdez', 'Smooth talker, fast driver'], ['carmen', 'Carmen Duarte', 'Ran the docks at nineteen'],
+  ['dex', 'Dex Malone', 'Never pays for petrol'], ['lola', 'Lola Reyes', 'Sings on Friday, collects on Monday'],
+  ['sonny', 'Sonny Brandt', 'Ex-boxer, soft heart'], ['vega', 'Vega', 'Nobody knows the first name'],
+  ['marlo', 'Marlo Finch', 'Wrote the insurance policy'], ['nico', 'Nico Amaral', 'Speedboats and bad ideas'],
+  ['tess', 'Tess Kowalski', 'Fixes engines and arguments'], ['juno', 'Juno Park', 'Arcade champion of 1985'],
+  ['hector', 'Hector Cruz', 'Retired twice already'], ['ivy', 'Ivy Laurent', 'Old money, new trouble'],
+].map(([id, name, tagline]) => ({ id, name, tagline }))
+window.previews = []
+if (!on('nochars')) ui.setCharacters(cast, fakePreview)
+lobby.players = lobby.players.map((p, i) => ({ ...p, character: p.id === lobby.localId ? undefined : cast[(i * 5 + 1) % 12].id }))
+ui.on('lobbySetCharacter', ({ character }) => {
+  lobby.players = lobby.players.map((p) => (p.id === lobby.localId ? { ...p, character } : p))
+  if (ui.lobby) ui.setLobby({ ...lobby })
+})
+if (on('cont')) ui.setContinue({ available: true, label: 'Day 4, Ocean Beach, $12,450' })
 ui.on('lobbySetOptions', (o) => { Object.assign(lobby, o); ui.setLobby({ ...lobby }) })
 ui.on('lobbySetTeam', ({ team }) => {
   lobby.players = lobby.players.map((p) => (p.id === lobby.localId ? { ...p, team } : p))
@@ -73,7 +91,69 @@ const state = {
   zone: 'Ocean Beach', clock: '18:42', aiming: false, spread: 0.2,
   teams: solo ? null : { a: { alive: 4, score: 3 }, b: { alive: 2, score: 2 }, mine: 1 },
 }
-ui.touch.setContext({ onFoot: !car, inVehicle: car, canEnter: !car, canInteract: !car && on('interact') })
+ui.touch.setContext({ onFoot: !car, inVehicle: car, canEnter: !car, canInteract: !car && on('interact'), phone: on('rich') })
+if (on('rich')) {
+  Object.assign(state, { stamina: 0.55, wanted: 6, weather: q.get('wx') || 'storm', gps: 1240, hint: car ? '[H]  Horn' : 'Space  Vault' })
+  if (car) state.vehicle = { health: 0.72, fuel: 0.12, gear: 3, lights: true, siren: true }
+}
+if (on('water')) Object.assign(state, { breath: 0.42, prompt: null })
+if (on('checklist')) {
+  state.objective = { title: 'Midnight cargo', text: 'Get the crew ready before the boat leaves.', timer: 222, checklist: [
+    { text: 'Pick up Dex at the hotel', done: true }, { text: 'Steal a van from Little Havana', done: true },
+    { text: 'Buy two boxes of ammunition', done: false }, { text: 'Reach the docks without a tail', done: false },
+  ] }
+}
+const goods = [
+  { id: 'pistol', label: 'Pistol', detail: 'Reliable, twelve rounds', price: 450, icon: 'pistol', owned: true },
+  { id: 'smg', label: 'SMG', detail: 'Sprays fast, wanders a lot', price: 3200, icon: 'smg' },
+  { id: 'shotgun', label: 'Shotgun', detail: 'Ends arguments at close range', price: 4800, icon: 'shotgun' },
+  { id: 'rifle', label: 'Assault rifle', detail: 'Thirty rounds, long reach', price: 14500, icon: 'rifle' },
+  { id: 'armor', label: 'Body armour', detail: 'Takes the hit before you do', price: 900, icon: 'armor' },
+  { id: 'ammo', label: 'Ammunition', detail: 'Fills every weapon you carry', price: 250, icon: 'ammo' },
+  { id: 'rocket', label: 'Rocket launcher', detail: 'Finish Midnight cargo to unlock', price: 38000, icon: 'rocket', disabled: true },
+]
+const garage = [['paint', 'Respray', 300, 'paint'], ['repair', 'Full repair', 650, 'garage'], ['engine', 'Tuned engine', 5200, 'engine'], ['tank', 'Fuel up', 80, 'fuel'],
+  ['armour', 'Armour plates', 16000, 'armor'], ['lamps', 'Halogen lamps', 420, 'lamp'], ['siren', 'Siren kit', 2100, 'siren'], ['radio', 'Better stereo', 700, 'music']]
+  .map(([id, label, price, ic], i) => ({ id, label, price, icon: ic, detail: ['Any colour you like', 'Good as new', 'Top speed up', 'Fill the tank', 'Twice the metal', 'See further', 'Clear the road', 'Louder is better'][i], owned: id === 'lamps', disabled: id === 'siren' }))
+function openPanel(kind) {
+  const buy = (list) => (id) => {
+    window.events.push(['pick', id])
+    const it = list.find((x) => x.id === id)
+    if (it.owned) return
+    it.owned = true
+    state.cash -= it.price
+    ui.menuPanel.update(list)
+  }
+  const onClose = () => window.events.push(['panelClosed'])
+  if (kind === 'panel') ui.menuPanel.open({ title: 'Ammu-Vice', subtitle: 'Ocean Drive, open all night', cash: state.cash, items: goods, onPick: buy(goods), onClose })
+  if (kind === 'panelgrid') ui.menuPanel.open({ title: 'Palm Garage', subtitle: 'Cheetah Spider', cash: state.cash, items: garage, columns: 4, onPick: buy(garage), onClose })
+  if (kind === 'dialogue') {
+    ui.menuPanel.open({ title: 'Carmen', subtitle: 'You are late. Did you bring the money?', onPick: (id) => { window.events.push(['pick', id]); ui.menuPanel.close() }, onClose, items: [
+      { id: 'yes', label: 'All of it, count it yourself.' }, { id: 'half', label: 'Half now, half when the boat is loaded.', detail: 'She will remember this' }, { id: 'no', label: 'There was a problem at the marina.' },
+    ] })
+  }
+}
+function openPhone() {
+  ui.phone.open({
+    apps: [
+      { id: 'contacts', label: 'Contacts', icon: 'person', badge: 0 }, { id: 'jobs', label: 'Jobs', icon: 'job', badge: 2 }, { id: 'map', label: 'Map', icon: 'map' },
+      { id: 'bank', label: 'Bank', icon: 'cash' }, { id: 'cars', label: 'Valet', icon: 'car' }, { id: 'camera', label: 'Camera', icon: 'camera' }, { id: 'stats', label: 'Stats', icon: 'stats' }, { id: 'property', label: 'Property', icon: 'property', badge: 1 },
+    ],
+    onApp: (id) => window.events.push(['app', id]), onClose: () => window.events.push(['phoneClosed']),
+  })
+}
+function texts() {
+  ui.phone.message({ from: 'Dex', text: 'Boat is fuelled. Do not be late this time.' })
+  ui.phone.message({ from: 'Palm Garage', text: 'Your Cheetah is ready. Bring $650.' })
+  ui.phone.message({ from: 'Carmen', text: 'Heard about the bank. Call me before you do anything stupid.' })
+}
+
+const places = [
+  ['garage', 'Palm Garage', 205, 100], ['safehouse', 'Ocean View', 300, 160], ['job', 'Carmen', 160, 205], ['property', 'Malibu Club', -160, -260], ['hospital', 'Ocean General', -80, 260],
+  ['policeStation', 'Police HQ', 470, -90], ['ammo', 'Ammu-Vice', 420, 330], ['clothes', 'Gash', -300, -20], ['food', 'Well Stacked', 60, -160], ['race', 'Beach sprint', 560, 120], ['collectible', '', 20, 60], ['collectible', '', -480, -420],
+].map(([kind, label, x, z]) => ({ kind, label, x, z }))
+const route = [[240, 160], [240, 200], [104, 200], [104, 330], [362, 330], [362, 443], [620, 443], [620, 560]].map(([x, z]) => ({ x, z }))
+if (on('rich') || screenName === 'bigmap') ui.bigMap.setRoute(route)
 
 function blips() {
   return [
@@ -86,6 +166,7 @@ function blips() {
     { x: 215, z: 205, kind: 'pickup' },
     { x: 290, z: 95, kind: 'shop', label: 'Ammunation' },
     { x: -420, z: 330, kind: 'shop', label: 'Hardware' },
+    ...places,
     waypoint,
   ]
 }
@@ -107,9 +188,20 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 window.state = state
+window.openTop = () => openPanel('dialogue')
 
 const inRoom = !solo
+const later = (fn) => setTimeout(fn, 60)
 switch (screenName) {
+  case 'char':
+    ui.showScreen('menu')
+    ui._screens.menu.items.solo.click()
+    break
+  case 'charlobby':
+    ui.setLobby(lobby)
+    ui.showScreen('lobby')
+    ui._screens.lobby.picker.el.querySelector('.nv-btn').click()
+    break
   case 'menu':
     ui.showScreen('menu')
     if (q.get('status')) ui.setStatus('Could not reach that room. Check the code and try again.', q.get('status'))
@@ -138,6 +230,17 @@ switch (screenName) {
     else if (screenName === 'death') ui.showDeath(on('spectate') ? { killer: 'Vega', respawnIn: null } : { killer: 'Vega', respawnIn: q.has('in') ? +q.get('in') : 5 })
     else if (screenName === 'bigmap') setTimeout(() => ui.bigMap.toggle(), 80)
     else if (screenName === 'scoreboard') { ui.scoreboard.set(rows); ui.scoreboard.show() }
+    if (screenName.startsWith('panel') || screenName === 'dialogue') later(() => openPanel(screenName))
+    if (['phone', 'messages', 'phonepanel'].includes(screenName)) later(() => {
+      if (screenName !== 'phone') texts()
+      openPhone()
+      if (screenName === 'messages') ui.phone.cells[0].click()
+      if (screenName === 'phonepanel') openPanel('dialogue')
+    })
+    if (screenName === 'cinema') { ui.hud.letterbox(true); ui.hud.subtitle('Carmen', 'This city runs on neon and favours. You owe me both, and I am collecting tonight.', 60) }
+    if (screenName === 'fade') { ui.hud.fade(true, 0); ui.hud.subtitle('Sonny', 'Give me a second, the lights are out.', 60) }
+    if (on('subtitle')) ui.hud.subtitle('Dex', 'Take the next left. No, the other left. There is a blockade on the bridge and they have a helicopter.', 60)
+    if (on('sms')) later(texts)
     if (screenName === 'game' && !on('quiet')) {
       ui.hud.notify('Mission checkpoint saved', 'ok')
       ui.hud.notify('Police are searching Ocean Beach', 'warn')
@@ -162,6 +265,42 @@ if (sub) {
   else s.items[sub].click()
 }
 window.ready = true
+
+// Stand-in for the 3D preview: a flat figure turning on the spot.
+function fakePreview(canvas) {
+  const log = { looks: [], running: false, disposed: false, size: null }
+  window.previews.push(log)
+  const x = canvas.getContext('2d')
+  let raf = 0
+  let look = 0
+  const draw = (now) => {
+    raf = requestAnimationFrame(draw)
+    const W = canvas.width
+    const H = canvas.height
+    x.clearRect(0, 0, W, H)
+    const a = on('still') ? 0.5 : now / 1400
+    const u = Math.min(H / 8.4, W / 4)
+    const turn = 0.55 + 0.45 * Math.abs(Math.cos(a))
+    const hue = look * 30
+    const box = (cx, y, w, h, c, rad = 0.2) => { x.fillStyle = c; x.beginPath(); x.roundRect(W / 2 + (cx - w / 2) * u * turn, H - (y + h) * u, w * u * turn, h * u, rad * u); x.fill() }
+    x.save()
+    box(-0.42, 0.25, 0.62, 3.4, `hsl(${hue + 200} 30% 82%)`); box(0.42, 0.25, 0.62, 3.4, `hsl(${hue + 200} 30% 74%)`)
+    box(-0.46, 0.1, 0.8, 0.35, '#2a2230', 0.12); box(0.46, 0.1, 0.8, 0.35, '#2a2230', 0.12)
+    box(-1.12, 3.3, 0.46, 2.4, `hsl(${hue + 320} 80% 58%)`); box(1.12, 3.3, 0.46, 2.4, `hsl(${hue + 320} 80% 50%)`)
+    box(-1.12, 3, 0.4, 0.5, '#c98a62'); box(1.12, 3, 0.4, 0.5, '#b87a54')
+    box(0, 3.4, 1.86, 2.5, `hsl(${hue + 320} 80% 62%)`, 0.35); box(0, 3.4, 0.62, 2.45, '#fff6e8', 0.05)
+    box(0, 5.7, 0.5, 0.5, '#b87a54', 0.1); box(0, 6, 1.05, 1.35, '#d99a70', 0.42); box(0, 6.95, 1.16, 0.62, `hsl(${hue + 20} 50% 22%)`, 0.3)
+    box(0, 6.55, 0.98, 0.2, '#14101f', 0.08)
+    x.restore()
+  }
+  return {
+    setLook(id) { look = Math.max(0, cast.findIndex((c) => c.id === id)); log.looks.push(id) },
+    setSize(w, h) { const d = Math.min(2, devicePixelRatio); canvas.width = w * d; canvas.height = h * d; log.size = [w, h] },
+    start() { if (!raf) raf = requestAnimationFrame(draw); log.running = true },
+    stop() { cancelAnimationFrame(raf); raf = 0; log.running = false },
+    dispose() { this.stop(); log.disposed = true },
+  }
+}
 
 function paintScene(c) {
   const draw = () => {

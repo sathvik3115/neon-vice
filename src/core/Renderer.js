@@ -86,6 +86,8 @@ export class Renderer {
   }
 
   render(scene, camera, dt) {
+    // resolution changes are applied before drawing, so no frame is shown blank
+    if (this._resizeNext) { this._resizeNext = false; this.resize() }
     this.three.info.reset()
     // every 20th frame, wait for the GPU so the real cost of a frame is known
     const probe = (this._n = (this._n || 0) + 1) % 20 === 0
@@ -113,9 +115,9 @@ export class Renderer {
       const slow = this.fps < 50 && cost > 13
       const fast = this.fps > 57 || cost < 8
       if (slow) { this._slow++; this._fast = 0 } else if (fast) { this._fast++; this._slow = 0 } else { this._slow = 0; this._fast = 0 }
-      if (this._slow >= 2 && this.pr > this.q.minPr) { this.pr = Math.max(this.q.minPr, this.pr - 0.12); this._slow = 0; this.resize() }
+      if (this._slow >= 2 && this.pr > this.q.minPr) { this.pr = Math.max(this.q.minPr, this.pr - 0.12); this._slow = 0; this._resizeNext = true }
       else if (this._slow >= 4 && this.fps < 42 && cost > 22 && !this.struggling) { this.struggling = true; this.onStruggle?.() }
-      if (this._fast >= 5 && this.pr < this.maxPr) { this.pr = Math.min(this.maxPr, this.pr + 0.1); this._fast = 0; this.resize() }
+      if (this._fast >= 5 && this.pr < this.maxPr) { this.pr = Math.min(this.maxPr, this.pr + 0.1); this._fast = 0; this._resizeNext = true }
     }
   }
 }

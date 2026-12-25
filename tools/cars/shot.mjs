@@ -1,5 +1,17 @@
 import { chromium } from 'playwright-core'
-export async function withPage(url,fn,vp={width:1800,height:1250}){
- const b=await chromium.launch({executablePath:process.env.HOME+'/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome',headless:true,args:['--use-angle=gl','--enable-gpu','--ignore-gpu-blocklist']})
- try{const p=await b.newPage({viewport:vp});p.on('console',m=>['error','warning'].includes(m.type())&&console.log('[page]',m.text().slice(0,300)));p.on('pageerror',e=>console.log('[err]',e.message));await p.goto(url);await p.waitForFunction('window.ready',null,{timeout:90000});return await fn(p)}finally{await b.close()}
+export const DEV = process.env.CARS_DEV ? '?bare=1&base=/tools/cars/.cache/out/&lib=/tools/cars/.cache/next/CarModels.js' : '?bare=1'
+export const PAGE = 'http://localhost:3111/tools/preview/cars.html' + DEV
+export async function withPage(url, fn, vp = { width: 1800, height: 1250 }) {
+  const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] })
+  let problems = 0
+  try {
+    const p = await b.newPage({ viewport: vp })
+    p.on('console', m => { if (['error', 'warning'].includes(m.type())) { problems++; console.log('[page]', m.text().slice(0, 900), m.location()?.url || '') } })
+    p.on('pageerror', e => { problems++; console.log('[err]', e.message) })
+    await p.goto(url)
+    for (let i = 0; !(await p.evaluate('window.ready === true')); i++) { if (problems) throw new Error('page failed to start'); if (i > 200) throw new Error('page not ready'); await p.waitForTimeout(250) }
+    const r = await fn(p)
+    if (problems) console.log(`${problems} console problem(s)`)
+    return r
+  } finally { await b.close() }
 }

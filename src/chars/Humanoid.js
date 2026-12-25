@@ -394,9 +394,10 @@ export class Humanoid {
   ragdoll({ impulse, ground, point } = {}) {
     const r = (this.rag ??= new Ragdoll(this.dims, this.scale, { up: L_UP, fore: L_FORE, thigh: L_THIGH, shin: L_SHIN }))
     const s = this.scale
+    // read the impulse first: callers may pass one of the scratch vectors used below
+    const vx = impulse?.x ?? 0, vy = impulse?.y ?? 0, vz = impulse?.z ?? 0
     this.root.updateWorldMatrix(true, false)
     this.root.matrixWorld.decompose(w0, wq, w1)
-    const vx = impulse?.x ?? 0, vy = impulse?.y ?? 0, vz = impulse?.z ?? 0
     for (let i = 0; i < 11; i++) {
       const bone = RB_BONE[i], k = i * 3, com = COM[i]
       wq1.copy(wq).multiply(this.q[bone])

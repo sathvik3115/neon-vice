@@ -7,6 +7,8 @@ export const TONES = {
   blue: ['#1238d8', 0.1, 0.3], sign: ['#ffe9a0', 0, 0.4],
   lampglass: ['#39424c', 0.6, 0.12],
   plate: ['#e8e4d2', 0, 0.6], headlamp: ['#dfe7ee', 0.35, 0.14], taillamp: ['#b3080c', 0.1, 0.18], checker: ['#f4f4f4', 0, 0.5],
+  reverse: ['#cfd6da', 0.1, 0.2], green: ['#0f9a4a', 0.1, 0.3], white: ['#eceef0', 0, 0.45], wood: ['#8a5a34', 0, 0.6], olive: ['#4c5238', 0, 0.7], yellow: ['#f2b51c', 0.1, 0.45], hull: ['#8f1f24', 0, 0.5],
+  glass: ['#141b22', 0.35, 0.12], navy: ['#16264a', 0.1, 0.5], leather: ['#171415', 0, 0.6], gold: ['#c9a24a', 0.9, 0.3],
 }
 export const NAMES = Object.keys(TONES)
 export const toneU = t => { const i = NAMES.indexOf(t); if (i < 0) throw new Error('tone ' + t); return (i + 0.5) / NAMES.length }

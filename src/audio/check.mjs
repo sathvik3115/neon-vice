@@ -1,4 +1,5 @@
 // Offline audio checks. Start `npx vite --port 3114`, then: node src/audio/check.mjs [folder for raw float32 stereo]
+// ONLY=weather,places runs only those groups and leaves the saved report alone.
 import { chromium } from 'playwright-core'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
@@ -26,13 +27,16 @@ async function run(group) {
 }
 
 try {
-  const groups = ['shots', 'distance', 'radio', 'engines', 'world', 'mix', 'safety']
-  const all = await Promise.all(groups.map(run))
+  // three pages at a time in one browser, to keep memory down
+  const order = ['shots', 'more1', 'more2', 'more3', 'voices', 'weather', 'places', 'held', 'music', 'vehicles', 'engines', 'distance', 'radio', 'world', 'mix', 'safety']
+  const groups = process.env.ONLY ? process.env.ONLY.split(',') : order, queue = [...groups], done = {}
+  await Promise.all(Array.from({ length: 3 }, async () => { for (let g; (g = queue.shift());) done[g] = await run(g).catch((e) => ({ lines: ['', `FAIL  group ${g} stopped: ${String(e.message).split('\n').slice(0, 3).join(' ')}`], fails: [g], group: g, took: (Date.now() - t0) / 1000 })) }))
+  const all = groups.map((g) => done[g])
   const fails = all.flatMap((r) => r.fails), lines = all.flatMap((r) => r.lines)
   const count = lines.filter((l) => /^(pass|FAIL)/.test(l)).length
   const text = [`Neon Vice audio checks: ${fails.length ? fails.length + ' FAILED (' + fails.join(', ') + ')' : 'all passed'}`, `${count} checks, ${((Date.now() - t0) / 1000).toFixed(1)} s`,
     'Peaks are linear, 1.0 is full scale. Loudness is RMS in dBFS with lows rolled off.', '', ...lines, '', `Page console: ${errors.length ? errors.join('\n') : 'no errors or warnings'}`, ''].join('\n')
-  writeFileSync(new URL('../../tools/preview/out/audio-report.txt', import.meta.url), text)
+  if (!process.env.ONLY) writeFileSync(new URL('../../tools/preview/out/audio-report.txt', import.meta.url), text)
   console.log(text)
   console.log(all.map((r) => `${r.group} ${r.took.toFixed(0)}s`).join(', '))
   process.exitCode = fails.length || errors.length ? 1 : 0

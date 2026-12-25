@@ -13,7 +13,15 @@ export const PROFILES = {
   muscle: { idle: 700, red: 5700, gears: [0.29, 0.5, 0.75, 1.05], fire: [0, 0.095, 0.25, 0.4, 0.5, 0.595, 0.75, 0.9], bias: 0.34, ring: 96, bank: 0.8, damp: 190, rasp: 0.5, lp: [800, 4400], body: [[82, 7], [285, 5]], drive: 2.8, level: 0.1 },
   sport: { idle: 920, red: 7400, gears: [0.22, 0.38, 0.56, 0.78, 1.04], fire: [0, 0.167, 0.333, 0.5, 0.667, 0.833], bias: 0.1, ring: 255, bank: 0.6, damp: 430, rasp: 0.6, lp: [1050, 6600], body: [[210, 4], [1250, 5]], drive: 2.4, level: 0.115 },
   hyper: { idle: 1020, red: 8300, gears: [0.2, 0.35, 0.53, 0.76, 1.04], fire: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => i / 12), bias: 0.07, ring: 330, bank: 0.5, damp: 520, rasp: 0.5, lp: [1300, 8600], body: [[250, 4], [1750, 6]], drive: 2.6, level: 0.115 },
+  bike: { idle: 1150, red: 9800, gears: [0.2, 0.34, 0.5, 0.68, 0.85, 1.04], fire: [0, 0.27, 0.5, 0.77], bias: 0.2, ring: 300, bank: 0.72, damp: 420, rasp: 0.8, lp: [1300, 7200], body: [[230, 5], [1450, 6]], drive: 2.8, level: 0.1 },
+  diesel: { idle: 560, red: 2500, gears: [0.12, 0.22, 0.36, 0.55, 0.78, 1.05], fire: [0, 0.166, 0.335, 0.5, 0.664, 0.835], bias: 0.16, ring: 112, bank: 0.82, damp: 240, rasp: 1.7, lp: [900, 2700], body: [[78, 6], [1050, 6]], drive: 2.3, level: 0.12 },
+  outboard: { idle: 760, red: 5600, gears: [1.1], direct: 1, fire: [0, 0.167, 0.333, 0.5, 0.667, 0.833], bias: 0.18, ring: 190, bank: 0.7, damp: 300, rasp: 0.7, lp: [800, 3600], body: [[140, 5], [640, 5]], drive: 2, level: 0.11 },
 }
+
+// a vehicle's `kind` wins over its class; helicopters have a voice of their own below
+const KINDS = { bike: 'bike', motorcycle: 'bike', scooter: 'bike', truck: 'diesel', bus: 'diesel', lorry: 'diesel', boat: 'outboard', jetski: 'outboard' }
+export const engineOf = (car) => KINDS[car?.def?.kind] || KINDS[car?.def?.class] || (PROFILES[car?.def?.class] ? car.def.class : 'sedan')
+export const isHeli = (car) => car?.def?.kind === 'heli' || car?.def?.class === 'heli'
 
 const loops = new Map()
 function engineLoop(cls, load) {
@@ -69,6 +77,12 @@ export class Gearbox {
       const up = p.red * lerp(0.52, 0.95, drive), down = p.red * lerp(0.24, 0.5, drive)
       if (this.gear < p.gears.length - 1 && at(this.gear) > up) { this.gear++; this.shift = 0.16; this.hold = 0.42; this.shifted = 1 }
       else if (this.gear > 0 && at(this.gear) < down && at(this.gear - 1) < p.red * 0.86) { this.gear--; this.shift = 0.1; this.hold = 0.3; this.shifted = -1 }
+    }
+    // a propeller has no gears: revs follow the lever first and the speed second
+    if (p.direct) {
+      const want = p.idle + (p.red - p.idle) * clamp(drive * 0.6 + (v / top) * 0.42 + (grounded ? 0 : drive * 0.2), 0, 1)
+      this.rpm += (want - this.rpm) * Math.min(1, dt * 3.2); this.load = drive; this.gear = 0
+      return this.rpm
     }
     let want = Math.max(p.idle, at(this.gear))
     if (!grounded || clutch) want = Math.max(want, lerp(p.idle, p.red * 0.97, drive))
@@ -155,19 +169,28 @@ export class RoadNoise {
     this.n3 = source(ctx, N.pink, this.wf, 2)
     this.rumble = gain(ctx, 0, out); this.gRumble = new Glide(this.rumble.gain, 0)
     this.n4 = source(ctx, N.brown, filter(ctx, 'lowpass', 170, 0.8, this.rumble), 0.7)
+    // water thrown up by tyres on a wet road, or by a hull
+    this.wash = gain(ctx, 0, out); this.gWash = new Glide(this.wash.gain, 0)
+    this.sf = filter(ctx, 'bandpass', 3600, 0.5, this.wash); this.fWash = new Glide(this.sf.frequency, 3600)
+    this.n5 = source(ctx, N.white, this.sf, 2.6)
   }
-  update(speed, slip, grounded, handbrake, soft, now) {
+  update(speed, slip, grounded, handbrake, soft, now, { wet = 0, hull = false, open = false, air = false } = {}) {
     const v = Math.abs(speed), s = clamp(v / 58, 0, 1.1)
+    const run = Math.min(1, v / 26)
+    this.gWash.to(air ? 0 : hull ? Math.pow(run, 1.3) * 0.26 : grounded && !soft ? wet * Math.pow(run, 1.2) * 0.12 : 0, now, 0.12); this.fWash.to(hull ? 700 + run * 900 : 2600 + run * 1700, now, 0.2)
+    if (hull || air) { grounded = false; slip = 0 }
+    // rubber lets go more quietly on a wet surface
+    slip *= 1 - wet * 0.35
     let bite = grounded ? clamp((slip - 3.6) / 7, 0, 1) : 0
     if (grounded && handbrake && v > 5) bite = Math.max(bite, clamp((v - 5) / 14, 0.15, 0.6))
     this.gScreech.to(soft ? 0 : Math.pow(bite, 0.8) * 0.17, now, bite ? 0.035 : 0.09)
     this.rate.to(lerp(0.86, 1.14, clamp(slip / 16 + v / 120, 0, 1)), now, 0.08)
     this.gGravel.to(grounded && soft ? clamp(v / 18, 0, 1) * 0.13 + bite * 0.24 : 0, now, 0.07)
-    this.gWind.to(s * s * 0.2, now, 0.12); this.fWind.to(lerp(340, 1250, Math.min(1, s)), now, 0.15)
+    this.gWind.to(s * s * (open ? 0.34 : 0.2), now, 0.12); this.fWind.to(lerp(340, 1250, Math.min(1, s)), now, 0.15)
     this.gRumble.to(grounded ? Math.min(1, v / 30) * 0.2 : 0, now, 0.06)
   }
-  silence(now) { for (const g of [this.gScreech, this.gGravel, this.gWind, this.gRumble]) g.to(0, now, 0.08) }
-  dispose() { for (const s of [this.sq, this.n1, this.n2, this.n3, this.n4]) { try { s.stop() } catch (e) { /* already stopped */ } } }
+  silence(now) { for (const g of [this.gScreech, this.gGravel, this.gWind, this.gRumble, this.gWash]) g.to(0, now, 0.08) }
+  dispose() { for (const s of [this.sq, this.n1, this.n2, this.n3, this.n4, this.n5]) { try { s.stop() } catch (e) { /* already stopped */ } } }
 }
 
 let _siren = null
@@ -205,7 +228,32 @@ export class Emitter {
   dispose() { this.pan.disconnect() }
 }
 
+// tyres of a passing vehicle: most of what is heard from the kerb
+export class TyreWash {
+  constructor(ctx, out, i) {
+    this.g = gain(ctx, 0, out); this.v = new Glide(this.g.gain, 0)
+    this.f = filter(ctx, 'bandpass', 900, 0.45, this.g); this.c = new Glide(this.f.frequency, 900); this.src = source(ctx, noises().pink, this.f, i * 0.7)
+  }
+  update(speed, wet, hull, now) { const u = Math.min(1, speed / 28); this.v.to(Math.pow(u, 1.3) * (hull ? 0.2 : 0.26 + wet * 0.16), now, 0.1); this.c.to(hull ? 620 : 800 + u * 350 + wet * 1300, now, 0.2) }
+}
+
 export class SirenVoice extends Emitter {
   constructor(ctx, out, i) { super(ctx, out); this.src = source(ctx, sirenLoop(), this.input, i * 0.31); this.rate = new Glide(this.src.playbackRate, 1); this.tune = 1 + i * 0.017 }
   dispose() { try { this.src.stop() } catch (e) { /* already stopped */ } super.dispose() }
+}
+
+// rotor and turbine loops whose speed follows the spool; `src` buffers arrive from the bank
+export class HeliVoice extends Emitter {
+  constructor(ctx, out) {
+    super(ctx, out)
+    this.rotor = gain(ctx, 1, this.input); this.turbine = gain(ctx, 0, this.input); this.gt = new Glide(this.turbine.gain, 0); this.gr = new Glide(this.rotor.gain, 1); this.spool = 0
+  }
+  load(rotor, turbine) { if (this.r1) return; this.a = source(this.ctx, rotor, this.rotor); this.b = source(this.ctx, turbine, this.turbine); this.r1 = new Glide(this.a.playbackRate, 0.3); this.r2 = new Glide(this.b.playbackRate, 0.5) }
+  // power 0..1, spool 0 (stopped) to 1 (flying speed)
+  drive(power, now, doppler = 1) {
+    if (!this.r1) return
+    const s = this.spool
+    this.r1.to(Math.max(0.12, s * (0.86 + power * 0.2)) * doppler, now, 0.15); this.r2.to((0.35 + s * (0.55 + power * 0.22)) * doppler, now, 0.2)
+    this.gr.to(s * (0.62 + power * 0.38), now, 0.12); this.gt.to(0.09 + s * (0.1 + power * 0.1), now, 0.2)
+  }
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { World, SURF, WORLD_GLOW } from '../world/World.js'
+import { World, SURF } from '../world/World.js'
 import { Sky, Water } from '../world/Sky.js'
 import { Nav, MASK } from '../world/Nav.js'
 import { Renderer, pickQuality } from '../core/Renderer.js'
@@ -607,7 +607,6 @@ export class Game {
     }
     this.world.update(this._focus)
     const night = this.sky.night
-    WORLD_GLOW.value = night * 0.3
     this.lamp.intensity = night * 42
     this.lamp.position.set(this._focus.x, this._focus.y + 5.5, this._focus.z)
     const car = this.player?.vehicle
