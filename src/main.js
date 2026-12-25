@@ -82,8 +82,9 @@ async function _startGame(missionId) {
     const bar = document.getElementById('loading-bar-inner')
     const txt = document.getElementById('loading-text')
     if (ev.type === 'bytes') {
-      if (bar) bar.style.width = ev.pct + '%'
-      if (txt) txt.textContent = `Downloading ${ev.label}… ${ev.mb} / ${ev.totMb} MB`
+      if (bar && ev.pct !== null) bar.style.width = ev.pct + '%'
+      const size = ev.totMb ? `${ev.mb} / ${ev.totMb} MB` : `${ev.mb} MB`
+      if (txt) txt.textContent = `Downloading ${ev.label}… ${size}`
     } else {
       const pct = Math.round((ev.loaded / ev.total) * 100)
       if (bar) bar.style.width = pct + '%'

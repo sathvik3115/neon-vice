@@ -40,12 +40,12 @@ export class World {
 
     const chunkProgress = (def, dlNow, totalNow) => {
       dlBytes[def.id] = dlNow
-      dlTotal[def.id] = totalNow
+      if (totalNow > 0) dlTotal[def.id] = totalNow
       const sumDl = Object.values(dlBytes).reduce((a, b) => a + b, 0)
       const sumTot = Object.values(dlTotal).reduce((a, b) => a + b, 0)
       const mb = (sumDl / 1048576).toFixed(1)
-      const totMb = (sumTot / 1048576).toFixed(1)
-      const pct = Math.round((sumDl / sumTot) * 100)
+      const totMb = sumTot > 0 ? (sumTot / 1048576).toFixed(1) : null
+      const pct = sumTot > 0 ? Math.round((sumDl / sumTot) * 100) : null
       onProgress?.({ type: 'bytes', label: def.label, mb, totMb, pct })
     }
 
@@ -93,9 +93,7 @@ export class World {
       this.collidables.push(...meshes)
       onDone?.()
     }, (event) => {
-      if (event.total > 0) {
-        onChunkProgress?.(def, event.loaded, event.total)
-      }
+      onChunkProgress?.(def, event.loaded, event.total)
     }, (err) => {
       console.warn(`[World] Failed to load chunk ${def.id}:`, err.message)
       onDone?.()
