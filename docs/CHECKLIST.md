@@ -28,7 +28,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Open drawers, cupboards and cabinets (P3 interiors)
 - [ ] Pick up and drop objects (P2 props)
 - [ ] Push, pull and drag objects (P2 props)
-- [ ] Sit on chairs, benches and sofas (P1 peds, P3 interiors)
+- [~] Sit on chairs, benches and sofas (P1 peds, P3 interiors)
 - [ ] Sleep on beds (P3 interiors: safehouse save)
 - [ ] Use elevators (P3 interiors)
 - [x] Use stairs naturally
@@ -46,28 +46,28 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 
 ## 3. NPCs and pedestrian AI
 - [x] NPCs walking independently around the city
-- [ ] Different NPC personalities and behaviours (P1 peds)
+- [x] Different NPC personalities and behaviours
 - [ ] NPCs having daily routines (P4 routines)
 - [ ] NPCs going to work, shopping and returning home (P4 routines)
-- [ ] NPCs sitting in restaurants and parks (P1 peds)
-- [~] NPCs talking to each other (P1 peds)
-- [ ] NPCs using mobile phones (P1 peds)
-- [ ] NPCs taking photographs (P1 peds)
-- [ ] NPCs waiting at bus stops (P1 peds)
-- [ ] NPCs crossing roads using pedestrian crossings (P1 peds, traffic)
-- [ ] NPCs reacting to the player approaching (P1 peds)
-- [ ] NPCs looking at the player (P1 peds)
+- [x] NPCs sitting in restaurants and parks
+- [x] NPCs talking to each other
+- [x] NPCs using mobile phones
+- [x] NPCs taking photographs
+- [x] NPCs waiting at bus stops
+- [x] NPCs crossing roads using pedestrian crossings
+- [x] NPCs reacting to the player approaching
+- [x] NPCs looking at the player
 - [x] NPCs reacting to loud sounds
 - [x] NPCs running away from gunfire
-- [ ] NPCs reacting to accidents (P1 peds)
-- [ ] NPCs calling emergency services (P3 police: witnesses)
-- [ ] NPCs fighting with each other (P1 peds)
-- [ ] NPCs arguing and having conversations (P1 peds)
-- [ ] NPCs reacting to weather (P1 peds, weather)
+- [x] NPCs reacting to accidents
+- [~] NPCs calling emergency services (P3 police: witnesses)
+- [x] NPCs fighting with each other
+- [x] NPCs arguing and having conversations
+- [x] NPCs reacting to weather
 - [ ] NPCs entering and exiting buildings (P3 interiors)
-- [~] NPCs getting into vehicles (P1 traffic, peds)
+- [x] NPCs getting into vehicles
 - [x] NPCs having different clothing and appearances
-- [ ] NPCs remembering recent interactions with the player (P4 memory)
+- [~] NPCs remembering recent interactions with the player (P4 memory)
 
 ## 4. Vehicle system and driving
 - [x] Enter and exit vehicles with animations
@@ -77,15 +77,15 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Realistic steering and tyre grip
 - [x] Vehicle drifting and handbrake turns
 - [x] Vehicle collisions with other cars
-- [ ] Car deformation and damage (P2 cars)
-- [ ] Broken windows and headlights (P2 cars)
+- [~] Car deformation and damage (P2 cars)
+- [~] Broken windows and headlights (P2 cars)
 - [ ] Tyre punctures (P2 cars)
 - [ ] Vehicle engine overheating (P2 cars)
 - [ ] Vehicle fuel system (P2 cars)
 - [x] Vehicle horn
 - [~] Working headlights and indicators (headlights live; indicators P2 cars)
 - [~] Functional reverse lights and brake lights (brake lights live)
-- [ ] Functional doors and boots (P2 cars)
+- [~] Functional doors and boots (P2 cars)
 - [x] Vehicle radio
 - [x] Vehicle theft and hot-wiring
 - [x] Vehicle destruction and explosions
@@ -133,7 +133,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Objects rolling and bouncing naturally (P2 props)
 - [ ] Explosive force affecting nearby objects (P2 props)
 - [ ] Vehicles pushing objects (P2 props)
-- [~] Physical interaction between characters (P1 move)
+- [x] Physical interaction between characters
 - [ ] Dynamic rope and chain physics (P5)
 - [ ] Objects settling naturally after falling (P2 props)
 - [ ] Different material-based impact reactions (P2 props)
@@ -157,22 +157,22 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 
 ## 8. Open-world city and environmental simulation
 - [x] Day and night cycle
-- [ ] Dynamic weather (P1 env)
-- [ ] Rain, thunderstorms and fog (P1 env)
-- [ ] Wet road reflections (P1 env)
-- [ ] Dynamic puddles (P1 env)
-- [ ] Wind affecting trees and vegetation (P1 env)
-- [ ] Moving clouds (P1 env)
+- [x] Dynamic weather
+- [x] Rain, thunderstorms and fog
+- [x] Wet road reflections
+- [x] Dynamic puddles
+- [x] Wind affecting trees and vegetation
+- [x] Moving clouds
 - [x] Dynamic shadows
 - [x] Traffic lights with functional logic
-- [ ] Streetlights turning on at night (P1 env)
-- [ ] Animated shop signs (P1 env)
-- [ ] Neon lighting (P1 env)
+- [x] Streetlights turning on at night
+- [x] Animated shop signs
+- [x] Neon lighting
 - [ ] Construction sites (P4 events)
-- [ ] Moving boats and ships (P1 env)
+- [x] Moving boats and ships
 - [x] Animated water and waves
-- [ ] Birds flying (P1 env)
-- [ ] Dogs and cats roaming (P1 peds)
+- [x] Birds flying
+- [x] Dogs and cats roaming
 - [ ] Rubbish trucks and city maintenance (P4 events)
 - [ ] Roadside workers (P4 events)
 - [ ] Construction machinery (P4 events)
@@ -275,24 +275,24 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] 3D positional audio
 - [x] Different footsteps for different surfaces
 - [x] Realistic vehicle engine sounds
-- [~] Traffic ambience (P2 audio)
-- [ ] NPC conversations (P2 audio)
+- [x] Traffic ambience
+- [~] NPC conversations (P2 audio)
 - [x] Police sirens
 - [x] Gunshots with distance-based attenuation
 - [ ] Echo inside buildings (P3 audio)
-- [ ] Rain and thunder sounds (P2 audio)
+- [x] Rain and thunder sounds
 - [x] Ocean and beach ambience
-- [ ] Wind and vegetation sounds (P2 audio)
+- [x] Wind and vegetation sounds
 - [x] Radio stations
-- [ ] NPC voice reactions (P2 audio)
+- [x] NPC voice reactions
 - [ ] Building-specific ambient audio (P3 audio)
-- [ ] Dynamic music based on gameplay (P2 audio)
+- [x] Dynamic music based on gameplay
 - [x] Sound changes when entering a vehicle
 
 ## 15. World events and dynamic activities
 - [ ] Random road accidents (P4 events)
 - [ ] Police pursuits happening independently (P4 events)
-- [ ] NPC arguments and fights (P1 peds)
+- [x] NPC arguments and fights
 - [ ] Random street races (P4 events)
 - [ ] Emergency vehicles responding to incidents (P4 events)
 - [ ] Car breakdowns (P4 events)
@@ -300,10 +300,10 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Street vendors (P4 events)
 - [ ] Public events and celebrations (P4 events)
 - [ ] Random criminal activities (P4 events)
-- [ ] Pedestrian gatherings (P4 events)
+- [x] Pedestrian gatherings
 - [ ] Traffic jams (P4 events)
 - [ ] Weather-related events (P4 events)
-- [~] NPCs reacting to nearby events (P1 peds)
+- [x] NPCs reacting to nearby events
 - [ ] Dynamic world events that can be discovered by the player (P4 events)
 
 ## 16. Advanced GTA-style immersion
@@ -325,9 +325,9 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 
 ## 17. Browser-specific optimisation
 - [x] World streaming based on player location
-- [~] Level of detail for distant objects (characters live; world P6)
+- [x] Level of detail for distant objects (characters live; world P6)
 - [x] Frustum culling (occlusion culling P6)
-- [~] Instanced rendering for repeated objects (P6)
+- [x] Instanced rendering for repeated objects
 - [x] GPU-based particle effects
 - [x] Simplified collision meshes
 - [~] Physics simulation only for nearby objects (P2, P6)
