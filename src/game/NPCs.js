@@ -81,8 +81,14 @@ export class NPCs {
 
   clear() { for (const a of [...this.list]) this.remove(a, true) }
 
+  // public steering helpers for custom brains (npc.brain = (npc, dt, npcs) => {})
+  move(a, dx, dz, speed, dt) { return this._move(a, dx, dz, speed, dt) }
+  approach(a, x, z, speed, dt) { return this._approach(a, x, z, speed, dt) }
+  face(a, yaw, dt, rate) { return this._face(a, yaw, dt, rate) }
+  sees(a, target) { return this._sees(a, target) }
+
   // gunfire and crashes that civilians and guards react to
-  makeNoise(x, z, by) { this.noise.t = this.game.time; this.noise.x = x; this.noise.z = z; this.noise.by = by }
+  makeNoise(x, z, by) { this.noise.t = this.game.time; this.noise.x = x; this.noise.z = z; this.noise.by = by; this.game.events.emit('noise', { x, z, by }) }
 
   hostileTo(npc, p) {
     if (!p.alive) return false
@@ -336,7 +342,8 @@ export class NPCs {
       for (const a of this.list) {
         if (a.alive) {
           if (a.ai.alertT > 0) a.ai.alertT -= dt
-          if (a.kind === 'ped') this._ped(a, dt)
+          if (a.brain) a.brain(a, dt, this)
+          else if (a.kind === 'ped') this._ped(a, dt)
           else this._fighter(a, dt)
         } else a.vel.set(0, 0, 0)
       }

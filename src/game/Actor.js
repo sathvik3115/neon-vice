@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Humanoid, randomLook, SEAT } from '../chars/Humanoid.js'
+import { CHAR_SCALE } from './Scale.js'
 
 const _v = new THREE.Vector3()
 const _local = new THREE.Vector3()
@@ -16,7 +17,7 @@ export class Actor {
     this.name = name
     this.isPlayer = kind === 'player'
     this.look = look || randomLook(seed, kind === 'enemy' ? 'gang_a' : kind)
-    this.vis = new Humanoid(this.look)
+    this.vis = new Humanoid({ ...this.look, height: (this.look.height ?? 1.8) * CHAR_SCALE })
     if (team && this.isPlayer) this.vis.setTeamColor(TEAM_COLOR[team])
     game.scene.add(this.vis.root)
     this.pos = new THREE.Vector3()
@@ -80,7 +81,7 @@ export class Actor {
     if (this.vehicle) {
       const car = this.vehicle
       const seat = car.def.seats[Math.min(this.seat, car.def.seats.length - 1)]
-      _v.set(seat[0], seat[1] - SEAT.hipHeight, seat[2])
+      _v.set(seat[0], seat[1] - SEAT.hipHeight * v.scale, seat[2])
       v.root.position.copy(_v).applyQuaternion(car.quat).add(car.pos)
       v.root.quaternion.copy(car.quat)
       v.setState({ inVehicle: this.seat === 0 ? 'driver' : 'passenger', steer: this.seat === 0 ? -car.steer : 0, speed: 0, strafe: 0, grounded: true, aiming: false, weapon: null, dead: !this.alive })
@@ -121,7 +122,7 @@ export class Actor {
   }
 
   headPos(out) { return this.vis.boneWorld('head', out) }
-  chestPos(out) { return out.set(this.pos.x, this.pos.y + 1.2, this.pos.z) }
+  chestPos(out) { return out.set(this.pos.x, this.pos.y + 1.2 * CHAR_SCALE, this.pos.z) }
 
   dispose() { this.vis.dispose() }
 }

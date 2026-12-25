@@ -30,9 +30,20 @@ function lampPositions(mesh) {
   })
 }
 
-function prepare(def, scene) {
+const scaled = (v, k) => (Array.isArray(v) ? v.map(n => n * k) : v * k)
+
+function scaleDef(def, k) {
+  const d = { ...def }
+  for (const f of ['length', 'width', 'height', 'wheelRadius', 'wheelBase', 'track', 'doorSide']) if (d[f] !== undefined) d[f] = scaled(d[f], k)
+  d.wheels = Object.fromEntries(Object.entries(def.wheels).map(([n, v]) => [n, scaled(v, k)]))
+  d.seats = def.seats.map(v => scaled(v, k))
+  return d
+}
+
+function prepare(def, scene, scale = 1) {
   const root = scene.getObjectByName(def.id) || scene
   root.removeFromParent()
+  if (scale !== 1) { root.scale.multiplyScalar(scale); root.position.multiplyScalar(scale); def = scaleDef(def, scale) }
   root.updateMatrixWorld(true)
   root.traverse(o => {
     if (!o.isMesh) return
@@ -52,7 +63,7 @@ function prepare(def, scene) {
   return { def, root, lamps, beacons, headlights: lampPositions(front), taillights: lampPositions(rear) }
 }
 
-export function loadCarCatalog(baseUrl = '/cars/', { restart = false } = {}) {
+export function loadCarCatalog(baseUrl = '/cars/', { restart = false, scale = 1 } = {}) {
   if (restart) loading = null
   loading ??= (async () => {
     const res = await fetch(baseUrl + 'cars.json')
@@ -61,10 +72,10 @@ export function loadCarCatalog(baseUrl = '/cars/', { restart = false } = {}) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     await Promise.all(defs.map(async def => {
       const gltf = await loader.loadAsync(baseUrl + def.file)
-      templates.set(def.id, prepare(def, gltf.scene))
+      templates.set(def.id, prepare(def, gltf.scene, scale))
     }))
-    catalog = defs
-    return defs
+    catalog = defs.map(d => templates.get(d.id).def)
+    return catalog
   })().catch(err => { loading = null; throw err })
   return loading
 }

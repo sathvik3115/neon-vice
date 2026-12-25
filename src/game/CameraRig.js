@@ -11,7 +11,7 @@ export class CameraRig {
     this.camera = camera
     this.yaw = Math.PI
     this.pitch = 0.18
-    this.dist = 4.4
+    this.dist = 3.7
     this.sens = 0.0023
     this.invertY = false
     this.baseFov = 70
@@ -28,17 +28,17 @@ export class CameraRig {
     this.pitch = THREE.MathUtils.clamp(this.pitch + input.lookDY * this.sens * (this.invertY ? -1 : 1) * (mode === 'aim' ? 0.6 : 1), -1.15, 1.25)
     this.idle = look > 0 ? 0 : this.idle + dt
 
-    let dist = 4.4, height = 1.5, side = 0, fov = this.baseFov
-    if (mode === 'aim') { dist = 2.1; height = 1.52; side = 0.55; fov = this.baseFov - 16 }
+    let dist = 3.7, height = 1.72, side = 0, fov = this.baseFov
+    if (mode === 'aim') { dist = 2.0; height = 1.72; side = 0.62; fov = this.baseFov - 9 }
     if (mode === 'car') {
       const sp = opts.speed || 0
-      dist = (opts.length || 4.4) * 1.25 + 2.2 + Math.min(3.5, sp * 0.06); height = 1.5 + (opts.height || 1.3) * 0.5; fov = this.baseFov + Math.min(14, sp * 0.3)
+      dist = (opts.length || 5) * 0.82 + 2.4 + Math.min(2.6, sp * 0.05); height = 0.95 + (opts.height || 1.5) * 0.5; fov = this.baseFov + Math.min(12, sp * 0.26)
       // drift back behind the car when the player is not steering the camera
       if (this.idle > 1.1 && sp > 2 && opts.yaw !== undefined) {
         let d = (opts.yaw + Math.PI + (opts.reverse ? Math.PI : 0)) - this.yaw
         d = Math.atan2(Math.sin(d), Math.cos(d))
         this.yaw += d * Math.min(1, dt * 2.2)
-        this.pitch += (0.2 - this.pitch) * Math.min(1, dt * 1.5)
+        this.pitch += (0.13 - this.pitch) * Math.min(1, dt * 1.5)
       }
       if (opts.lookBack) dist = -dist
     }

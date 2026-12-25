@@ -1,0 +1,89 @@
+# Building a feature for Neon Vice
+
+Read this before adding anything. Several sessions work in this checkout at once; these rules keep them apart.
+
+## House rules
+
+- Touch only the paths your brief names. Never edit another builder's files; if you need something from them, use
+  the documented API or report the gap.
+- No git commands that change state (add, commit, checkout, stash, reset). No `npm install`, no `npm run build`.
+  If you truly need a package, stop and say so in your report.
+- Dev server: `npx vite --port <your port> --strictPort`. Ports 3000, 3100 and 3101 belong to the lead.
+- WebGL only works in headless Chromium: `tools/play.mjs` and `tools/shot.mjs` show how (playwright-core,
+  `~/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome`, args `--use-angle=gl --enable-gpu
+  --ignore-gpu-blocklist`). One GPU browser at a time runs well on this machine: keep runs short, always close.
+  Frame rates measured here are not reliable (other heavy programs run on this machine); judge cost with
+  `performance.now()` around your own update instead.
+- Quick start for tests: `/?solo=freeroam&pos=676,1000&hour=22&god=1` goes straight into a match.
+  `window.__nv = { game, ui, input, net }`.
+- Never open, list or read anything under `~/Documents/personal/redline-rush*`.
+- British English, no em dashes, no emoji, minimal comments. Every string a player can read needs English and
+  Dutch: register with `addStrings('en', {...})` and `addStrings('nl', {...})` from `src/ui/i18n.js`, read with
+  `t('key', vars)`.
+- Everything is generated in code or from the packs in `~/Downloads/assets-rr` and `~/Downloads/assets-vc`. No
+  downloads from the internet. Final character and weapon models arrive in a later version, so keep model-facing
+  code behind the existing interfaces.
+
+## World conventions
+
+1 unit = 1 metre, Y up, sea level y = 0, +X east, +Z south. Yaw 0 faces +Z; yaw increases towards +X.
+Characters are about 1.98 m tall (`CHAR_SCALE` 1.1), vehicles are 1.2 times life size (`CAR_SCALE`), as in
+Vice City. The city is 2.9 by 3.7 km and streams in 128 m tiles; geometry and collision exist only near players,
+so anything far away must work from the navigation grid (`game.nav`) alone.
+
+## A feature is a system
+
+Drop a file in `src/systems/`. It is picked up automatically (no shared file to edit):
+
+```js
+export default class Weather {
+  static id = 'weather'      // unique; also the network channel name
+  static order = 50          // lower runs earlier
+  constructor(game) { this.game = game }   // cheap: runs at page load
+  async init() {}            // optional, once, after the world manifest is loaded
+  start(info) {}             // a match begins: { mode, missionId }. Create what you need.
+  update(dt) {}              // every frame while a match runs (also for dead or spectating players)
+  stop() {}                  // match ended: remove every object, listener, interaction and DOM node you added
+  onNet(from, msg) {}        // a message sent with game.sysSend(id, msg)
+  snapshot() {}              // host: state for a player who joins late (plain JSON)
+  restore(data) {}           // guest: apply that state
+}
+```
+
+A system that throws in `update` is switched off for the rest of the match and logged; it must never break the frame.
+Keep the per-frame cost of a system under 0.5 ms on a laptop, allocate nothing per frame, and scale work with
+`game.quality` (`low`, `medium`, `high`: see `src/core/Renderer.js`).
+
+## What the game gives you
+
+| Thing | Use |
+|-------|-----|
+| `game.scene`, `game.camera`, `game.renderer.three` | three.js scene, camera, WebGLRenderer |
+| `game.time`, `game.sky.hour` (0 to 24), `game.sky.night` (0 to 1), `game.sky.sunDir` | clocks and light |
+| `game.world.raycast(origin, dir, max, out)`, `.ground(x, z, fromY, maxDrop, out)`, `.ready(x, z, r)` | streamed collision; `ready` says whether tiles around a point are loaded |
+| `game.nav.surfAt(x, z)`, `.heightAt`, `.isOpen(x, z, mask)`, `.findNear(x, z, r0, r1, mask)`, `.path(x0, z0, x1, z1)`, `.zoneAt` | whole-city 2 m grid: surface class (`SURF`, `MASK` in `src/world/Nav.js`), ground height, walls, A* |
+| `game.player` (Actor), `game.local` (LocalPlayer: `body`, `inv`, `cash`), `game.playerList()`, `game.remotePlayers` | players |
+| `game.npcs.spawn(kind, x, y, z, opts)`, `.list`, `.remove(npc)`, `npc.brain = (npc, dt, npcs) => {}`, `npcs.move / approach / face / sees` | NPCs (host only). A custom brain replaces the default behaviour. |
+| `game.vehicles.spawn(carId, x, y, z, yaw, opts)`, `.list`, `.nearest`, `vehicle.controller = { control(v, dt) { return { throttle, steer, handbrake } } }` | vehicles; a controller drives a car the host owns |
+| `game.pickups.add(kind, x, y, z, opts)` | pickups |
+| `game.hurt(target, amount, { by, dir, zone, weapon })`, `game.hurtVehicle(v, amount, by)`, `game.wanted.crime(actor, points)` | damage and police heat |
+| `game.events.on(name, fn)` | `matchStart`, `matchStop`, `npcHurt`, `npcKilled`, `playerHurt`, `playerDied`, `playerRespawn`, `shot`, `noise`, `vehicleEnter`, `vehicleExit`, `vehicleImpact`, `vehicleExploded`, `pickupTaken`, `wantedChanged`, `zoneChanged`, `cash`. `on` returns an unsubscribe function. You may emit your own events. |
+| `game.interact.add({ pos, radius, label, canUse, onUse, hold, inVehicle })` | an "E" prompt at a place; returns a handle with `remove()` |
+| `game.modal.open(id, { onClose })`, `.close()`, `.isOpen` | take the mouse and keyboard for a panel (shop, phone, dialogue). Escape closes it. |
+| `game.addCash(n)`, `game.spend(n)` | money |
+| `game.save.register(id, { get, set })`, `.write()` | progress in localStorage (solo and host) |
+| `game.blipSources.add(fn)` | `fn(list)` pushes `{ x, z, kind, label }` onto the minimap each refresh |
+| `game.sysSend(id, msg, to?)` | send to the same system on other machines (no-op in solo) |
+| `game.isHost` | true in solo and for the room host: the host owns NPCs, traffic, pickups, missions, weather, time |
+| `game.ui.hud.notify / banner / subtitle`, `game.ui.root` | HUD messages; mount your own panel under `ui.root` from a file in `src/ui/ext/` |
+| `game.audio?.play(name, { pos, volume })` | sound; unknown names are silent, so call the name you want and report it |
+| `game.fx` | particles, tracers, markers (`src/game/FX.js`) |
+
+Multiplayer rule: decide on the host, show everywhere. NPCs and vehicles spawned through `game.npcs` and
+`game.vehicles` are already mirrored to guests. Anything else that guests must see goes through `sysSend`,
+`snapshot` and `restore`. A feature that only makes sense for the local player (camera, HUD) needs none of that.
+
+## Reporting
+
+End with: what works (and how you checked it), what does not, every file you touched, every hook you needed that
+was missing, new sound names and new strings.

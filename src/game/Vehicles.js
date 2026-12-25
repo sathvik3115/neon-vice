@@ -423,12 +423,13 @@ export class Vehicles {
         }
         const driving = v.driver === g.player
         if (driving) v.simulate(dt, g.carControl)
+        else if (v.controller) { v.active = true; v.idle = 0; v.simulate(dt, v.controller.control(v, dt)) }
         else if (v.active) {
           v.simulate(dt, IDLE)
           if (v.vel.lengthSq() < 0.05 && v.grounded) { v.idle += dt; if (v.idle > 1) { v.active = false; v.vel.set(0, 0, 0); if (v.owner === me && !g.isHost) v.release = true } } else v.idle = 0
         }
         // car against car
-        if (v.active || driving) for (const o of this.list) {
+        if (v.active || driving || v.controller) for (const o of this.list) {
           if (o === v) continue
           const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z
           const rr = v.halfLen + o.halfLen

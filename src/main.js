@@ -39,6 +39,13 @@ async function boot() {
     ui.setBackdrop?.('art')
   }
   document.getElementById('boot')?.remove()
+  // developer shortcut: /?solo=freeroam&pos=676,1000&hour=22&god=1 starts straight into a match
+  const q = new URLSearchParams(location.search)
+  if (q.has('solo')) {
+    await game.start({ mode: 'coop', missionId: q.get('solo') || 'freeroam', name: q.get('name') || 'Dev', hour: q.has('hour') ? +q.get('hour') : 16.5 }).catch(fail)
+    if (q.has('god')) game.debug.god = true
+    if (q.has('pos')) { const [x, z] = q.get('pos').split(',').map(Number); game.local.teleport(x, (game.nav.heightAt(x, z) ?? 5) + 1.5, z, 0) }
+  }
   import('./audio/Audio.js').then((m) => { game.audio = m.createAudio ? m.createAudio() : new m.Audio(); game.applySettings() }).catch(() => {})
 }
 

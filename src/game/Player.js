@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Body } from './Body.js'
 import { Inventory, WEAPONS, rayCapsule, rayBox, spreadDir } from './Weapons.js'
 import { SURF } from '../world/World.js'
+import { CHAR_SCALE } from './Scale.js'
 
 const _dir = new THREE.Vector3(), _start = new THREE.Vector3(), _end = new THREE.Vector3(), _muz = new THREE.Vector3()
 const _c = new THREE.Vector3(), _v = new THREE.Vector3(), _n = new THREE.Vector3()
@@ -14,7 +15,7 @@ export class LocalPlayer {
     this.game = game
     this.actor = actor
     actor.isLocal = true
-    this.body = new Body()
+    this.body = new Body(0.34 * CHAR_SCALE, 1.78 * CHAR_SCALE)
     this.inv = new Inventory()
     this.cash = 0
     this.kills = 0
@@ -248,7 +249,7 @@ export class LocalPlayer {
       this.exitLock = 0.4
       return
     }
-    const car = g.vehicles.nearest(a.pos, 2.6)
+    const car = g.vehicles.nearest(a.pos, 3)
     if (!car) return
     let seat = 0
     if (car.driver) {

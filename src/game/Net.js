@@ -214,7 +214,7 @@ export class Net {
 
   _snapshot() {
     const g = this.game
-    return { t: 'snap', n: g.npcs.list.map(a => g.npcs.spawnState(a)), v: g.vehicles.list.map(v => v.state()), p: g.pickups.list.map(p => g.pickups.state(p)), ms: g.mission.state(), h: g.sky.hour }
+    return { t: 'snap', n: g.npcs.list.map(a => g.npcs.spawnState(a)), v: g.vehicles.list.map(v => v.state()), p: g.pickups.list.map(p => g.pickups.state(p)), ms: g.mission.state(), h: g.sky.hour, sys: g.systems.snapshot() }
   }
 
   sendNpcSpawn(a) { if (this.isHost) this.broadcast({ t: 'nsp', s: this.game.npcs.spawnState(a) }) }
@@ -290,6 +290,7 @@ export class Net {
     }
     if (!g || !g.player) return
     switch (m.t) {
+      case 'sys': g.systems.get(m.s)?.onNet?.(from, m.m); return
       case 'ready': if (this.isHost) this.conns.get(from)?.send(this._snapshot()); return
       case 'snap': {
         for (const s of m.v) { const v = g.vehicles.byId.get(s.id) || g.vehicles.spawn(s.c, s.p[0], s.p[1], s.p[2], 0, { id: s.id, color: s.col }); v.applyState(s); v.pos.fromArray(s.p); v.quat.fromArray(s.q); v.settled = true }
@@ -297,6 +298,7 @@ export class Net {
         for (const s of m.p) if (!g.pickups.byId.has(s.id)) { const p = g.pickups.add(s.kind, s.p[0], s.p[1], s.p[2], { id: s.id, value: s.v, tag: s.tag, silent: true }); p.active = !!s.a; p.model.visible = p.active }
         g.mission.applyState(m.ms)
         g.sky.hour = m.h
+        g.systems.restore(m.sys)
         return
       }
       case 'ps': {
