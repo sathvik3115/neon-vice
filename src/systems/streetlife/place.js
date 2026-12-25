@@ -24,7 +24,8 @@ const TABLE = {
 const TINTS = [0xff6fa3, 0x35c9c0, 0xffc23d, 0x5aa9ff, 0xff8a4a, 0xa98bff, 0xf4f4ee, 0xe8485e]
 
 // [{ type, x, z, yaw, tint, room }] for one chunk; yaw is the way a user of the thing faces
-export function placeChunk(grid, cx, cz) {
+// a generator: it stops every so many places, so that the planning can be spread over frames
+export function* placeChunk(grid, cx, cz) {
   const out = []
   const x0 = cx * CHUNK, z0 = cz * CHUNK, nav = grid.nav
   const r = seeded('furniture', cx, cz)
@@ -46,7 +47,9 @@ export function placeChunk(grid, cx, cz) {
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t }
 
   let beach = 0
+  let visits = 0
   for (const o of order) {
+    if (++visits % 24 === 0) yield
     const x = x0 + 3 + (o % N) * 2, z = z0 + 3 + Math.floor(o / N) * 2
     const k = grid.baseAt(x, z)
     if (k === G.pave || k === G.dirt) {

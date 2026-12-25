@@ -5,6 +5,7 @@ import '@fontsource/yellowtail/latin-400.css'
 import '@fontsource/monoton/latin-400.css'
 import './ui.css'
 import { h, retranslate } from './dom.js'
+import { t, getLang, hasKey } from './i18n.js'
 import { Settings } from './settings.js'
 import { makeBackdrop } from './backdrop.js'
 import { MenuScreen } from './screens/menu.js'
@@ -21,6 +22,8 @@ import { Nav } from './nav.js'
 import { MenuPanel } from './menupanel.js'
 import { Phone } from './phone.js'
 import { Stage } from './stage.js'
+import { Link } from './link.js'
+import { WeaponWheel } from './wheel.js'
 import { CharacterScreen } from './screens/character.js'
 
 const SCREENS = ['menu', 'lobby', 'loading', 'game', 'pause', 'results']
@@ -39,6 +42,7 @@ export class UI {
     this.root.append(this._art)
     container.append(this.root)
 
+    this.link = new Link(this)
     this.nav = new Nav(this)
     this.stage = new Stage()
     this.menuPanel = new MenuPanel(this)
@@ -57,7 +61,8 @@ export class UI {
       results: new ResultsScreen(this),
     }
     this.bigMap = new BigMap(this)
-    this.root.append(this.hud.el, this.touch.el, this._death.el, this.scoreboard.el)
+    this.wheel = new WeaponWheel(this)
+    this.root.append(this.hud.el, this.touch.el, this.wheel.el, this._death.el, this.scoreboard.el)
     for (const k in this._screens) this.root.append(this._screens[k].el)
     this.root.append(this._chars.el, this.phone.el, this.menuPanel.el, this.bigMap.el, this.touch.rotateEl)
 
@@ -69,6 +74,23 @@ export class UI {
     this.root.addEventListener('keyup', guard)
     this.root.addEventListener('contextmenu', (e) => e.preventDefault())
     this.showScreen('menu')
+  }
+
+  // Once, after the game exists: gives the interface its weapons, situation and statistics.
+  connect(game) { this.link.connect(game) }
+
+  text(key, vars) { return t(key, vars) }
+
+  number(v, digits = 0) { return (+v || 0).toLocaleString(getLang() === 'nl' ? 'nl-NL' : 'en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }) }
+
+  // Name or description of a mission or mode: a string key, a getter, or plain text with an optional `<kind>.<id>.<field>` key.
+  label(kind, m, field = 'name') {
+    if (!m) return ''
+    if (m.key) return t(field === 'name' ? m.key : m.key + 'Desc')
+    const own = m[field] || ''
+    if (hasKey(own)) return t(own)
+    const k = `${kind}.${m.id}.${field}`
+    return hasKey(k) ? t(k) : own
   }
 
   on(event, cb) {
@@ -92,9 +114,10 @@ export class UI {
     for (const s of SCREENS) this.root.classList.toggle('nv-s-' + s, s === name)
     if (name !== 'pause' || prev !== 'game') this.bigMap.close()
     this._chars.close()
+    this.wheel.close(false)
     this.menuPanel.close()
     this.phone.close()
-    if (name !== 'game' && name !== 'pause') this.hud.resetCinema()
+    if (name !== 'game' && name !== 'pause') { this.hud.resetCinema(); this.hud.setZone(null) }
     if (name === 'game') this.stage.release()
     this.hud.closeChat()
     this.scoreboard.hide()

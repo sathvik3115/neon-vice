@@ -23,6 +23,10 @@ const RING = []
 for (const [d, w] of [[14, 1], [38, 0.8], [75, 0.5], [120, 0.28]]) for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.2832 + d; RING.push([Math.sin(a) * d, Math.cos(a) * d, w]) }
 const TOTAL = RING.reduce((s, p) => s + p[2], 0)
 
+// how busy the streets are around the clock: dead at four, two rush hours, late bars
+const HOURS = [0.62, 0.48, 0.34, 0.24, 0.2, 0.28, 0.5, 0.82, 1, 0.92, 0.85, 0.9, 1, 0.98, 0.92, 0.92, 0.98, 1.08, 1.1, 1.05, 1, 0.98, 0.9, 0.78]
+export const busy = (h) => { if (!Number.isFinite(h)) return 1; const x = ((h % 24) + 24) % 24, i = Math.floor(x); return HOURS[i] + (HOURS[(i + 1) % 24] - HOURS[i]) * (x - i) }
+
 export class Ambience {
   constructor(ctx, out, { playGull } = {}) {
     const N = noises(), t = ctx.currentTime
@@ -68,7 +72,8 @@ export class Ambience {
     for (const n of game.npcs?.list || []) {
       if (!n?.pos || n.alive === false || n.vehicle) continue
       const dx = n.pos.x - L.x, dz = n.pos.z - L.z, d = Math.sqrt(dx * dx + dz * dz)
-      if (d < 34) { const w = 1 / (1 + (d / 9) * (d / 9)); s += w; x += (dx / (d + 3)) * w; z += (dz / (d + 3)) * w }
+      // rooms hang high above their front door: whoever is on another level is not in this crowd
+      if (d < 34 && !(Math.abs((n.pos.y || 0) - L.y) > 14)) { const w = 1 / (1 + (d / 9) * (d / 9)); s += w; x += (dx / (d + 3)) * w; z += (dz / (d + 3)) * w }
     }
     this.crowd = s; this.cx = x / (s || 1); this.cz = z / (s || 1)
   }
@@ -82,8 +87,8 @@ export class Ambience {
       this.sea = clamp((w / TOTAL) * 1.9, 0, 1) * clamp(1.25 - Math.max(0, L.y) / 90, 0.25, 1)
       this.sx = x / (w || 1); this.sz = z / (w || 1)
     }
-    const night = game.sky?.night > 0.5 ? 1 : 0, quiet = inCar ? 0.45 : 1
-    this.gCity.to(0.12 * quiet * (1 - this.sea * 0.45) * (night ? 0.75 : 1), now, 0.8)
+    const life = busy(game.sky?.hour), night = game.sky?.night > 0.5 ? 1 : 0, quiet = inCar ? 0.45 : 1
+    this.gCity.to(0.12 * quiet * (1 - this.sea * 0.45) * (0.55 + life * 0.45), now, 0.8)
     this.gSea.to(Math.pow(this.sea, 1.2) * 0.3 * quiet, now, 0.6)
     this.gPan?.to(clamp(this.sx * L.rx + this.sz * L.rz, -1, 1) * 0.7, now, 0.25)
     this.gBugs.to(night * 0.035 * quiet * (1 - this.sea * 0.5) * Math.max(0, 1 - rain * 3), now, 1.2)
@@ -92,7 +97,7 @@ export class Ambience {
     this.gRoads.to((1 - Math.exp(-this.traffic / 3.2)) * 0.24 * quiet, now, 0.7); this.fRoads.to(420 + wet * 900, now, 1)
     this.pRoads?.to(clamp(this.tx * L.rx + this.tz * L.rz, -1, 1) * 0.6, now, 0.4)
     // one or two people are not a crowd
-    this.gFolk.to((1 - Math.exp(-Math.max(0, this.crowd - 0.8) / 3.5)) * 0.2 * quiet, now, 0.7)
+    this.gFolk.to((1 - Math.exp(-Math.max(0, this.crowd - 0.8) / 3.5)) * 0.2 * quiet * (0.6 + life * 0.4), now, 0.7)
     this.pFolk?.to(clamp(this.cx * L.rx + this.cz * L.rz, -1, 1) * 0.5, now, 0.4)
     this.gull -= dt
     if (this.gull <= 0) {

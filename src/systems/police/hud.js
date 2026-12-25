@@ -15,10 +15,17 @@ export class PoliceHud {
     return cv
   }
 
+  _area(h) {
+    if (!h) { this.area?.remove(); this.area = null; return }
+    const a = this.area ||= this.game.ui.minimap.addArea({ x: h.x, z: h.z, r: h.r, colour: ['#4d8dff', '#ff3b4e'] })
+    if (h.x !== this.ax || h.z !== this.az || h.r !== this.ar) a.set({ x: this.ax = h.x, z: this.az = h.z, r: this.ar = h.r })
+  }
+
   update() {
     const g = this.game, now = performance.now(), h = this.hunt, search = !!h?.search && (g.player?.wanted || 0) > 0
     const els = g.ui.hud.starEls
     if (els) { const dim = search && ((now / 320) | 0) % 2 === 0; if (dim !== this.dim) { this.dim = dim; for (const e of els) e.style.opacity = dim ? '0.28' : '' } }
+    if (g.ui.minimap?.addArea) return this._area(search ? h : null) // ui: the maps draw it; below is for a minimap without areas
     if (!search && !this.on) return
     const cv = this._canvas()
     if (!cv || now - (this.last || 0) < 60) return
@@ -44,6 +51,7 @@ export class PoliceHud {
 
   stop() {
     this.hunt = null
+    this._area(null)
     this.cv?.remove(); this.cv = null; this.on = false; this.dim = false
     for (const e of this.game.ui.hud.starEls || []) e.style.opacity = ''
   }

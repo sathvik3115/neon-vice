@@ -116,7 +116,7 @@ export class CharacterScreen {
     this.roster.append(...this.cards)
     clear(this.mlist)
     this.cards2 = this.missions.map((m, i) => h('button.mission', { type: 'button', role: 'radio', on: { click: () => this._mission(i) } },
-      h('b', null, m.key ? t(m.key) : m.name), h('span', null, m.key ? t(m.key + 'Desc') : m.desc || '')))
+      h('b', null, this.ui.label('mission', m)), h('span', null, this.ui.label('mission', m, 'desc'))))
     this.mlist.append(...this.cards2)
     if (this.missions.length) this._mission(Math.max(0, this.missions.findIndex((m) => m.id === this.missionId)))
     this._paint(false)

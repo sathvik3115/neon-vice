@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { createPickupModel } from '../chars/WeaponModels.js'
 import { MASK } from '../world/Nav.js'
 
+const SEEN = 95
+
 // World pickups: weapons, health, armour, cash, ammo and mission packages. The host decides who gets one.
 export class Pickups {
   constructor(game) {
@@ -65,12 +67,18 @@ export class Pickups {
 
   update(dt) {
     const g = this.game
-    const t = g.time
-    for (const p of [...this.list]) {
+    const t = g.time, cam = g.camera.position, look = (this._look = (this._look || 0) + 1) % 30
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const p = this.list[i]
       if (p.active) {
-        p.model.rotation.y = t * 1.6 + p.pos.x
-        p.model.position.y = p.pos.y + 0.75 + Math.sin(t * 2.4 + p.pos.z) * 0.08
-        if (!p.settled && g.world.ready(p.pos.x, p.pos.z, 12)) {
+        // too small to make out from further away
+        const near = (p.pos.x - cam.x) ** 2 + (p.pos.z - cam.z) ** 2 < SEEN * SEEN
+        p.model.visible = near
+        if (near) {
+          p.model.rotation.y = t * 1.6 + p.pos.x
+          p.model.position.y = p.pos.y + 0.75 + Math.sin(t * 2.4 + p.pos.z) * 0.08
+        }
+        if (!p.settled && i % 30 === look && g.world.ready(p.pos.x, p.pos.z, 12)) {
           const gr = g.world.ground(p.pos.x, p.pos.z, p.pos.y + 2, 6)
           if (gr) p.pos.y = gr.y
           p.settled = true

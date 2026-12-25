@@ -1,4 +1,4 @@
-// Offline audio checks. Start `npx vite --port 3114`, then: node src/audio/check.mjs [folder for raw float32 stereo]
+// Offline audio checks. Start `npx vite --port 3127 --strictPort` (PORT= for another), then: node src/audio/check.mjs [folder for raw float32 stereo]
 // ONLY=weather,places runs only those groups and leaves the saved report alone.
 import { chromium } from 'playwright-core'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -13,7 +13,7 @@ async function run(group) {
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text()) })
   page.on('pageerror', (e) => errors.push(e.stack || e.message))
   if (rawDir) await page.exposeFunction('__save', (name, b64) => writeFileSync(`${rawDir}/${name.replace(/[^\w.]+/g, '-')}.f32`, Buffer.from(b64, 'base64')))
-  await page.goto('http://localhost:3114/tools/preview/audio.html', { waitUntil: 'load' })
+  await page.goto(`http://localhost:${process.env.PORT || 3127}/tools/preview/audio.html`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.__audioCheck, null, { timeout: 20000 })
   const res = await page.evaluate(([g, save]) => window.__audioCheck([g], save ? async (name, buf) => {
     const n = buf.length, d = new Float32Array(n * 2), l = buf.getChannelData(0), r = buf.getChannelData(buf.numberOfChannels - 1)
@@ -28,7 +28,7 @@ async function run(group) {
 
 try {
   // three pages at a time in one browser, to keep memory down
-  const order = ['shots', 'more1', 'more2', 'more3', 'voices', 'weather', 'places', 'held', 'music', 'vehicles', 'engines', 'distance', 'radio', 'world', 'mix', 'safety']
+  const order = ['shots', 'more1', 'more2', 'more3', 'new1', 'new2', 'new3', 'voices', 'weather', 'places', 'held', 'music', 'vehicles', 'engines', 'distance', 'radio', 'world', 'service', 'rooms', 'scape', 'mix', 'safety']
   const groups = process.env.ONLY ? process.env.ONLY.split(',') : order, queue = [...groups], done = {}
   await Promise.all(Array.from({ length: 3 }, async () => { for (let g; (g = queue.shift());) done[g] = await run(g).catch((e) => ({ lines: ['', `FAIL  group ${g} stopped: ${String(e.message).split('\n').slice(0, 3).join(' ')}`], fails: [g], group: g, took: (Date.now() - t0) / 1000 })) }))
   const all = groups.map((g) => done[g])

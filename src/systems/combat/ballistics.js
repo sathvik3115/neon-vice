@@ -1,6 +1,7 @@
 // Where a bullet goes: people limb by limb, people in cars, car bodies, the city, thin things it passes through.
 import * as THREE from 'three'
 import { rayCapsule, rayBox } from '../../game/Weapons.js'
+import { missed } from '../../world/World.js'
 import { SEAT } from '../../chars/Humanoid.js'
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _s = new THREE.Vector3(), _back = new THREE.Vector3()
@@ -13,7 +14,7 @@ function city(world, start, dir, range, out) {
   _ray.origin.copy(start); _ray.direction.copy(dir)
   let d = range, best = null, bc = null
   for (const c of world.colliders) {
-    if (!_ray.intersectsBox(c.box)) continue
+    if (missed(_ray, d, c.box) || !_ray.intersectsBox(c.box)) continue
     const h = c.bvh.raycastFirst(_ray, THREE.DoubleSide, 0, d)
     if (h && h.distance < d) { best = h; d = h.distance; bc = c }
   }

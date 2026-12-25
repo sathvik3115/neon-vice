@@ -1,4 +1,5 @@
 import { h, tx, clamp } from '../dom.js'
+import { t } from '../i18n.js'
 
 const TIPS = 5
 
@@ -45,7 +46,7 @@ export class LoadingScreen {
       this._t = text
       if (text) {
         this.text.removeAttribute('data-nv-t')
-        this.text.textContent = text
+        this.text.textContent = t(text)
       } else tx(this.text, 'loading.default')
     }
   }

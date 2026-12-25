@@ -254,6 +254,7 @@ export default class Traffic {
     if (v.controller === a) v.controller = null
     if (v.rail) { v.rail = false; v.onWorld = false }
     v.active = true; v.idle = 0; v.aiCar = false
+    v.left = this.game.time || 0.01
   }
 
   remove(a) {
@@ -299,7 +300,7 @@ export default class Traffic {
   _populate(dt) {
     const g = this.game, players = g.playerList()
     if (this.fill > 0) this.fill -= dt
-    if ((this.spawnT -= dt) > 0) return
+    if ((this.spawnT -= dt) > 0 || (this.fill <= 0 && !g.room('cars'))) return
     this.spawnT = this.fill > 0 ? 0.03 : 0.22
     // gone when far from everyone, or stuck where nobody looks
     for (let i = this.agents.length - 1; i >= 0; i--) {
@@ -395,6 +396,8 @@ export default class Traffic {
     g.events.emit('driverLeftCar', { npc, vehicle: v })
     return npc
   }
+
+  settle() { if (this.roads && this.game.carsReady && this.game.player) this.spots.update(0); return true }
 
   // ---- frame ----------------------------------------------------------------------------------
   update(dt) {

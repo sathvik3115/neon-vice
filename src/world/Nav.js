@@ -79,6 +79,25 @@ export class Nav {
     }
   }
 
+  // which squares hang together: a search between two islands would look at everything and find nothing
+  _islands() {
+    const n = this.cw.length, W = this.cW, at = this._isle = new Uint16Array(n), stack = new Int32Array(n)
+    let id = 0
+    for (let s = 0; s < n; s++) {
+      if (!this.cw[s] || at[s]) continue
+      if (id < 65535) id++
+      let k = 0
+      stack[k++] = s; at[s] = id
+      while (k) {
+        const c = stack[--k], x = c % W
+        if (x && this.cw[c - 1] && !at[c - 1]) { at[c - 1] = id; stack[k++] = c - 1 }
+        if (x < W - 1 && this.cw[c + 1] && !at[c + 1]) { at[c + 1] = id; stack[k++] = c + 1 }
+        if (c >= W && this.cw[c - W] && !at[c - W]) { at[c - W] = id; stack[k++] = c - W }
+        if (c + W < n && this.cw[c + W] && !at[c + W]) { at[c + W] = id; stack[k++] = c + W }
+      }
+    }
+  }
+
   _cell(x, z) {
     const d = this.def
     const cx = Math.floor((x - d.x0) / (d.res * 3)), cz = Math.floor((z - d.z0) / (d.res * 3))
@@ -108,10 +127,13 @@ export class Nav {
     const W = this.cW
     const s = this._nearestWalk(this._cell(x0, z0)), g = this._nearestWalk(this._cell(x1, z1))
     if (s < 0 || g < 0) return null
+    if (!this._isle) this._islands()
+    if (this._isle[s] !== this._isle[g]) return null
     if (!this._g) { this._g = new Float32Array(this.cw.length); this._from = new Int32Array(this.cw.length); this._stamp = new Uint32Array(this.cw.length); this._run = 0 }
     const run = ++this._run, G = this._g, from = this._from, stamp = this._stamp
     const gx = g % W, gz = Math.floor(g / W)
-    const heap = [], hf = []
+    const heap = this._heap ??= [], hf = this._hf ??= []
+    heap.length = hf.length = 0
     const push = (n, f) => { let i = heap.length; heap.push(n); hf.push(f); while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; heap[i] = heap[p]; hf[i] = hf[p]; i = p } heap[i] = n; hf[i] = f }
     const pop = () => {
       const top = heap[0], n = heap.pop(), f = hf.pop()
@@ -135,7 +157,9 @@ export class Nav {
         const cost = G[c] + (dx && dz ? 1.414 : 1)
         if (stamp[n] === run && G[n] <= cost) continue
         G[n] = cost; from[n] = c; stamp[n] = run
-        push(n, cost + Math.hypot(nx - gx, nz - gz))
+        // the least the rest can cost on this grid, a little favoured: looks at a fraction of the squares
+        const ax = Math.abs(nx - gx), az = Math.abs(nz - gz)
+        push(n, cost + (ax > az ? ax + az * 0.414 : az + ax * 0.414) * 1.08)
       }
     }
     if (!found) return null

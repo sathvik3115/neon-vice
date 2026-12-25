@@ -65,7 +65,7 @@ export default class Jobs {
       g.events.on('vehicleEnter', ({ vehicle, actor }) => {
         if (actor !== g.player || g.player.seat !== 0 || this.mine) return
         const kind = this.kindFor(vehicle)
-        if (!kind || this.guide.busy) return
+        if (!kind || this.guide.busy || vehicle.story) return
         this.offer = g.time + 14
         g.ui.hud.notify(t('jobs.key', { name: t(`jobs.${kind}.name`) }))
       }),

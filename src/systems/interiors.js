@@ -205,9 +205,11 @@ export default class Interiors {
     this.uses = new Uses(this, room)
     g.audio?.setEnvironment(ENV[room.head.env] || 'interior')
     const s = g._hudState, name = room.place.name
-    let zone = s.zone
-    Object.defineProperty(s, 'zone', { configurable: true, enumerable: true, get: () => name, set: (v) => { zone = v } })
-    this.zone = () => { delete s.zone; s.zone = zone }
+    if (g.ui.hud.setZone) { g.ui.hud.setZone(name); this.zone = () => g.ui.hud.setZone(null) } else { // ui: the HUD has its own override, the rest is for a HUD without it
+      let zone = s.zone
+      Object.defineProperty(s, 'zone', { configurable: true, enumerable: true, get: () => name, set: (v) => { zone = v } })
+      this.zone = () => { delete s.zone; s.zone = zone }
+    }
     g.ui.hud.zoneChanged(name)
   }
 

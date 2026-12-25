@@ -41,14 +41,15 @@ export class Menu {
     const cash = p.cash === undefined ? this.game.local.cash : p.cash
     if (!fresh && P.isOpen) return P.update(this.items, { cash, title: p.title, subtitle: p.subtitle || '' })
     this.busy = true
-    P.open({ title: p.title, subtitle: p.subtitle, columns, cash: cash === null ? undefined : cash, items: this.items, onPick: (id) => this._pick(id), onClose: () => { if (!this.busy) this.pop() } })
+    P.open({ title: p.title, subtitle: p.subtitle, columns, cash: cash === null ? undefined : cash, items: this.items, onPick: (id, text) => this._pick(id, text), onClose: () => { if (!this.busy) this.pop() } })
     this.busy = false
   }
 
-  _pick(id) {
+  // text: what was typed, for an item with an input (ui)
+  _pick(id, text) {
     const it = this.items.find((q) => q.id === id), depth = this.stack.length, top = this.stack[depth - 1]
     if (!it?.fn) return
-    it.fn()
+    it.fn(text)
     if (this.isOpen && this.stack[this.stack.length - 1] === top) this._show(false)
   }
 }

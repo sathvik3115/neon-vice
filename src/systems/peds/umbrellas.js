@@ -19,6 +19,8 @@ export class Umbrellas {
     this.game.scene.add(m)
   }
 
+  warm() { if (!this.mesh) { this._make(); this.mesh.setMatrixAt(0, _m.makeScale(0, 0, 0)); this.mesh.count = 1 } }
+
   update() {
     let n = 0
     for (const a of this.game.npcs.list) {

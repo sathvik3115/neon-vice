@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { B, BONE_COUNT, TOE_Z, bodyDims, bindJoints, buildCharacterGeometry } from './bodyMesh.js'
+import { B, BONE_COUNT, TOE_Z, bodyDims, bindJoints } from './bodyMesh.js'
+import { takeBody, lowBody, dropBody } from '../core/bodies.js'
 import { createWeaponModel, patchVertexRoughness, WEAPON_GRIP } from './WeaponModels.js'
 import { randomLook, KINDS } from './looks.js'
 import { createPropModel } from './Props.js'
@@ -140,19 +141,7 @@ export function characterMaterial() {
   return bodyMat
 }
 
-const geoCache = new Map()
-function acquireGeometry(look, detail) {
-  const key = `${detail}|${JSON.stringify(look)}`
-  let e = geoCache.get(key)
-  if (!e) geoCache.set(key, (e = { key, refs: 0, geometry: buildCharacterGeometry(look, detail) }))
-  e.refs++
-  return e
-}
-function releaseGeometry(e) {
-  if (!e || --e.refs > 0) return
-  e.geometry.dispose()
-  geoCache.delete(e.key)
-}
+const NOTHING = new THREE.BufferGeometry()
 
 class Spring {
   constructor(k, c) { this.k = k; this.c = c; this.x = 0; this.v = 0 }
@@ -191,8 +180,11 @@ export class Humanoid {
       sit: null, seatHeight: null, ride: null, lean: 0,
     }
     this.lod = 0
-    this._geo = { high: acquireGeometry(this.look, 'high'), low: null }
-    this.mesh = new THREE.SkinnedMesh(this._geo.high.geometry, characterMaterial())
+    this.stale = false // nobody has looked at the pose since the state changed
+    this.gone = false
+    this._shown = () => this._show() // the mesh has arrived from the worker
+    this._geo = takeBody(this.look, this._shown)
+    this.mesh = new THREE.SkinnedMesh(NOTHING, characterMaterial())
     this.mesh.bindMode = THREE.DetachedBindMode
     this.mesh.bind(this.skeleton, new THREE.Matrix4())
     this.mesh.castShadow = true
@@ -200,6 +192,7 @@ export class Humanoid {
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5)
     this.mesh.raycast = () => {} // use hitCapsules()
     this.root.add(this.mesh)
+    this._show()
 
     this.weapon = null
     this.weaponMesh = null
@@ -259,7 +252,7 @@ export class Humanoid {
     Object.assign(this.state, s)
     if (s.weapon !== undefined && s.weapon !== this.weapon) this.setWeapon(s.weapon)
     if (s.dead !== undefined && s.dead !== this.deathT >= 0) s.dead ? this.die() : this.revive()
-    if (this.lod === 2 && !this.ragdollActive && (this._pick() !== this.modeKey || !!this.state.inVehicle !== this.b.seat > 0.5)) this.snap()
+    if (this.lod === 2 && !this.stale && !this.ragdollActive && (this._pick() !== this.modeKey || !!this.state.inVehicle !== this.b.seat > 0.5)) this.stale = true
     return this
   }
 
@@ -470,13 +463,24 @@ export class Humanoid {
     return d
   }
 
-  // 0 = full, 1 = simplified mesh at half update rate, 2 = simplified mesh with a frozen pose.
+  // 0 = full, 1 = simplified mesh at half update rate, 2 = not drawn and not posed.
   setLOD(level) {
     if (level === this.lod) return
     this.lod = level
-    if (level > 0 && !this._geo.low) this._geo.low = acquireGeometry(this.look, 'low')
-    this.mesh.geometry = (level > 0 ? this._geo.low : this._geo.high).geometry
+    if (this.stale) this.snap()
+    this._show()
+    this._writeWeapon()
+    if (this.propMesh) this.propMesh.visible = level < 2
     this._acc = 0
+  }
+
+  // The mesh for the level in use. At level 2 the game draws a small figure instead (src/game/Figures.js).
+  _show() {
+    const e = this._geo
+    if (!e) return
+    const g = this.lod === 0 ? e.high || e.low : lowBody(e) || e.high
+    this.mesh.visible = !!g && this.lod < 2
+    if (g) this.mesh.geometry = g
   }
 
   setTeamColor(hex) {
@@ -484,10 +488,9 @@ export class Humanoid {
     if (team === (this.look.team ?? null)) return
     this.look.team = team
     const old = this._geo
-    this._geo = { high: acquireGeometry(this.look, 'high'), low: old.low ? acquireGeometry(this.look, 'low') : null }
-    this.mesh.geometry = (this.lod > 0 ? this._geo.low : this._geo.high).geometry
-    releaseGeometry(old.high)
-    releaseGeometry(old.low)
+    this._geo = takeBody(this.look, this._shown)
+    if (this._geo.high) this._show()
+    dropBody(old, this._shown)
   }
 
   muzzleWorld(out) {
@@ -506,6 +509,7 @@ export class Humanoid {
 
   // The returned array and vectors are reused by the next call on this character.
   hitCapsules() {
+    if (this.stale) this.snap()
     this.root.updateWorldMatrix(true, false)
     const c = this._capsules, s = this.scale
     const head = this.q[B.head], ph = this.p[B.head]
@@ -523,15 +527,16 @@ export class Humanoid {
 
   dispose() {
     this.root.removeFromParent()
-    releaseGeometry(this._geo.high)
-    releaseGeometry(this._geo.low)
-    this._geo = { high: null, low: null }
+    this.gone = true
+    dropBody(this._geo, this._shown)
+    this._geo = null
     this.skeleton.dispose()
     this._setProp(null)
   }
 
   // Jump straight to the settled pose for the current state (spawn, teleport, enter vehicle).
   snap() {
+    this.stale = false
     if (this.ragdollActive) {
       if (this.state.dead) {
         for (let i = 0; i < 160 && !this.rag.settled; i++) this.rag.step(0.05)
@@ -1721,7 +1726,7 @@ export class Humanoid {
     this.weaponMesh.matrix.compose(t0, this._wq, t1)
     this.weaponMesh.matrixWorldNeedsUpdate = true
     // Stowed while both hands are on the wheel
-    this.weaponMesh.visible = !this.stow && (this.b.wheel < 0.5 || this.b.aim > 0.3 || this.state.aiming)
+    this.weaponMesh.visible = this.lod < 2 && !this.stow && (this.b.wheel < 0.5 || this.b.aim > 0.3 || this.state.aiming)
     this._muzzle.fromArray(WEAPON_GRIP[this.weapon].muzzle).applyMatrix4(this.weaponMesh.matrix)
   }
 

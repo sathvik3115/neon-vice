@@ -174,7 +174,10 @@ export class Garage {
 
   platePage(v) {
     const n = this.price(75), own = `${'ABCDEFGHJKLMNPRSTUVWXYZ'.split('').sort((a, b) => hash(a + v.id) - hash(b + v.id)).slice(0, 3).join('')} ${100 + Math.floor(hash(v.id + 'n') * 899)}`
-    return { title: t('eco.gar.plate'), subtitle: v.def.name, columns: 2, items: [own, ...PLATES].map((p) => ({ icon: 'car', label: p, price: v.plate === p ? undefined : n, owned: v.plate === p, fn: () => { if (v.plate !== p && this.eco.pay(n, 'plate', p)) { this.plate(v, p); this.share(v); this.game.audio?.play('metal', { pos: v.pos, volume: 0.4 }) } } })) }
+    const fit = (p) => { if (p && v.plate !== p && this.eco.pay(n, 'plate', p)) { this.plate(v, p); this.share(v); this.game.audio?.play('metal', { pos: v.pos, volume: 0.4 }) } }
+    // ui: a plate you type yourself, on top of the ready-made ones
+    const typed = { id: 'typed', icon: 'car', label: t('panel.plate'), detail: t('panel.plateInfo'), price: n, input: { value: v.plate || '', max: 8, upper: true, strip: /[^A-Z0-9 ]/g }, fn: (text) => fit(cleanPlate(text)) }
+    return { title: t('eco.gar.plate'), subtitle: v.def.name, columns: 2, items: [typed, ...[own, ...PLATES].map((p) => ({ icon: 'car', label: p, price: v.plate === p ? undefined : n, owned: v.plate === p, fn: () => fit(p) }))] }
   }
 
   // ---- cars of your own -------------------------------------------------------------------------------------------

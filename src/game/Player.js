@@ -36,7 +36,7 @@ export class LocalPlayer {
     this.actor.vis.setGround?.((x, z, y) => this.mover._floor(x, z, y))   // deaths fall as ragdolls
     this.exitLock = 0
     this.frozen = false      // under arrest: the controls do nothing
-    this.handsFull = false   // carrying something: no shooting, no fighting, no running. Set and cleared by whoever fills them
+    this.handsFull = false   // carrying something: no shooting, no fighting, no running. Set and cleared by whoever fills them; a number (0 to 1) says how fast one still walks, 1 for things that do not hinder
     this.jumpMute = false    // Space was used for something else: wait until it is let go
     this.mover = new Mover(this)
     this.entry = new Entry(this, this.mover)
@@ -166,12 +166,14 @@ export class LocalPlayer {
   _foot(dt, input) {
     const g = this.game, a = this.actor, b = this.body, cam = g.cam, inv = this.inv, m = this.mover, gun = this.gun, melee = this.melee, cover = this.cover
     a.driveBy = false
-    if (this.handsFull) { input.fire = input.aim = false; cover.leave() }
+    if (this.handsFull) { input.fire = input.aim = false; input.pressed.delete('reload'); cover.leave() }
     // weapon selection
     const was = inv.current
-    if (input.pressed.has('nextWeapon')) inv.cycle(1)
-    if (input.pressed.has('prevWeapon')) inv.cycle(-1)
-    for (let s = 1; s <= 6; s++) if (input.pressed.has('slot' + s)) inv.selectSlot(s - 1)
+    if (!this.handsFull) {
+      if (input.pressed.has('nextWeapon')) inv.cycle(1)
+      if (input.pressed.has('prevWeapon')) inv.cycle(-1)
+      for (let s = 1; s <= 6; s++) if (input.pressed.has('slot' + s)) inv.selectSlot(s - 1)
+    }
     if (inv.current !== was) gun.away = false
     if (input.pressed.has('horn')) gun.holster()
     if (input.pressed.has('radio')) cover.toggle()
@@ -199,7 +201,8 @@ export class LocalPlayer {
     c.fwd = input.moveY; c.side = input.moveX
     c.yaw = h; c.pitch = cam.pitch
     c.sprint = input.sprint; c.crouch = input.crouch; c.walk = !!input.walk; c.jump = input.jump || input.pressed.has('jump')
-    c.slow = this.handsFull ? 0.62 : 0
+    c.slow = this.handsFull ? (this.handsFull === true ? 0.62 : this.handsFull < 1 ? this.handsFull : 0) : 0
+    if (this.handsFull && c.slow < 0.75 && c.slow) c.jump = c.crouch = false // pulling something heavy
     if (this.jumpMute) { this.jumpMute = c.jump; c.jump = false }
     const jump = c.jump
     c.aiming = aiming; c.firing = firing || throwing; c.firstPerson = cam.firstPerson

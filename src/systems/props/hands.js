@@ -51,6 +51,8 @@ export class Hands {
   _think(out) {
     const g = this.game, a = g.player, i = g.input._snap, h = this.mine, m = g.local.mover
     const now = g.time
+    // the button that threw it must not fire the gun as well
+    if (this.thrown && !i.fire && !i.aim) { this.thrown = false; g.local.handsFull = false }
     if (this.seat) {
       if (Math.hypot(i.moveX, i.moveY) > 0.3 || i.jump || i.fire || i.pressed.has('enterExit') || m.state !== 'ground') this._stand()
       else { i.moveX = i.moveY = 0; i.crouch = i.aim = false; return out.copy(a.pos) }
@@ -58,16 +60,11 @@ export class Hands {
     if (h) {
       const fire = i.fire && !this.was.fire, aim = i.aim && !this.was.aim
       this.was.fire = i.fire; this.was.aim = i.aim
-      i.fire = i.aim = false
       if (m.state !== 'ground' && !(m.state === 'over') || i.pressed.has('enterExit') && g.vehicles.nearest(a.pos, 3)) { this._letGo(); return null }
-      for (const k of ['nextWeapon', 'prevWeapon', 'reload', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5']) i.pressed.delete(k)
       if (h.m === 'drag') {
-        const heavy = clamp(1 - h.p.body.mass / 70, 0.36, 0.72)
-        i.moveX *= heavy; i.moveY *= heavy; i.sprint = i.jump = i.crouch = false; i.pressed.delete('jump')
         if (!g.input.touch?.active && !g.input.down.has('interact') || Math.hypot(h.p.body.x - a.pos.x, h.p.body.z - a.pos.z) > 2.4 || h.p.gone) this._letGo()
         return out.copy(a.pos)
       }
-      if (h.p.body.mass > 5) { i.sprint = false; i.moveX *= 0.86; i.moveY *= 0.86 }
       if (now > this.wait) {
         if (h.m === 'box' && (fire || aim) || h.m === 'hand' && (aim || fire && h.p.kind === 'can')) this._throw(h)
         else if (h.m === 'hand' && fire && now > this.swingT) this._swing(h)
@@ -193,6 +190,7 @@ export class Hands {
   }
 
   _letGo() {
+    if (this.thrown) { this.thrown = false; this.game.local.handsFull = false }
     if (this.seat) this._stand()
     const p = this.release(this.game.player, null)
     if (!p) return
@@ -203,7 +201,13 @@ export class Hands {
 
   lost(p) { for (const [a, h] of this.held) if (h.p === p) { this.held.delete(a); this._pose(a, null); if (a === this.game.player) this.wait = this.game.time + 0.3 } p.held = p.towed = null }
 
-  _pose(a, c) { if (a?.vis) a.vis.setState({ carry: c }) }
+  _pose(a, c) {
+    if (a?.vis) a.vis.setState({ carry: c })
+    if (a !== this.game.player) return
+    const h = this.mine, m = h?.p.body.mass
+    this.game.local.handsFull = !c || !h ? false : h.m === 'drag' ? clamp(1 - m / 70, 0.36, 0.72) : m > 5 ? 0.86 : 1
+    this.thrown = false
+  }
 
   _throw(h) {
     const g = this.game, a = g.player, p = h.p, m = p.body.mass
@@ -230,6 +234,7 @@ export class Hands {
     v.x += a.vel.x * 0.5; v.z += a.vel.z * 0.5
     a.yaw = yaw
     this.release(a, v, h.m === 'hand' ? { x: Math.cos(yaw) * 13, y: 0, z: -Math.sin(yaw) * 13 } : { x: Math.cos(yaw) * 2.4, y: (Math.random() - 0.5) * 2, z: -Math.sin(yaw) * 2.4 })
+    this.thrown = true; g.local.handsFull = 1
     p.by = a; p.byT = g.time
     this.wait = g.time + 0.35
     this._tell(p)

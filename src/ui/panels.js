@@ -1,5 +1,6 @@
 import { h, clear } from './dom.js'
 import { LANGS } from './i18n.js'
+import { icon } from './icons.js'
 import { QUALITIES, DIFFICULTIES, DENSITIES, RANGES } from './settings.js'
 
 function segmented(options, value, onPick, label) {
@@ -56,7 +57,7 @@ export function settingsPanel(ui) {
       group('audio',
         slider('master', 'settings.master', pct),
         slider('sfx', 'settings.sfx', pct),
-        slider('music', 'settings.music', pct)),
+        slider('music', 'settings.music', pct), flag('dynamicMusic')),
       group('general',
         pick('lang', LANGS), flag('subtitles'))),
     h('div.setwide', null,
@@ -69,61 +70,114 @@ export function settingsPanel(ui) {
   return { el }
 }
 
-// Keys shown here are the ones the game is expected to bind. '@x' is a translated key name.
+// What the code really binds (src/core/Input.js and the systems with a key of their own).
+// '@x' is a translated key name, '~x' a word between keys, anything else is the cap itself.
 export const KEYBOARD_HELP = [
   ['controls.onFoot', [
     ['controls.move', ['W', 'A', 'S', 'D']],
     ['controls.look', ['@mouse']],
-    ['controls.fire', ['@lmb']],
-    ['controls.aim', ['@rmb']],
-    ['controls.jump', ['@space']],
     ['controls.sprint', ['@shift']],
-    ['controls.crouch', ['C']],
+    ['controls.walk', ['~hold', '@alt']],
+    ['controls.jumpClimb', ['@space']],
+    ['controls.crouch', ['C', '@ctrl']],
+    ['controls.slide', ['@shift', '~then', 'C']],
+    ['controls.swim', ['@space', 'C']],
+    ['controls.use', ['E']],
+    ['controls.camera', ['V']],
+  ]],
+  ['controls.combat', [
+    ['controls.attack', ['@lmb']],
+    ['controls.aimGuard', ['@rmb']],
+    ['controls.dodge', ['@rmb', '~and', '@space']],
+    ['controls.kick', ['B']],
+    ['controls.takedown', ['E']],
+    ['controls.cover', ['X']],
+    ['controls.throw', ['~hold', 'G']],
     ['controls.reload', ['R']],
-    ['controls.switchWeapon', ['Q', '1-5']],
+    ['controls.wheel', ['~hold', 'Q']],
+    ['controls.switchWeapon', ['Q', '@wheel', '1-5']],
+    ['controls.holster', ['H']],
   ]],
   ['controls.driving', [
-    ['controls.accelerate', ['W']],
-    ['controls.brake', ['S']],
+    ['controls.enterExit', ['F']],
+    ['controls.pedals', ['W', 'S']],
     ['controls.steer', ['A', 'D']],
     ['controls.handbrake', ['@space']],
+    ['controls.driveBy', ['@rmb', '~and', '@lmb']],
     ['controls.horn', ['H']],
-    ['controls.lights', ['G']],
     ['controls.radio', ['X']],
-    ['controls.enterExit', ['F']],
+    ['controls.camera', ['V']],
+    ['controls.lookBack', ['~hold', 'B']],
+    ['controls.blinkers', [',', '.']],
+    ['controls.hazards', ['/']],
+    ['controls.siren', ['G']],
+    ['controls.hotwire', ['~hold', 'E']],
+    ['controls.lids', ['E']],
+    ['controls.cannon', ['~hold', '@lmb']],
+  ]],
+  ['controls.heli', [
+    ['controls.climb', ['@space']],
+    ['controls.descend', ['C', '@ctrl']],
+    ['controls.tilt', ['W', 'S']],
+    ['controls.turn', ['A', 'D']],
+    ['controls.hover', ['~release']],
+  ]],
+  ['controls.boat', [
+    ['controls.throttle', ['W', 'S']],
+    ['controls.steer', ['A', 'D']],
+    ['controls.slow', ['@space']],
+    ['controls.board', ['E']],
+  ]],
+  ['controls.phoneMap', [
+    ['controls.phone', ['N']],
+    ['controls.choose', ['@arrows', '@enter']],
+    ['controls.backKey', ['@esc']],
+    ['controls.map', ['M']],
+    ['controls.waypoint', ['@lmb']],
+  ]],
+  ['controls.jobs', [
+    ['controls.job', ['J']],
+    ['controls.jobStart', ['~hold', 'E']],
+    ['controls.raceStart', ['E']],
+    ['controls.raceQuit', ['J']],
   ]],
   ['controls.general', [
-    ['controls.interact', ['E']],
-    ['controls.map', ['M']],
-    ['controls.camera', ['V']],
-    ['controls.lookBack', ['B']],
-    ['controls.scoreboard', ['@tab']],
+    ['controls.scoreboard', ['~hold', '@tab']],
     ['controls.chat', ['T', '@enter']],
-    ['controls.pause', ['@esc']],
+    ['controls.pause', ['@esc', 'P']],
   ]],
 ]
 
 const TOUCH_HELP = [
   ['controls.onFoot', [
-    ['controls.move', 'move'], ['controls.sprint', 'sprint'], ['controls.look', 'look'],
-    ['controls.fire', 'fire'], ['controls.aim', 'aim'],
+    ['controls.move', null, 'move'], ['controls.sprint', 'sprint', 'sprint'], ['controls.look', null, 'look'],
+    ['controls.jumpClimb', 'jump', 'tap'], ['controls.crouch', 'crouch', 'toggle'], ['controls.use', 'hand', 'use'], ['controls.camera', 'view', 'tap'],
+  ]],
+  ['controls.combat', [
+    ['controls.attack', 'fire', 'fire'], ['controls.aim', 'aim', 'toggle'], ['controls.guard', 'guard', 'guard'], ['controls.kick', 'kick', 'tap'],
+    ['controls.cover', 'cover', 'cover'], ['controls.throw', 'throwing', 'throw'], ['controls.reload', 'reload', 'tap'],
+    ['controls.wheel', 'swap', 'wheel'], ['controls.holster', 'holster', 'tap'],
   ]],
   ['controls.driving', [
-    ['controls.steer', 'steer'], ['controls.accelerate', 'pedals'], ['controls.enterExit', 'buttons'],
+    ['controls.enterExit', 'door', 'tap'], ['controls.steer', null, 'steer'], ['controls.pedals', 'gas', 'pedals'], ['controls.handbrake', 'handbrake', 'hold'],
+    ['controls.horn', 'horn', 'tap'], ['controls.radio', 'radio', 'tap'], ['controls.lookBack', 'lookback', 'hold'], ['controls.blinkers', 'left', 'blink'],
+    ['controls.siren', 'siren', 'tap'], ['controls.hotwire', 'hand', 'hold'],
   ]],
-  ['controls.general', [
-    ['controls.map', 'map'], ['controls.reload', 'buttons'], ['controls.pause', 'buttons'],
-  ]],
+  ['controls.heli', [['controls.climb', 'up', 'hold'], ['controls.descend', 'down', 'hold'], ['controls.tilt', 'gas', 'pedals']]],
+  ['controls.phoneMap', [['controls.phone', 'brick', 'tap'], ['controls.map', 'map', 'map'], ['controls.waypoint', 'pin', 'waypoint']]],
+  ['controls.jobs', [['controls.job', 'job', 'tap']]],
+  ['controls.general', [['controls.chat', 'chat', 'tap'], ['controls.pause', 'pause', 'tap']]],
 ]
+
+const cap = (k) => (k[0] === '@' ? h('kbd', { t: 'controls.key.' + k.slice(1) }) : k[0] === '~' ? h('em', { t: 'controls.word.' + k.slice(1) }) : h('kbd', null, k))
 
 export function controlsPanel(ui) {
   const kb = h('div.ctlcols', null, KEYBOARD_HELP.map(([title, rows]) =>
     h('section.ctlgrp', null, h('h3', { t: title }), rows.map(([label, keys]) =>
-      h('div.ctlrow', null, h('span', { t: label }), h('span.keys', null, keys.map((k) =>
-        k[0] === '@' ? h('kbd', { t: 'controls.key.' + k.slice(1) }) : h('kbd', null, k))))))))
+      h('div.ctlrow', null, h('span', { t: label }), h('span.keys', null, keys.map(cap)))))))
   const tc = h('div.ctlcols', null, TOUCH_HELP.map(([title, rows]) =>
-    h('section.ctlgrp', null, h('h3', { t: title }), rows.map(([label, how]) =>
-      h('div.ctltouch', null, h('b', { t: label }), h('span', { t: 'controls.touch.' + how }))))))
+    h('section.ctlgrp', null, h('h3', { t: title }), rows.map(([label, ic, how]) =>
+      h('div.ctltouch', null, h('i', null, ic && icon(ic)), h('div', null, h('b', { t: label }), h('span', { t: 'controls.touch.' + how })))))))
   const body = h('div.ctlbody')
   const tabs = segmented([{ id: 'kb', key: 'controls.keyboard' }, { id: 'touch', key: 'controls.touch' }],
     ui.touch.active ? 'touch' : 'kb', (id) => show(id), 'controls.title')
@@ -134,3 +188,17 @@ export function controlsPanel(ui) {
   return { el, parts: [kb, tc] }
 }
 
+// s comes from Link.stats().
+export function statsPanel(ui, s) {
+  const word = (key, id) => (key ? h('span', { t: key }) : h('span', null, id))
+  const top = [['stats.day', s.day], ['stats.cash', s.cash === null ? null : '$' + ui.number(s.cash)], ['stats.bank', s.bank === null ? null : '$' + ui.number(s.bank)]].filter(([, v]) => v !== null)
+  return h('div.stats', null,
+    top.length ? h('div.sttop', null, top.map(([k, v]) => h('div', null, h('b', null, v), h('span', { t: k })))) : null,
+    h('h3', { t: 'stats.skills' }),
+    h('div.stskills', null, s.skills.map((k) => {
+      const p = Math.round(k.v * 100)
+      return h('div.stskill', null, h('div', null, h('b', null, word(k.key, k.id)), h('em', null, p + '%')), h('div.track', null, h('i', { style: `transform:scaleX(${p / 100})` })), k.detail && h('small', { t: k.detail }))
+    })),
+    h('h3', { t: 'stats.record' }),
+    h('div.stlist', null, s.stats.map((k) => h('div', null, word(k.key, k.id), h('b', null, k.value)))))
+}

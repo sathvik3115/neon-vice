@@ -235,6 +235,8 @@ class Fire extends Scene {
     if (spot) { const { x, z } = spot; this.trapped = this.person(pick(['local', 'pensioner']), x, z, wall.yaw, k.y); this.act(this.trapped, { yaw: wall.yaw, acts: [['cower', 200]] }); this.use = { k: 'city.ev.lead', hold: 1.2, n: this.trapped.id } }
     this.crowd.incident('fire', k.x, k.y, k.z, 60, null)
     this.life = 170
+    // a real fire at the foot of the wall, so that the crew turns its hoses on the building as well
+    this.flame = g.combat?.fires.add(wall.x + s * 0.7, k.y, wall.z + c * 0.7, 2.2, this.life) || null
     return true
   }
   // a flat front beside the car: tall, and as wide as the flames
@@ -250,8 +252,10 @@ class Fire extends Scene {
   }
   tick(dt) {
     const v = this.wreck, a = this.trapped
-    if (!this.game.vehicles.byId.has(v.id) || v.wreckT >= 59) { this.fx = null; this.sys.finish(this, 'done', null, 1); return }
-    v.wreckT = Math.min(v.wreckT, this.t < this.life - 6 ? 9 : 40)
+    const out = !this.flame || !!this.flame.out, cold = this.cold ||= !this.game.vehicles.byId.has(v.id) || v.wreckT >= 59
+    if (out && this.fx && (cold || this.flame)) { this.fx = null; this.set(this.phase) }
+    if (cold && (out || this.t > this.life - 6)) { this.fx = null; this.sys.finish(this, 'done', null, 1); return }
+    if (!cold) v.wreckT = Math.min(v.wreckT, this.t < this.life - 6 ? 9 : 40)
     if (this.led && a?.alive && a.ped?.mode === 'calm' && flat(a.pos, this.pos) > 12) this.led = null
 
   }

@@ -4,6 +4,8 @@ import { RATE, rng, mtof, gain, filter, shaper, panner, tone, hiss, fm, noises }
 import { renderSound } from './render.js'
 import { metal, click, voice, brass, kick, gated, snare, tom, room } from './parts.js'
 import { MORE } from './more.js'
+import { ACTION } from './action.js'
+import { TOWN } from './town.js'
 
 function gun(c, o, t, r, s) {
   const j = 0.94 + r() * 0.12
@@ -47,19 +49,19 @@ const siren = (c, o, t, pts, g) => {
 // level: peak gain. ref: metres at full level. max: silent beyond. hf: metres for highs to fall by e.
 // gap: ms in which an identical sound is dropped. cap: simultaneous copies. duck: radio dip depth.
 export const SOUNDS = {
-  pistol: { dur: 0.75, n: 3, level: 0.72, ref: 9, max: 300, hf: 46, prio: 3, cap: 6, send: 0.2, duck: 0.5, draw(c, o, t, r) {
+  pistol: { dur: 0.75, n: 4, level: 0.72, ref: 9, max: 300, hf: 46, prio: 3, cap: 6, send: 0.2, duck: 0.5, draw(c, o, t, r) {
     gun(c, o, t, r, { drive: 2.6, crack: 0.9, crackHp: 2400, crackD: 0.022, body: 1500, bodyD: 0.11, bodyG: 1.1, thump: 210, thump2: 62, thumpD: 0.15, thumpG: 0.9, tailLp: 2600, tailD: 0.5, tailG: 0.3 })
     click(c, o, t + 0.055, 3300, 0.1, r)
   } },
-  smg: { dur: 0.42, n: 4, level: 0.6, ref: 9, max: 280, hf: 42, prio: 3, cap: 5, send: 0.14, duck: 0.45, draw(c, o, t, r) {
+  smg: { dur: 0.42, n: 5, level: 0.6, ref: 9, max: 280, hf: 42, prio: 3, cap: 5, send: 0.14, duck: 0.45, draw(c, o, t, r) {
     gun(c, o, t, r, { drive: 2.2, crack: 1, crackHp: 3200, crackD: 0.016, body: 2100, bodyD: 0.065, bodyG: 1, thump: 255, thump2: 95, thumpD: 0.075, thumpG: 0.65, tailLp: 3000, tailD: 0.26, tailG: 0.2 })
     click(c, o, t + 0.034, 4200, 0.16, r, 0.012)
   } },
-  shotgun: { dur: 1.35, n: 3, level: 0.92, ref: 11, max: 330, hf: 50, prio: 4, cap: 4, send: 0.3, duck: 0.6, draw(c, o, t, r) {
+  shotgun: { dur: 1.35, n: 4, level: 0.92, ref: 11, max: 330, hf: 50, prio: 4, cap: 4, send: 0.3, duck: 0.6, draw(c, o, t, r) {
     gun(c, o, t, r, { drive: 3.4, crack: 0.8, crackHp: 1500, crackD: 0.04, body: 760, bodyD: 0.26, bodyG: 1.7, thump: 135, thump2: 36, thumpD: 0.4, thumpG: 1.3, tailLp: 1900, tailD: 0.95, tailG: 0.5 })
     click(c, o, t + 0.46, 1500, 0.13, r, 0.04); hiss(c, o, t + 0.47, { bp: 1900, bp2: 2700, q: 1.4, a: 0.02, d: 0.06, g: 0.05, r }); click(c, o, t + 0.6, 2100, 0.16, r, 0.04)
   } },
-  rifle: { dur: 1.1, n: 4, level: 0.8, ref: 12, max: 380, hf: 58, prio: 4, cap: 6, send: 0.26, duck: 0.55, draw(c, o, t, r) {
+  rifle: { dur: 1.1, n: 5, level: 0.8, ref: 12, max: 380, hf: 58, prio: 4, cap: 6, send: 0.26, duck: 0.55, draw(c, o, t, r) {
     gun(c, o, t, r, { drive: 3, crack: 1.4, crackHp: 3000, crackD: 0.034, body: 1050, bodyD: 0.15, bodyG: 1.4, thump: 165, thump2: 48, thumpD: 0.2, thumpG: 1, tailLp: 3400, tailD: 0.8, tailG: 0.36 })
     click(c, o, t + 0.045, 3700, 0.1, r, 0.014)
   } },
@@ -69,7 +71,7 @@ export const SOUNDS = {
     click(c, o, t + 0.4, 1300, 0.9, r, 0.045); tone(c, o, t + 0.4, { f: 210, f2: 110, a: 0.001, d: 0.06, g: 0.5 })
     hiss(c, o, t + 0.66, { bp: 1800, bp2: 3000, q: 1.5, a: 0.03, d: 0.05, g: 0.25, r }); click(c, o, t + 0.73, 2700, 1, r, 0.035); metal(c, o, t + 0.73, [3100, 4700], 0.07, 0.12, r)
   } },
-  punch: { dur: 0.32, n: 3, level: 0.42, draw(c, o, t, r) {
+  punch: { dur: 0.32, n: 5, level: 0.42, draw(c, o, t, r) {
     hiss(c, o, t, { kind: 'pink', bp: 500, bp2: 1500, q: 1.1, a: 0.05, d: 0.05, g: 0.35, r })
     const h = t + 0.075
     hiss(c, o, h, { bp: 1300 + r() * 500, bp2: 500, q: 0.6, a: 0.0008, d: 0.06, g: 1.9, r })
@@ -119,7 +121,7 @@ export const SOUNDS = {
     tone(c, o, t, { f: 125, f2: 42, ft: 0.09, a: 0.0015, d: 0.24, g: 1 }); hiss(c, o, t, { kind: 'pink', lp: 1000, lp2: 260, a: 0.001, d: 0.13, g: 1.1, r })
     metal(c, o, t, [230, 390], 0.12, 0.16, r); hiss(c, o, t + 0.09, { kind: 'pink', lp: 700, a: 0.01, d: 0.12, g: 0.4, r })
   } },
-  explosion: { dur: 3.6, n: 2, level: 1.25, ref: 18, max: 420, hf: 95, prio: 5, gap: 60, cap: 4, send: 0.3, duck: 0.75, draw(c, o, t, r) {
+  explosion: { dur: 3.6, n: 3, level: 1.25, ref: 18, max: 420, hf: 95, prio: 5, gap: 60, cap: 4, send: 0.3, duck: 0.75, draw(c, o, t, r) {
     const hot = shaper(c, 3.2, gain(c, 0.85, o))
     hiss(c, hot, t, { hp: 900, a: 0.0005, d: 0.07, g: 0.8, r }); hiss(c, hot, t, { lp: 5200, lp2: 240, ft: 0.9, a: 0.004, d: 1.4, g: 2, r })
     tone(c, hot, t, { f: 98, f2: 27, ft: 0.6, a: 0.002, d: 1.4, g: 0.95 })
@@ -192,8 +194,9 @@ export const SOUNDS = {
 const add = (name, d) => { SOUNDS[name] = { n: 5, dur: 0.34, level: 0.2, gap: 60, cap: 4, prio: 0, draw: step(d) } }
 for (const k in STEPS) add('step:' + k, STEPS[k])
 export const STEP_OF = ['step:hard', 'step:tarmac', 'step:pave', 'step:grass', 'step:sand', 'step:dirt', 'step:water', 'step:tarmac']
+export const FLOORS = { wood: 'step:wood', tile: 'step:tile', carpet: 'step:carpet' }
 
-Object.assign(SOUNDS, MORE)
+Object.assign(SOUNDS, MORE, ACTION, TOWN)
 
 // names whose recipe depends on the options passed to play()
 const heavy = (v) => (v === 'heavy' || v === 'large' || v === 'big' || (typeof v === 'number' && v > 0.5) ? 1 : 0)
@@ -204,9 +207,15 @@ export const ROUTE = {
   horn: (o) => ({ truck: 'horn:truck', bus: 'horn:truck', boat: 'horn:boat', bike: 'horn:bike' })[o.kind] || 'horn',
   raceStart: (o) => (o.step === undefined ? 'raceStart' : o.step > 0 ? 'race:beep' : 'race:go'),
   elevator: (o) => (o.loop ? 'elevator:hum' : 'elevator'),
+  // a hose or a burst hydrant is held and loud; a spray can is a short hiss
+  spray: (o) => (o.loop && (o.volume ?? 1) > 0.5 ? 'hose' : 'spray'),
   gullCry: () => 'gull', swim: () => 'swimStroke', crowd: () => 'murmur',
 }
 
+// what a place sounds like is added to these by Audio.js
+export const TAILS = { pistol: [1, 1], smg: [0.7, 1.25], shotgun: [1, 0.74], rifle: [1, 0.9], explosionSmall: [1, 0.66], explosion: [1, 0.5] }
+
+export const LATEST_NAMES = [...Object.keys(ACTION), ...Object.keys(TOWN)]
 export const PUBLIC_NAMES = ['pistol', 'smg', 'shotgun', 'rifle', 'empty', 'reload', 'punch', 'step', 'land', 'hurt', 'death', 'pickup', 'cash', 'door', 'horn', 'crash', 'thud', 'explosion', 'splash', 'siren', 'objective', 'missionStart', 'missionPassed', 'missionFailed', 'click', 'hover']
 
 const FIRST = ['click', 'hover', 'pistol', 'smg', 'rifle', 'shotgun', 'step:hard', 'step:tarmac', 'step:pave', 'door', 'missionStart']

@@ -3,6 +3,8 @@ import { BufferGeometry, BufferAttribute } from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { fetchAsset } from '../core/assets.js'
+import { buildCharacterGeometry } from '../chars/bodyMesh.js'
+import { unpackBody, densify, deform } from '../vehicles/bend.js'
 
 let strips = null
 let bases = ['/']
@@ -11,6 +13,55 @@ async function gunzip(buf) {
   const ds = new DecompressionStream('gzip')
   const stream = new Blob([buf]).stream().pipeThrough(ds)
   return new Uint8Array(await new Response(stream).arrayBuffer())
+}
+
+const CELLS = 4 // per side of a tile
+
+// Sorts the triangles of every piece by cell, so that a cell can be drawn or left out as a whole. Returns the boxes.
+function cut(parts) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
+  for (const { pos } of parts) for (let i = 0; i < pos.length; i += 3) { if (pos[i] < x0) x0 = pos[i]; if (pos[i] > x1) x1 = pos[i]; if (pos[i + 2] < z0) z0 = pos[i + 2]; if (pos[i + 2] > z1) z1 = pos[i + 2] }
+  const n = CELLS * CELLS, boxes = Array(n).fill(null), kx = CELLS / Math.max(1, x1 - x0), kz = CELLS / Math.max(1, z1 - z0)
+  // a winding order through the cells: neighbours in space stay neighbours in the buffer
+  const order = Array.from({ length: n }, (_, i) => { const z = Math.floor(i / CELLS), x = i % CELLS; return z * CELLS + (z & 1 ? CELLS - 1 - x : x) })
+  for (const p of parts) {
+    const { pos, index } = p, tris = index.length / 3, cell = new Uint8Array(tris), count = new Uint32Array(n), at = new Uint32Array(n)
+    for (let t = 0; t < tris; t++) {
+      const a = index[t * 3] * 3, b = index[t * 3 + 1] * 3, c = index[t * 3 + 2] * 3
+      const i = Math.min(CELLS - 1, Math.floor(((pos[a] + pos[b] + pos[c]) / 3 - x0) * kx)), j = Math.min(CELLS - 1, Math.floor(((pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3 - z0) * kz))
+      const k = cell[t] = order[j * CELLS + i], q = (boxes[k] ??= [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity])
+      count[k]++
+      for (const v of [a, b, c]) for (let d = 0; d < 3; d++) { if (pos[v + d] < q[d]) q[d] = pos[v + d]; if (pos[v + d] > q[d + 3]) q[d + 3] = pos[v + d] }
+    }
+    p.runs = new Uint32Array(n * 2)
+    for (let k = 0, o = 0; k < n; k++) { p.runs[2 * k] = at[k] = o; p.runs[2 * k + 1] = count[k] * 3; o += count[k] * 3 }
+    const out = new index.constructor(index.length)
+    for (let t = 0; t < tris; t++) { const o = at[cell[t]]; at[cell[t]] += 3; out[o] = index[t * 3]; out[o + 1] = index[t * 3 + 1]; out[o + 2] = index[t * 3 + 2] }
+    p.index = out
+  }
+  return boxes
+}
+
+// What casts shadows: every solid sheet in one piece, positions only. The shadow map draws the sides that face away from
+// the sun, so level ground and flat roofs seen from above never show in it and are left out.
+function shadeOf(parts) {
+  const n = CELLS * CELLS, total = parts.reduce((s, p) => s + p.index.length, 0), pos = [], index = new Uint32Array(total), runs = new Uint32Array(n * 2), maps = parts.map(p => new Int32Array(p.pos.length / 3).fill(-1))
+  let o = 0
+  for (let k = 0; k < n; k++) {
+    runs[2 * k] = o
+    parts.forEach((p, q) => {
+      const P = p.pos, map = maps[q]
+      for (let i = p.runs[2 * k], e = i + p.runs[2 * k + 1]; i < e; i += 3) {
+        const a = p.index[i] * 3, b = p.index[i + 1] * 3, c = p.index[i + 2] * 3
+        const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+        if (ny > 0 && ny * ny > 0.998 * (nx * nx + ny * ny + nz * nz)) continue
+        for (const v of [a, b, c]) { const j = v / 3; if (map[j] < 0) { map[j] = pos.length / 3; pos.push(P[v], P[v + 1], P[v + 2]) } index[o++] = map[j] }
+      }
+    })
+    runs[2 * k + 1] = o - runs[2 * k]
+  }
+  return { pos: new Float32Array(pos), index: index.slice(0, o), runs }
 }
 
 async function loadTile({ url, key }) {
@@ -32,7 +83,7 @@ async function loadTile({ url, key }) {
     const idx32 = new Uint32Array(ib.buffer)
     const vdv = new DataView(vb.buffer)
     const pos = new Float32Array(b.vcount * 3)
-    const nrm = new Int8Array(b.vcount * 3)
+    const nrm = new Int8Array(b.vcount * 4)
     const uv = new Float32Array(b.vcount * 2)
     const layer = new Uint8Array(b.vcount)
     const [ox, oy, oz] = b.origin
@@ -41,7 +92,7 @@ async function loadTile({ url, key }) {
       pos[i * 3 + 1] = oy + vdv.getUint16(o + 2, true) * b.step
       pos[i * 3 + 2] = oz + vdv.getUint16(o + 4, true) * b.step
       layer[i] = vdv.getUint16(o + 6, true)
-      nrm[i * 3] = vdv.getInt8(o + 8); nrm[i * 3 + 1] = vdv.getInt8(o + 9); nrm[i * 3 + 2] = vdv.getInt8(o + 10)
+      nrm[i * 4] = vdv.getInt8(o + 8); nrm[i * 4 + 1] = vdv.getInt8(o + 9); nrm[i * 4 + 2] = vdv.getInt8(o + 10)
       uv[i * 2] = vdv.getFloat32(o + 12, true); uv[i * 2 + 1] = vdv.getFloat32(o + 16, true)
     }
     const index = b.vcount < 65536 ? Uint16Array.from(idx32) : idx32
@@ -51,8 +102,10 @@ async function loadTile({ url, key }) {
     decoded.push({ b, pos, idx32, layer, tris })
     colVerts += b.vcount; colTris += tris
     out.push({ strip: b.strip, pos, nrm, uv, layer, index })
-    transfer.push(pos.buffer, nrm.buffer, uv.buffer, layer.buffer, index.buffer)
   }
+  const cells = cut(out), shade = shadeOf(out.filter(p => !strips[p.strip].cutout))
+  for (const p of out) transfer.push(p.pos.buffer, p.nrm.buffer, p.uv.buffer, p.layer.buffer, p.index.buffer, p.runs.buffer)
+  transfer.push(shade.pos.buffer, shade.index.buffer, shade.runs.buffer)
 
   let collision = null
   if (colTris > 0) {
@@ -78,7 +131,7 @@ async function loadTile({ url, key }) {
     collision = { pos: cpos, surf: csurf, index: ser.index, roots: ser.roots }
     transfer.push(cpos.buffer, csurf.buffer, ser.index.buffer, ...ser.roots)
   }
-  return [{ key, batches: out, collision }, transfer]
+  return [{ key, batches: out, cells, shade, collision }, transfer]
 }
 
 async function loadStrip({ url, size, cols, n }) {
@@ -100,11 +153,38 @@ async function loadStrip({ url, size, cols, n }) {
   return [{ data: out, size, n }, [out.buffer]]
 }
 
+// both meshes of a person, packed small
+function body({ look }) {
+  const transfer = [], out = {}
+  const pack = (src, T, k) => { const a = new T(src.length); for (let i = 0; i < a.length; i++) a[i] = Math.round(Math.max(-1, Math.min(1, src[i])) * k); transfer.push(a.buffer); return a }
+  for (const d of ['high', 'low']) {
+    const g = buildCharacterGeometry(look, d), A = g.attributes
+    const position = Float32Array.from(A.position.array), skinIndex = Uint8Array.from(A.skinIndex.array), index = Uint16Array.from(g.index.array)
+    transfer.push(position.buffer, skinIndex.buffer, index.buffer)
+    out[d] = { position, normal: pack(A.normal.array, Int16Array, 32767), color: pack(A.color.array, Uint16Array, 65535), skinIndex, skinWeight: pack(A.skinWeight.array, Uint16Array, 65535), index }
+  }
+  return [out, transfer]
+}
+
+// dented car bodies: the model is sent once and split once
+const cars = new Map()
+function bend({ id, src, groups, need, seed, zones }) {
+  if (src) cars.set(id, { src: unpackBody(src), dense: {} })
+  const c = cars.get(id), out = {}, dense = {}, transfer = []
+  for (const g of groups) {
+    const D = (c.dense[g] ??= densify(c.src, g))
+    if (need.includes(g)) dense[g] = { count: D.count, uv: D.uv, col: D.col, index: D.index, ranges: D.ranges }
+    out[g] = deform(D, g, c.src.body, seed, zones)
+    for (const k in out[g]) if (out[g][k]) transfer.push(out[g][k].buffer)
+  }
+  return [{ out, dense }, transfer]
+}
+
 self.onmessage = async (e) => {
   const { id, type, payload } = e.data
   try {
     if (type === 'init') { strips = payload.strips; bases = payload.bases || bases; self.postMessage({ id, ok: true }); return }
-    const [result, transfer] = type === 'tile' ? await loadTile(payload) : await loadStrip(payload)
+    const [result, transfer] = type === 'body' ? body(payload) : type === 'bend' ? bend(payload) : type === 'tile' ? await loadTile(payload) : await loadStrip(payload)
     self.postMessage({ id, ok: true, result }, transfer)
   } catch (err) {
     self.postMessage({ id, ok: false, error: String(err?.message || err) })

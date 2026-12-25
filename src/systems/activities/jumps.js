@@ -59,11 +59,11 @@ export class Jumps {
       this.mesh.setMatrixAt(i, _m)
       this.colliders.push(g.world.addCollider(this.geo.clone().applyMatrix4(_m)))
     })
-    g.scene.add(this.mesh)
+    g.renderer.instances.add(g.scene, this.mesh)
   }
 
   stop() {
-    this.mesh?.removeFromParent(); this.mesh?.dispose(); this.mesh = null
+    if (this.mesh) { this.game.renderer.instances.remove(this.mesh); this.mesh.dispose(); this.mesh = null }
     for (const c of this.colliders) { this.game.world.removeCollider(c); c.geometry.dispose() }
     this.colliders.length = 0; this.list.length = 0
     this._slow(1); this.fly = null

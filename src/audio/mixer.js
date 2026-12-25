@@ -42,8 +42,10 @@ export function createMixer(ctx) {
   // under: everything that water covers. outside: what a wall covers. near: what is in the room with you.
   const under = filter(ctx, 'lowpass', OPEN, 0.5, sfx), underMusic = filter(ctx, 'lowpass', OPEN, 0.5, music)
   const near = gain(ctx, 1, under), wall = filter(ctx, 'lowpass', OPEN, 0.5, under), outside = gain(ctx, 1, wall)
-  const duck = gain(ctx, 1, underMusic)
-  const world = gain(ctx, 0, outside), cabin = gain(ctx, 0, near)
+  // speech on screen pushes the music and the street back
+  const talkMusic = gain(ctx, 1, underMusic), talkWorld = gain(ctx, 1, outside), gm = new Glide(talkMusic.gain, 1), gw = new Glide(talkWorld.gain, 1)
+  const duck = gain(ctx, 1, talkMusic)
+  const world = gain(ctx, 0, talkWorld), cabin = gain(ctx, 0, near)
   const send = filter(ctx, 'highpass', 160, 0.7)
   send.connect(convolver(ctx, street(), gain(ctx, 0.9, outside)))
   const rooms = gain(ctx, 1), small = gain(ctx, 0), large = gain(ctx, 0)
@@ -67,6 +69,7 @@ export function createMixer(ctx) {
       if (Number.isFinite(v.sfx)) { s.to(k(v.sfx), t, 0.03); u.to(k(v.sfx), t, 0.03) }
       if (Number.isFinite(v.music)) mu.to(k(v.music), t, 0.03)
     },
+    talk(on) { const t = ctx.currentTime, tc = on ? 0.12 : 0.5; gm.to(on ? 0.36 : 1, t, tc); gw.to(on ? 0.62 : 1, t, tc) },
     // dip the radio by `depth` (0..1) for `hold` seconds
     duck(depth, hold = 0.22, t = ctx.currentTime) {
       if (t < duckEnd && depth < duckDepth) { if (t + hold <= duckEnd) return; depth = duckDepth }

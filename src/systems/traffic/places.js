@@ -30,7 +30,7 @@ export class Places {
     this.item?.remove(); this.item = null; this.station = null
     this.game.blipSources.delete(this._blips)
     for (const c of this.colliders.splice(0)) this.game.world.removeCollider(c)
-    this.mesh?.removeFromParent(); this.pads?.removeFromParent()
+    for (const m of [this.mesh, this.face, this.pads]) if (m) this.game.renderer.instances.remove(m)
     this.built = false
   }
 
@@ -103,10 +103,10 @@ export class Places {
     this.kit ||= islandGeometry()
     if (!this.mesh) {
       this.mesh = new THREE.InstancedMesh(this.kit, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.15 }), own.length)
-      const sign = signTexture(), face = new THREE.InstancedMesh(signGeometry(), new THREE.MeshStandardMaterial({ map: sign, emissiveMap: sign, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.6 }), own.length)
+      const sign = signTexture(), face = this.face = new THREE.InstancedMesh(signGeometry(), new THREE.MeshStandardMaterial({ map: sign, emissiveMap: sign, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.6 }), own.length)
       this.mesh.castShadow = this.mesh.receiveShadow = true
       this.mesh.name = 'petrol'
-      this.mesh.add(face)
+      face.name = 'petrol-sign'
       own.forEach((f, i) => { const m = new THREE.Matrix4().compose(_p.set(f.x, f.y, f.z), _q.setFromAxisAngle(UP, f.yaw), new THREE.Vector3(1, 1, 1)); this.mesh.setMatrixAt(i, m); face.setMatrixAt(i, m) })
       this.mesh.computeBoundingSphere(); face.computeBoundingSphere()
       const paint = R.helipads.filter(p => p.kind !== 'airport')
@@ -115,7 +115,8 @@ export class Places {
       this.pads.receiveShadow = true
       this.pads.computeBoundingSphere()
     }
-    g.scene.add(this.mesh, this.pads)
+    g.renderer.instances.add(g.scene, this.mesh, { far: 420, reach: 60 })
+    for (const m of [this.face, this.pads]) g.renderer.instances.add(g.scene, m, { far: 420 })
     for (const f of own) {
       const geo = solidGeometry().applyMatrix4(new THREE.Matrix4().compose(_p.set(f.x, f.y, f.z), _q.setFromAxisAngle(UP, f.yaw), new THREE.Vector3(1, 1, 1)))
       this.colliders.push(g.world.addCollider(geo, { surf: 2 }))

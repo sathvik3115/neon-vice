@@ -63,14 +63,14 @@ export default class StreetLife {
       mesh.receiveShadow = true
       mesh.castShadow = this.game.quality.shadows > 0 && !TYPES[id].flat
       mesh.setColorAt(0, _c.set(0xffffff))
-      this.game.scene.add(mesh)
+      this.game.renderer.instances.add(this.game.scene, mesh)
       this.meshes[id] = mesh
     }
   }
 
   _disposeMeshes() {
     if (!this.meshes) return
-    for (const id in this.meshes) { const m = this.meshes[id]; this.game.scene.remove(m); m.geometry.dispose(); m.dispose() }
+    for (const id in this.meshes) { const m = this.meshes[id]; this.game.renderer.instances.remove(m); m.geometry.dispose(); m.dispose() }
     this.mat.dispose()
     this.meshes = null
   }
@@ -88,7 +88,19 @@ export default class StreetLife {
     if (!this.on || !this.grid.ready) return
     this.glow.value = this.game.sky.night * 0.16
     this.checkT -= dt
-    if (this.checkT > 0) return
+    const busy = this.planning || this.raising
+    if (busy || this.fresh) {
+      if (!this.game.room('street')) return
+      if (this.fresh) { this.fresh = false; this._refresh() } else if (this.raising) this._raise(this.raising)
+      else {
+        const end = performance.now() + 1
+        let step
+        do step = busy.work.next(); while (!step.done && performance.now() < end)
+        if (step.done) { busy.plan = step.value; busy.work = this.planning = null }
+      }
+      return
+    }
+    if (this.checkT > 0 || !this.game.room('street')) return
     this.checkT = 0.12
     const range = RANGE[this.game.quality.name] || 135, cen = this._centres()
     let job = null, bd = 1e9, changed = false
@@ -101,10 +113,11 @@ export default class StreetLife {
         if (d < range + 20 && d < bd && this.game.world.ready(mx, mz, CHUNK * 0.8)) { bd = d; job = { k, cx, cz, c } }
       }
     }
+    this.idle = !job
     if (job) {
       // one step per visit: first the plan, then standing it on the real ground
-      if (!job.c) this.chunks.set(job.k, { key: job.k, cx: job.cx, cz: job.cz, state: 1, plan: placeChunk(this.grid, job.cx, job.cz), items: [], slots: [], solids: [], colliders: null })
-      else { this._raise(job.c); changed = true }
+      if (!job.c) this.chunks.set(job.k, this.planning = { key: job.k, cx: job.cx, cz: job.cz, state: 1, plan: null, work: placeChunk(this.grid, job.cx, job.cz), items: [], slots: [], solids: [], colliders: null })
+      else this._raise(job.c)
       this.checkT = bd < 110 ? 0.02 : 0.12
     }
     for (const c of this.chunks.values()) {
@@ -115,12 +128,16 @@ export default class StreetLife {
     if (changed) this._refresh()
   }
 
-  // stand the planned items on the streamed ground; whatever does not fit is left out (the same on every machine)
+  settle() { this.checkT = 0; this.idle = false; this.update(0); return !this.on || !this.grid.ready || this.idle }
+
+  // stand the planned items on the streamed ground, a millisecond's worth a frame; whatever does not fit is left out (the same on every machine)
   _raise(c) {
-    c.state = 2
-    const w = this.game.world, pos = { struct: [], loose: [] }
-    let n = 0
-    for (const it of c.plan) {
+    const w = this.game.world, pos = c.pos ||= { struct: [], loose: [] }, end = performance.now() + 1
+    this.raising = c
+    c.next ||= 0
+    while (c.next < c.plan.length) {
+      if (performance.now() > end) return
+      const it = c.plan[c.next++]
       const T = TYPES[it.type]
       const guess = this.game.nav.heightAt(it.x, it.z)
       if (guess === null) continue
@@ -132,14 +149,15 @@ export default class StreetLife {
       for (let k = 0; k < 6 && ok; k++) { const a = it.yaw + k * Math.PI / 3; _d.set(Math.sin(a), 0, Math.cos(a)); _p.set(it.x, y + 0.9, it.z); if (w.raycast(_p, _d, r + 0.25, _hit)) ok = false }
       if (!ok) continue
       this._stand(c, it, T, y, pos)
-      n++
       if (it.pair) {
         const px = it.x + Math.cos(it.yaw) * 1.25, pz = it.z - Math.sin(it.yaw) * 1.25, h = w.ground(px, pz, y + 1.4, 2.6, _hit)
         if (h && Math.abs(h.y - y) < 0.25) this._stand(c, { ...it, x: px, z: pz }, T, h.y, pos)
       }
       if (it.shade) this._stand(c, { ...it, type: 'parasol', x: it.x - Math.sin(it.yaw) * 1.2 + Math.cos(it.yaw) * 0.62, z: it.z - Math.cos(it.yaw) * 1.2 - Math.sin(it.yaw) * 0.62, bare: true }, TYPES.parasol, y, pos)
     }
-    c.plan = null
+    this.raising = null
+    c.state = 2
+    c.plan = c.pos = null
     c.colliders = {}
     for (const part in pos) {
       const p = pos[part]
@@ -149,7 +167,7 @@ export default class StreetLife {
       w.colliders.push(col)
     }
     this.onUp?.(c)
-    return n
+    this.fresh = true
   }
 
   _stand(c, it, T, y, pos) {
@@ -170,6 +188,8 @@ export default class StreetLife {
   }
 
   _drop(c) {
+    if (this.raising === c) this.raising = null
+    if (this.planning === c) this.planning = null
     for (const s of c.slots) s.gone = true
     if (c.state === 2) this.onDown?.(c)
     for (const part in c.colliders || {}) { this.game.world.removeCollider(c.colliders[part]); c.colliders[part].geometry.dispose() }

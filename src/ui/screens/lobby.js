@@ -104,9 +104,10 @@ export class LobbyScreen {
       this.modes.append(h('button.mode' + (m.id === s.mode ? '.on' : ''), {
         type: 'button', role: 'radio', 'aria-checked': String(m.id === s.mode), disabled: !host,
         on: { click: () => m.id !== s.mode && this._pick(m.id, s.missionId) },
-      }, m.name))
+      }, this.ui.label('mode', m)))
     }
-    this.modeDesc.textContent = (s.modes || []).find((m) => m.id === s.mode)?.desc || ''
+    const mode = (s.modes || []).find((m) => m.id === s.mode)
+    this.modeDesc.textContent = mode ? this.ui.label('mode', mode, 'desc') : ''
 
     const top = this.missions.scrollTop
     clear(this.missions)
@@ -116,7 +117,7 @@ export class LobbyScreen {
       this.missions.append(h('button.mission' + (m.id === cur ? '.on' : ''), {
         type: 'button', role: 'radio', 'aria-checked': String(m.id === cur), disabled: !host,
         on: { click: () => m.id !== cur && this._pick(s.mode, m.id) },
-      }, h('b', null, m.name), h('span', null, m.desc || '')))
+      }, h('b', null, this.ui.label('mission', m)), h('span', null, this.ui.label('mission', m, 'desc'))))
     }
     if (!fit.length) this.missions.append(h('p.none', { t: 'lobby.noMissions' }))
     this.missions.scrollTop = top

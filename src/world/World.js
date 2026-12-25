@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { BASES, fetchAsset } from '../core/assets.js'
+import { Batches, plainBatch } from './Batches.js'
 
 export const SURF = { other: 0, road: 1, pave: 2, grass: 3, sand: 4, dirt: 5, water: 6, tarmac: 7 }
 
@@ -256,6 +257,7 @@ function makeWorldMaterial(arrayTex, cutout) {
   mat.userData.uStrip = { value: -1 }
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, WORLD_FX, { uArr: mat.userData.uArr, uNvStrip: mat.userData.uStrip })
+    plainBatch(shader)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>' + FX_VERT_PARS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>' + FX_VERT)
@@ -268,6 +270,15 @@ function makeWorldMaterial(arrayTex, cutout) {
   return mat
 }
 
+const CELL = 96, SPOT = 24, EDGE = 7
+// quick: does the stretch of the ray that matters lie wholly to one side of the box?
+export function missed({ origin: o, direction: d }, len, { min, max }) {
+  const x = o.x + d.x * len, z = o.z + d.z * len
+  if ((x < min.x && o.x < min.x) || (x > max.x && o.x > max.x) || (z < min.z && o.z < min.z) || (z > max.z && o.z > max.z)) return true
+  const y = o.y + d.y * len
+  return (y < min.y && o.y < min.y) || (y > max.y && o.y > max.y)
+}
+
 export class World {
   constructor(scene, { baseUrl = 'world/', lowTextures = false, workers = 3 } = {}) {
     this.scene = scene
@@ -276,14 +287,19 @@ export class World {
     this.group = new THREE.Group()
     this.group.name = 'world'
     scene.add(this.group)
+    this.batches = new Batches(this.group)
+    this.group.add(this.batches.shade)
+    this.batches.shade.visible = false
     this.pool = new WorkerPool(workers)
     this.tiles = new Map()
     this.colliders = []
+    this._spots = new Map(); this._ver = this._seen = 0
     this.strips = []
     this.loadRadius = 520
     this.unloadRadius = 680
     this.shadowRadius = 150
     this.maxAnisotropy = 4
+    this.castShadows = false
     this.stats = { loaded: 0, loading: 0 }
     this.hiRes = false
     this._lastShadowUpdate = 0
@@ -292,14 +308,16 @@ export class World {
   async init() {
     this.manifest = await fetchAsset(this.baseUrl + 'manifest.json', { as: 'json' })
     const m = this.manifest
-    await this.pool.broadcast('init', { bases: BASES, strips: m.strips.map(s => ({ solid: s.solid, surf: s.surf })) })
+    await this.pool.broadcast('init', { bases: BASES, strips: m.strips.map(s => ({ solid: s.solid, surf: s.surf, cutout: !!s.cutout })) })
     this.strips = m.strips.map((s, id) => {
       const data = new Uint8Array(s.n * 4)
       for (let i = 0; i < s.n; i++) {
         data[i * 4] = s.avg[i] >> 16; data[i * 4 + 1] = (s.avg[i] >> 8) & 255; data[i * 4 + 2] = s.avg[i] & 255; data[i * 4 + 3] = 255
       }
       const tex = this._arrayTexture(data, 1, s.n)
-      return { id, def: s, material: makeWorldMaterial(tex, s.cutout), state: 0, refs: 0 }
+      const material = makeWorldMaterial(tex, s.cutout)
+      this.batches.sheet(id, material, s.cutout)
+      return { id, def: s, material, state: 0, refs: 0 }
     })
     this.tileDefs = m.tiles.map(t => ({
       key: t.k,
@@ -362,25 +380,7 @@ export class World {
     this.pool.run('tile', { url, key: def.key }).then((r) => {
       this.stats.loading--
       if (def.state !== 1) return
-      const meshes = []
-      for (const b of r.batches) {
-        const g = new THREE.BufferGeometry()
-        g.setAttribute('position', new THREE.BufferAttribute(b.pos, 3))
-        g.setAttribute('normal', new THREE.BufferAttribute(b.nrm, 3, true))
-        g.setAttribute('uv', new THREE.BufferAttribute(b.uv, 2))
-        g.setAttribute('layer', new THREE.BufferAttribute(b.layer, 1))
-        g.setIndex(new THREE.BufferAttribute(b.index, 1))
-        g.computeBoundingSphere()
-        g.computeBoundingBox()
-        const strip = this.strips[b.strip]
-        const mesh = new THREE.Mesh(g, strip.material)
-        mesh.matrixAutoUpdate = false
-        mesh.receiveShadow = true
-        mesh.castShadow = false
-        mesh.userData.cutout = strip.def.cutout
-        this.group.add(mesh)
-        meshes.push(mesh)
-      }
+      const drawn = this.batches.add(r)
       let collider = null
       if (r.collision) {
         const g = new THREE.BufferGeometry()
@@ -392,7 +392,7 @@ export class World {
         collider = { bvh, geometry: g, box, surf: r.collision.surf, index: g.index.array, key: def.key }
         this.colliders.push(collider)
       }
-      this.tiles.set(def.key, { def, meshes, collider })
+      this.tiles.set(def.key, { def, drawn, collider })
       def.state = 2
       this.stats.loaded++
       this._lastShadowUpdate = 0
@@ -408,10 +408,10 @@ export class World {
     const t = this.tiles.get(def.key)
     def.state = 0
     if (!t) return
-    for (const m of t.meshes) { this.group.remove(m); m.geometry.dispose() }
+    this.batches.remove(t.drawn)
     if (t.collider) {
       const i = this.colliders.indexOf(t.collider)
-      if (i >= 0) this.colliders.splice(i, 1)
+      if (i >= 0) { this.colliders.splice(i, 1); this._ver++ }
       t.collider.geometry.dispose()
     }
     this.tiles.delete(def.key)
@@ -427,6 +427,10 @@ export class World {
   update(focus) {
     if (!this.tileDefs) return
     const now = performance.now()
+    if (this.castShadows) this.batches.shadows(focus.x, focus.z, this.shadowRadius)
+    // the list of tiles is only walked when somebody has moved or a loader has come free
+    if (now - this._lookT < 200 && (focus.x - this._lookX) ** 2 + (focus.z - this._lookZ) ** 2 < 9 && this.stats.loading === this._lookN) return
+    this._lookT = now; this._lookX = focus.x; this._lookZ = focus.z
     const want = []
     for (const def of this.tileDefs) {
       const d = this._dist(def, focus.x, focus.z)
@@ -441,18 +445,29 @@ export class World {
     if (now - this._lastShadowUpdate > 400) {
       this._lastShadowUpdate = now
       this._upgradeStrip(focus)
-      for (const t of this.tiles.values()) {
-        const cast = this._dist(t.def, focus.x, focus.z) < this.shadowRadius
-        for (const m of t.meshes) m.castShadow = cast && !m.userData.cutout
-      }
     }
+    this._lookN = this.stats.loading
   }
 
   // true when every tile that could touch the given circle is loaded
   ready(x, z, r = 60) {
     if (!this.tileDefs) return false
-    for (const def of this.tileDefs) if (def.state !== 2 && this._dist(def, x, z) < r) return false
+    if (!this._cells) this._index()
+    const x1 = Math.floor((x + r) / CELL), z1 = Math.floor((z + r) / CELL)
+    for (let i = Math.floor((x - r) / CELL); i <= x1; i++) for (let j = Math.floor((z - r) / CELL); j <= z1; j++) {
+      const l = this._cells.get(i * 4096 + j)
+      if (l) for (const def of l) if (def.state !== 2 && this._dist(def, x, z) < r) return false
+    }
     return true
+  }
+
+  // which tiles reach into each square of the map
+  _index() {
+    this._cells = new Map()
+    for (const def of this.tileDefs) for (let i = Math.floor(def.box.min.x / CELL); i <= Math.floor(def.box.max.x / CELL); i++) for (let j = Math.floor(def.box.min.z / CELL); j <= Math.floor(def.box.max.z / CELL); j++) {
+      const k = i * 4096 + j, l = this._cells.get(k)
+      if (l) l.push(def); else this._cells.set(k, [def])
+    }
   }
 
   // fraction of tiles within r that are loaded (for the loading bar)
@@ -467,8 +482,10 @@ export class World {
     _ray.origin.copy(origin)
     _ray.direction.copy(dir)
     let best = null, bestD = maxDist, bestC = null
-    for (const c of this.colliders) {
-      if (!_ray.intersectsBox(c.box)) continue
+    const ex = origin.x + dir.x * maxDist, ez = origin.z + dir.z * maxDist
+    for (const c of this.near(Math.min(origin.x, ex), Math.min(origin.z, ez), Math.max(origin.x, ex), Math.max(origin.z, ez))) {
+      if (this.bare && c.props) continue // only the city itself
+      if (missed(_ray, bestD, c.box) || !_ray.intersectsBox(c.box)) continue
       const hit = c.bvh.raycastFirst(_ray, THREE.DoubleSide, 0, bestD)
       if (hit && hit.distance < bestD) { best = hit; bestD = hit.distance; bestC = c }
     }
@@ -499,22 +516,43 @@ export class World {
     bvh.getBoundingBox(box)
     const c = { bvh, geometry, box, surf: new Uint8Array(geometry.attributes.position.count).fill(surf), index: geometry.index.array, key: 'extra', extra: true }
     this.colliders.push(c)
+    this._ver++
     return c
   }
 
   removeCollider(c) {
     const i = this.colliders.indexOf(c)
-    if (i >= 0) this.colliders.splice(i, 1)
+    if (i >= 0) { this.colliders.splice(i, 1); this._ver++ }
   }
 
   // calls cb(collider) for colliders whose bounds intersect box
   forEachCollider(box, cb) {
-    for (const c of this.colliders) if (c.box.intersectsBox(box)) cb(c)
+    const a = box.min, b = box.max
+    for (const c of this.near(a.x, a.z, b.x, b.z)) {
+      const p = c.box.min, q = c.box.max
+      if (a.x <= q.x && b.x >= p.x && a.z <= q.z && b.z >= p.z && a.y <= q.y && b.y >= p.y) cb(c)
+    }
+  }
+
+  // The colliders that could matter inside this stretch of map. Small questions are answered from a list per square,
+  // which is made when first asked for and thrown away whenever something is added to or taken from `colliders`.
+  near(x0, z0, x1, z1) {
+    const l = this.colliders, i = Math.floor((x0 + x1) / 2 / SPOT), j = Math.floor((z0 + z1) / 2 / SPOT)
+    if (!(x0 >= i * SPOT - EDGE && x1 <= (i + 1) * SPOT + EDGE && z0 >= j * SPOT - EDGE && z1 <= (j + 1) * SPOT + EDGE)) return l
+    if (this._of !== l || this._len !== l.length || this._last !== l[l.length - 1] || this._ver !== this._seen) { this._of = l; this._len = l.length; this._last = l[l.length - 1]; this._seen = this._ver; this._spots.clear() }
+    const k = i * 65536 + j
+    let s = this._spots.get(k)
+    if (!s) {
+      const a = i * SPOT - EDGE, b = a + SPOT + EDGE * 2, c = j * SPOT - EDGE, d = c + SPOT + EDGE * 2
+      this._spots.set(k, s = l.filter((o) => o.box.min.x <= b && o.box.max.x >= a && o.box.min.z <= d && o.box.max.z >= c))
+    }
+    return s
   }
 
   dispose() {
     for (const def of this.tileDefs || []) if (def.state === 2) this._unloadTile(def)
     for (const w of this.pool.workers) w.terminate()
+    this.batches.dispose()
     this.scene.remove(this.group)
   }
 }

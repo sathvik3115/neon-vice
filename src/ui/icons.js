@@ -10,6 +10,8 @@ const CLOUD_UP = 'M7 14.500a4.600 4.600 0 0 1-.6-9.200A6 6 0 0 1 18 6.600a4 4 0 
 
 // Solid 24x24 shapes, used both as DOM icons and as map blips.
 export const GLYPHS = {
+  fuel: 'M4 2.500h10.500V21H4zM6.300 5v5h5.900V5zM15.500 9.500h1.300l.7.700v6.500a2.200 2.200 0 0 0 4.400 0V8L18.500 4.500 17 5.800l2.500 2.700v8a.4.4 0 0 1-.8 0V9.700l-1.400-1.500h-1.800z',
+  story: 'M4 2h3v20H4zM8.500 3.500h12.500l-3.500 5 3.500 5H8.500z',
   shop: 'M4 8h16l1 14H3zM7 8a5 5 0 0 1 10 0h-2.200a2.800 2.800 0 0 0-5.600 0z',
   garage: 'M21.500 6.200a6 6 0 0 1-7.800 7.600L6.300 21.200a2.500 2.500 0 0 1-3.500-3.500L10.200 10.300A6 6 0 0 1 17.800 2.500L14.200 6.100l.7 3 3 .7z',
   safehouse: 'M12 2.500L1.500 11.500H5V21h5v-6h4v6h5v-9.500h3.500z',
@@ -37,6 +39,7 @@ const UI = {
   food: solid(GLYPHS.food),
   race: solid(GLYPHS.race),
   collectible: solid(GLYPHS.collectible),
+  story: solid(GLYPHS.story),
   car: solid('M5.500 5h13L21.500 12v8H18v-2H6v2H2.500v-8zM7.200 7l-1.700 4.500h13L16.800 7zM5 13.500v2h3.500v-2zM15.500 13.500v2H19v-2z'),
   paint: solid('M3 2.500h14v6.500H3zM18 4.500h3.500V12H13v3h-2.200v-5h8.500V6.700H18zM9.700 16h4.500v6.500H9.700z'),
   engine: solid('M13.500 1.500L4 14h6l-1.500 8.500L19 9.500h-6.500z'),
@@ -92,6 +95,17 @@ const UI = {
   handbrake: '<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2.200"/>' + line('M3.500 5a11 11 0 0 0 0 14M20.500 5a11 11 0 0 1 0 14') + '<path d="M9.800 16V8h2.700a2.300 2.300 0 0 1 0 4.700H9.800" fill="none" stroke="currentColor" stroke-width="2"/>',
   sprint: line('M6 18l6-6 6 6M6 11l6-6 6 6'),
   phone: line('M7 2h10v20H7zM11 18.500h2'),
+  view: line('M1.800 12C4.500 7.500 8 5.300 12 5.300s7.500 2.200 10.200 6.700C19.500 16.500 16 18.700 12 18.700S4.500 16.500 1.800 12z') + '<circle cx="12" cy="12" r="3.200" fill="currentColor"/>',
+  lookback: line('M20 19v-6.500a5.500 5.500 0 0 0-5.500-5.500H4.500M9 2.500L4.500 7 9 11.500'),
+  kick: fill('M8.500 1.500h6l-.5 8.500 7.500 6.500c1.600 1.400.8 4-1.300 4H16l-1-2.500-3 .5-5.500-7z') + line('M2 13.500l2.500 1.500M2.500 20l3-1.500'),
+  guard: fill('M12 1.800l8.500 3.200v6.500c0 5.200-3.600 9-8.500 11-4.900-2-8.500-5.800-8.500-11V5zM10.700 6v4.700H6v2.600h4.700V18h2.600v-4.700H18v-2.600h-4.700V6z').replace('fill="currentColor"', 'fill="currentColor" fill-rule="evenodd"'),
+  cover: fill('M2.500 11h10.500v11H2.500z') + '<circle cx="17" cy="6" r="3.400" fill="currentColor"/>' + line('M17 12.500v9M17 13.500l-2.500 4'),
+  throwing: '<circle cx="6.500" cy="17" r="4.800" fill="currentColor"/>' + line('M9.500 8.500C12 4.500 16.500 4.500 20 9.500M20.500 4.500v5h-5'),
+  holster: line('M12 2.500v9M8.300 8l3.700 3.700L15.700 8M4.500 13.500v4.500a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3v-4.500'),
+  left: solid('M11 4.500L2.500 12l8.500 7.500V15h10V9H11z'),
+  right: solid('M13 4.500l8.500 7.500-8.500 7.500V15H3V9h10z'),
+  up: line('M12 21V4M5 11l7-7 7 7'),
+  down: line('M12 3v17M5 13l7 7 7-7'),
 }
 
 const W = {
@@ -104,6 +118,7 @@ const W = {
   shotgun: fill('M2 20l26-10h16l4 2h68v5H48v2h62v4H86v6H60v-6H44l-6 4H28L4 36z'),
   sniper: fill('M2 18l24-5h16v-2h-4V5h34v6h-4v2h12l38 1v4H80v4H52l-2 9H40v-9h-6l-5 10h-9l4-10-20 9z'),
   rocket: fill('M4 12h78v14H50l-4 14H36l3-14h-9l-4 10h-9l3-10H4zM82 8l28 11-28 11zM0 8h6v22H0z'),
+  molotov: fill('M56 13h8v7c6 2 9 6 9 11v13a3 3 0 0 1-3 3H50a3 3 0 0 1-3-3V31c0-5 3-9 9-11z') + '<path d="M60 11c-5-3-3-7 0-10 0 3 5 4 4 8-.5 1.500-2 2.500-4 2z" fill="#ffb03a"/><path d="M51 31h18v7H51z" fill="#0a0822" opacity=".55"/>',
   grenade: fill('M52 14h16v5h-16zM56 7h22l6 14-5 2-5-11H56z') + '<circle cx="60" cy="32" r="14" fill="currentColor"/>',
   car: fill('M4 28l3-9 20-3 14-10h32l18 11 21 4 4 8v5h-9a9 9 0 0 0-18 0H42a9 9 0 0 0-18 0H4z') + '<circle cx="33" cy="35" r="7" fill="currentColor"/><circle cx="98" cy="35" r="7" fill="currentColor"/>',
 }
@@ -116,12 +131,14 @@ const RULES = [
   [/sniper|psg|barrett|dragunov/, 'sniper'],
   [/shotgun|spas|stubby|pump/, 'shotgun'],
   [/rocket|rpg|launcher|bazooka/, 'rocket'],
-  [/grenade|molotov|bomb|explo/, 'grenade'],
-  [/smg|uzi|mac|mp5|tec|ingram|submachine/, 'smg'],
-  [/rifle|m4|m16|ak|ruger|carbine|m60|minigun|assault|mg/, 'rifle'],
+  [/molotov|petrol bomb|cocktail/, 'molotov'],
+  [/grenade|bomb|explo/, 'grenade'],
+  [/takedown/, 'fist'],
+  [/knife|blade|machete|katana|chainsaw|cleaver/, 'knife'],
+  [/smg|uzi|\bmac\b|mac-?1[01]|mp5|tec|ingram|submachine/, 'smg'],
+  [/rifle|m4|m16|\bak|ruger|carbine|m60|minigun|assault|mg/, 'rifle'],
   [/pistol|colt|python|magnum|revolver|deagle|glock|beretta|handgun|1911/, 'pistol'],
   [/bat|club|baton|golf|stick|hammer/, 'bat'],
-  [/knife|blade|machete|katana|chainsaw|cleaver/, 'knife'],
   [/car|vehicle|roadkill|ran over|run over/, 'car'],
   [/fist|unarmed|punch|melee|hand/, 'fist'],
 ]
@@ -143,6 +160,7 @@ export function weaponKind(...names) {
   for (const n of names) {
     if (!n) continue
     const s = String(n).toLowerCase()
+    if (W[s]) return s
     for (const [re, k] of RULES) if (re.test(s)) return k
   }
   return 'pistol'

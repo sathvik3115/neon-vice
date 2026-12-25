@@ -48,6 +48,6 @@ export function dismount(v, actor) {
   const vis = actor.vis
   delete vis.setState
   if (vis.c) vis.c.bike = RIDE.bike
-  if (vis._geo && !vis._geo.high) return // the character is already gone
+  if (vis.gone) return // the character is already gone
   vis.setState({ ride: null, lean: 0, inVehicle: null })
 }

@@ -13,36 +13,62 @@ export class TouchControls {
     this._stick = null
     this._gas = false
     this._brake = false
+    this._sit = {}
 
     this.knob = h('i')
     this.base = h('div.stick', null, h('u', null, icon('sprint')), this.knob)
 
     const mk = (cls, ic, key) => h('button.tb.' + cls, { type: 'button', aria: 'touch.' + key, tabindex: -1 }, icon(ic))
     const fire = this._hold(mk('fire', 'fire', 'fire'), (v) => { this.state.fire = v }, true)
+    // With empty hands or a blade the same button guards.
     const aim = this.aimBtn = this._tap(mk('aimb', 'aim', 'aim'), () => this._toggle('aim', this.aimBtn))
+    aim.append(icon('guard'))
     const crouch = this.crouchBtn = this._tap(mk('crouch', 'crouch', 'crouch'), () => this._toggle('crouch', this.crouchBtn))
     const jump = this._hold(mk('jump', 'jump', 'jump'), (v) => { this.state.jump = v })
-    const reload = this._shot(mk('reload', 'reload', 'reload'), 'reload')
-    const swap = this._shot(mk('swap', 'swap', 'nextWeapon'), 'nextWeapon')
+    const reload = this.reloadBtn = this._shot(mk('reload', 'reload', 'reload'), 'reload')
+    const swap = this._wheelBtn(mk('swap', 'swap', 'nextWeapon'))
     const gas = this._hold(mk('gas', 'gas', 'accelerate'), (v) => { this._gas = v; this._pedals() })
     const brake = this._hold(mk('brake', 'brake', 'brake'), (v) => { this._brake = v; this._pedals() })
-    const hand = this._hold(mk('handbrake', 'handbrake', 'handbrake'), (v) => { this.state.jump = v })
-    const horn = this._shot(mk('horn', 'horn', 'horn'), 'horn')
+    const hand = this.handBtn = this._hold(mk('handbrake', 'handbrake', 'handbrake'), (v) => { this.state.jump = v })
+    const horn = this.hornBtn = this._shot(mk('horn', 'horn', 'horn'), 'horn')
     this.enterLabel = h('span', { t: 'touch.enter' })
     this.enterBtn = this._shot(h('button.tb.pill', { type: 'button', tabindex: -1 }, icon('door'), this.enterLabel), 'enterExit')
-    this.useBtn = this._shot(h('button.tb.pill.use', { type: 'button', tabindex: -1 }, icon('hand'), h('span', { t: 'touch.interact' })), 'interact')
+    // Some things need the button held: a hot-wire, a fuel pump.
+    this.useBtn = this._hold(h('button.tb.pill.use', { type: 'button', tabindex: -1 }, icon('hand'), h('span', { t: 'touch.interact' })), (v) => { if (v) this._pressed.add('interact'); ui.link.hold('interact', v) })
     const pause = this._shot(mk('tpause', 'pause', 'pause'), 'pause')
     const map = this._shot(h('button.tmap', { type: 'button', aria: 'touch.map', tabindex: -1 }), 'map')
     this.chatBtn = this._tap(mk('tchat', 'chat', 'chat'), () => ui.hud.openChat())
 
     this.phoneBtn = this._shot(mk('tphone', 'brick', 'phone'), 'phone')
 
+    // ---- buttons that come and go with the situation
+    const L = ui.link
+    const held = (cls, ic, key, name) => this._hold(mk(cls, ic, key), (v) => L.hold(name, v))
+    const more = this.more = {
+      throwing: held('tthrow', 'throwing', 'throw', 'lights'),
+      cover: this._shot(mk('tcover', 'cover', 'cover'), 'radio'),
+      kick: this._shot(mk('tkick', 'kick', 'kick'), 'lookBack'),
+      holster: this._shot(mk('tholster', 'holster', 'holster'), 'horn'),
+      up: this._hold(mk('tup', 'up', 'climb'), (v) => { this.state.jump = v }),
+      down: this._hold(mk('tdown', 'down', 'descend'), (v) => { this.state.crouch = v }),
+      lookback: held('tback', 'lookback', 'lookBack', 'lookBack'),
+      left: this._tap(mk('tleft', 'left', 'left'), () => L.key('Comma')),
+      right: this._tap(mk('tright', 'right', 'right'), () => L.key('Period')),
+    }
+    this.side = {
+      view: this._shot(mk('tside', 'view', 'view'), 'camera'),
+      job: this._tap(mk('tside.tjob', 'job', 'job'), () => L.game?.jobs?.toggle()),
+      siren: this._shot(mk('tside', 'siren', 'siren'), 'lights'),
+      radio: this._shot(mk('tside', 'radio', 'radio'), 'radio'),
+    }
+    this.sideBox = h('div.tsides', null, Object.values(this.side))
+
     this.scoreBtn = this._tap(h('button.tscore', { type: 'button', aria: 'score.title', tabindex: -1 }), () => ui.scoreboard.show())
 
     this.el = h('div.touch', { hidden: true }, this.base,
       h('div.tfoot', null, aim, crouch, jump, reload, swap),
       h('div.tcar', null, gas, brake, hand, horn),
-      fire, h('div.pills', null, this.useBtn, this.enterBtn), map, this.scoreBtn, this.chatBtn, this.phoneBtn, pause)
+      fire, h('div.pills', null, this.useBtn, this.enterBtn), Object.values(more), this.sideBox, map, this.scoreBtn, this.chatBtn, this.phoneBtn, pause)
     this.rotateEl = h('div.rotate', { hidden: true }, h('div', null, icon('phone')), h('h2', { t: 'touch.rotate' }), h('p', { t: 'touch.rotateHint' }))
 
     this.el.addEventListener('pointerdown', (e) => this._down(e))
@@ -57,6 +83,7 @@ export class TouchControls {
     matchMedia('(orientation: portrait)').addEventListener('change', () => this.refresh())
     window.addEventListener('blur', () => this._reset())
     this.setContext(this._ctx, true)
+    this.setSituation({}, true)
     queueMicrotask(() => this.refresh())
   }
 
@@ -77,6 +104,45 @@ export class TouchControls {
     this.useBtn.hidden = !n.canInteract
     this.phoneBtn.hidden = !n.phone
     tx(this.enterLabel, n.inVehicle ? 'touch.exit' : 'touch.enter')
+  }
+
+  // From Link.situation(): what the player could do right now decides which buttons exist.
+  setSituation(s, force) {
+    const p = this._sit
+    if (!force) {
+      let same = true
+      for (const k in s) if (s[k] !== p[k]) { same = false; break }
+      if (same) for (const k in p) if (!(k in s)) { same = false; break }
+      if (same) return
+    }
+    this._sit = s
+    // a held aim must not turn into a guard when the weapon changes
+    if (s.hand !== p.hand && this.state.aim) this._toggle('aim', this.aimBtn)
+    const m = this.more
+    const melee = s.hand === 'melee'
+    const heli = s.vehicle === 'heli'
+    this.aimBtn.classList.toggle('nv-guards', melee)
+    this.aimBtn.hidden = s.hand === 'full' || s.hand === 'thrown'
+    this.reloadBtn.hidden = 'hand' in s && !s.reload
+    this.handBtn.hidden = heli
+    this.hornBtn.hidden = heli
+    this.el.classList.toggle('nv-noshoot', s.shoot === false && !s.cannon)
+    m.throwing.hidden = !s.throwing
+    m.cover.hidden = !s.cover
+    m.cover.classList.toggle('nv-lit', !!s.inCover)
+    m.kick.hidden = !melee
+    m.holster.hidden = !s.holster
+    m.up.hidden = m.down.hidden = !heli || !s.driver
+    m.lookback.hidden = !s.vehicle
+    m.left.hidden = m.right.hidden = s.signal === null || s.signal === undefined
+    m.left.classList.toggle('nv-lit', s.signal === 1 || s.signal === 3)
+    m.right.classList.toggle('nv-lit', s.signal === 2 || s.signal === 3)
+    this.side.view.hidden = !s.view
+    this.side.job.hidden = !s.job
+    this.side.job.classList.toggle('nv-lit', s.job === 'stop')
+    this.side.siren.hidden = s.siren === null || s.siren === undefined
+    this.side.siren.classList.toggle('nv-lit', !!s.siren)
+    this.side.radio.hidden = !s.radio
   }
 
   consume() {
@@ -123,6 +189,7 @@ export class TouchControls {
     this.base.classList.remove('nv-on', 'nv-run')
     this.base.style.left = this.base.style.top = ''
     this.knob.style.transform = ''
+    this.ui.link.release()
     for (const b of this.el.querySelectorAll('.nv-tb.nv-on')) b.classList.remove('nv-on')
   }
 
@@ -154,6 +221,42 @@ export class TouchControls {
     btn.addEventListener('pointerup', end)
     btn.addEventListener('pointercancel', end)
     btn.addEventListener('lostpointercapture', end)
+    return btn
+  }
+
+  // A tap takes the next weapon; holding opens the ring, and sliding on to a weapon takes that one.
+  _wheelBtn(btn) {
+    const W = () => this.ui.wheel
+    let id = null
+    let timer = 0
+    let aimed = false
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation()
+      e.preventDefault()
+      if (id !== null) return
+      id = e.pointerId
+      aimed = false
+      btn.setPointerCapture(id)
+      btn.classList.add('nv-on')
+      timer = setTimeout(() => { timer = 0; W().open(true) }, 230)
+    })
+    btn.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id || !W().isOpen) return
+      e.stopPropagation()
+      if (W().over(e.clientX, e.clientY)) aimed = W()._point(e.clientX, e.clientY)
+    })
+    const end = (e) => {
+      if (e.pointerId !== id) return
+      id = null
+      btn.classList.remove('nv-on')
+      const short = timer
+      clearTimeout(timer)
+      timer = 0
+      if (short && e.type === 'pointerup') this._pressed.add('nextWeapon')
+      else if (aimed) W().close(e.type === 'pointerup')
+      // let go without pointing: the ring stays for a tap
+    }
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(n, end)
     return btn
   }
 

@@ -1,16 +1,19 @@
 // Neon Vice sound system. Everything is synthesised at run time: no files, no requests.
-import { SOUNDS, ROUTE, bank } from './oneshots.js'
+import { SOUNDS, ROUTE, FLOORS, TAILS, bank } from './oneshots.js'
 import { BARKS, barkClip, barkSound } from './voices.js'
 import { createMixer, street, closet, atrium } from './mixer.js'
-import { EngineVoice, Emitter, Gearbox, HeliVoice, PROFILES, RoadNoise, SirenVoice, TyreWash, engineOf, isHeli, WARM as CARS } from './engine.js'
+import { EngineVoice, Emitter, Gearbox, HeliVoice, PROFILES, RoadNoise, SirenVoice, TyreWash, engineOf, isHeli, serviceOf, WARM as CARS } from './engine.js'
 import { Ambience, crickets } from './ambience.js'
-import { Radio, WARM as MUSIC } from './radio.js'
+import { Radio, STATIONS, WARM as MUSIC } from './radio.js'
 import { WeatherBed } from './weather.js'
 import { Club, PLACES } from './places.js'
 import { Score } from './score.js'
 import { clamp, gain, filter, panner, Glide } from './dsp.js'
 
-const MAX_VOICES = 24, TRAFFIC = 3, SIRENS = 3, MAX_LOOPS = 10
+const TRAFFIC = 3, SIRENS = 3
+// how many one-shots, held sounds, engines and sirens may play at once, by graphics quality
+export const BUDGET = { low: { voices: 14, loops: 6, traffic: 1, sirens: 1 }, medium: { voices: 20, loops: 8, traffic: 2, sirens: 2 }, high: { voices: 24, loops: 10, traffic: 3, sirens: 3 } }
+const SOFT = new Set([3, 4, 5])
 const GUNS = new Set(['pistol', 'smg', 'shotgun', 'rifle'])
 const finite = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z)
 let warmed = false, warm = false
@@ -28,6 +31,7 @@ export function spatial(L, p, ref, max, hf, o = {}) {
 }
 
 const IDLE = { set() {}, stop() {}, playing: false }
+const LOUDEST = (a, b) => b.rank - a.rank
 const HERE = { gain: 1, pan: 0, lp: 19000, d: 0 }
 
 export class AudioSystem {
@@ -41,6 +45,7 @@ export class AudioSystem {
     this.bank = null
     this.env = 'street'; this.depth = 1; this.under = false; this.place = PLACES.street; this.clubOpen = 0
     this.loops = new Map(); this.loopId = 0; this.barks = new Map(); this.me = null; this.wet = 0; this.covered = false
+    this.game = null; this.max = BUDGET.high; this.talking = false; this.spots = []; this.beds = []
   }
 
   // builds every buffer in the background while the menu is up, so nothing stalls mid-game
@@ -89,6 +94,8 @@ export class AudioSystem {
     if (name === 'bark') return this._bark(o, pos, vol)
     if (name === 'thunder') return this._thunder(o, pos, vol)
     let id = Object.hasOwn(ROUTE, name) ? ROUTE[name](o) : name
+    if ((name === 'step' || name === 'shell') && !(o.surf > 0)) id = this._ground(name, id, pos)
+    else if (name === 'megaphone' && pos && pos.y - this.L.y > 14) id = 'heliSpeaker'
     if (name === 'horn' && !o.kind && pos && this.me?.vehicle?.pos === pos) id = ROUTE.horn({ kind: this.me.vehicle.def?.kind })
     if (!Object.hasOwn(SOUNDS, id)) return undefined
     if (name === 'step') {
@@ -97,7 +104,39 @@ export class AudioSystem {
     }
     if (GUNS.has(name) && pos && this.score && this.me?.pos) { const p = this.me.pos, d = Math.hypot(pos.x - p.x, pos.z - p.z); if (d > 3.5 && d < 45) this.score.danger(0.14) }
     this._fire(id, SOUNDS[id], pos, vol, Number.isFinite(o.pitch) ? o.pitch : 1, Number.isFinite(o.delay) ? clamp(o.delay, 0, 10) : 0)
+    if (TAILS[id]) this._tail(id, pos, vol)
+    if (name === 'busted') this._fire('cuffs', SOUNDS.cuffs, null, 0.8, 1, 0)
     return undefined
+  }
+
+  // what lies underfoot when the caller did not say: the floor of the room, or the map
+  _ground(name, id, pos) {
+    const f = this.place.floor
+    if (this.place.indoors) return name === 'step' ? FLOORS[f] || id : f === 'carpet' ? 'shell:soft' : id
+    if (name === 'step') return id
+    const s = pos && this.game?.nav?.surfAt?.(pos.x, pos.z)
+    return SOFT.has(s) ? 'shell:soft' : s === 6 || s === 255 ? 'none' : id
+  }
+
+  // walls answer a shot at once, streets after a moment, and far away only the roll is left
+  _tail(id, pos, vol) {
+    const [g, pitch] = TAILS[id], p = this.place, d = pos ? Math.hypot(pos.x - this.L.x, (pos.y || 0) - this.L.y, pos.z - this.L.z) : 0
+    if (id.startsWith('explosion') && d < 11 && !this.me?.vehicle) this._fire('earRing', SOUNDS.earRing, null, 1 - d / 14, 1, 0.12)
+    if (this.under) return
+    const kind = p.indoors && d < p.reach ? 'tail:room' : d > 85 ? 'tail:far' : 'tail:open'
+    this._fire(kind, SOUNDS[kind], pos, vol * g, pitch * (0.94 + Math.random() * 0.12), kind === 'tail:far' ? Math.min(0.5, d / 900) : 0)
+  }
+
+  // drop a sound that was only just started, so that a better one can take its place
+  // with `must` nothing happens unless the old one was really there.
+  swap(old, name, opts) {
+    const now = this.ctx?.currentTime
+    if (now === undefined) return false
+    const found = this.voices.filter((v) => v.id === old && now - v.at < 0.09)
+    if (!found.length && opts?.must) return false
+    for (const v of found) this._steal(v, now)
+    if (name) this.play(name, opts)
+    return found.length > 0
   }
 
   _fire(id, d, pos, vol, pitch, delay, gate = id) {
@@ -126,7 +165,7 @@ export class AudioSystem {
     const loose = d.ui || d.music ? 0 : 0.035
     src.playbackRate.value = clamp(pitch, 0.25, 4) * (1 + (Math.random() - 0.5) * 2 * loose)
     const inside = !s || s.d < this.place.reach, mix = this.mix
-    const bus = d.music ? mix.music : d.ui ? mix.ui : d.dry ? mix.sfx : inside ? mix.near : mix.outside
+    const bus = d.music ? mix.music : d.ui ? mix.ui : d.dry && inside ? mix.sfx : inside ? mix.near : mix.outside
     const amp = gain(c, loud)
     let head = src
     // light impacts are duller than hard ones
@@ -188,9 +227,18 @@ export class AudioSystem {
     }
     l.handle.set(o)
     this.loops.set(key, l)
-    if (this.loops.size > 40) this.loops.values().next().value.handle.stop()
+    if (this.loops.size > 40 && this._thin(l)) return l.handle
     if (l.d) this.bank?.want(id)
     return l.handle
+  }
+  // too many: of the sound there is most of, the faintest goes; true if that was the new one
+  _thin(l) {
+    const n = new Map(); let id = l.id, w = null
+    l.loud = this._heft(l)
+    for (const x of this.loops.values()) { const k = (n.get(x.id) || 0) + 1; n.set(x.id, k); if (k > (n.get(id) || 0)) id = x.id }
+    for (const x of this.loops.values()) if (x.id === id && (!w || (x.loud ?? 1) < w.loud)) w = x
+    w.handle.stop()
+    return w === l
   }
   _unloop(l) {
     const v = l.voice
@@ -200,18 +248,28 @@ export class AudioSystem {
     v.src.onended = () => v.dispose()
     v.mute(now); try { v.src.stop(now + 0.5) } catch (e) { /* already stopped */ }
   }
+  // how loud a held sound would be at the ears
+  _heft(l) { const d = l.d; return d ? d.level * l.volume * (l.pos ? spatial(this.L, l.pos, d.ref || 6, d.max || 60, d.hf || 40, this.sp).gain : 1) : l.volume }
+  // The loudest win the places there are, three of a kind at most, so that one big fire does not silence the street.
   _serveLoops(now) {
-    let on = 0
-    this.clubNear = null
+    const list = this.queue ||= [], same = this.same ||= new Map()
+    list.length = 0; same.clear(); this.clubNear = null
     for (const l of this.loops.values()) {
-      const d = l.d
       if (l.id === 'club') { const s = l.pos ? spatial(this.L, l.pos, 6, 70, 60, this.sp) : null; const g = l.volume * (s ? s.gain : 1); if (!this.clubNear || g > this.clubNear.gain) this.clubNear = { gain: g, pan: s ? s.pan : 0, d: s ? s.d : 0 }; continue }
-      const s = l.pos ? spatial(this.L, l.pos, d.ref || 6, d.max || 60, d.hf || 40, this.sp) : HERE, loud = d.level * l.volume * s.gain
-      const buf = this.bank?.get(l.id)?.[0]
-      if (loud < 0.0015 || !buf || on >= MAX_LOOPS) { if (l.voice) this._unloop(l); continue }
-      on++
+      l.loud = this._heft(l)
+      if (l.loud < 0.0015 || !this.bank?.get(l.id)?.[0]) { if (l.voice) this._unloop(l); continue }
+      // one that is playing keeps its place unless clearly beaten
+      l.rank = l.loud * (l.voice ? 1.4 : 1)
+      list.push(l)
+    }
+    list.sort(LOUDEST)
+    let on = 0
+    for (const l of list) { const n = same.get(l.id) || 0; l.pick = on < this.max.loops && n < 3; if (l.pick) { on++; same.set(l.id, n + 1) } else if (l.voice) this._unloop(l) }
+    for (const l of list) {
+      if (!l.pick) continue
+      const d = l.d, s = l.pos ? spatial(this.L, l.pos, d.ref || 6, d.max || 60, d.hf || 40, this.sp) : HERE
       if (!l.voice) {
-        const v = l.voice = new Emitter(this.ctx, d.ui ? this.mix.ui : s.d < this.place.reach ? this.mix.near : this.mix.outside)
+        const buf = this.bank.get(l.id)[0], v = l.voice = new Emitter(this.ctx, d.ui ? this.mix.ui : s.d < this.place.reach ? this.mix.near : this.mix.outside)
         v.src = this.ctx.createBufferSource(); v.src.buffer = buf; v.src.loop = true; v.src.connect(v.input); v.src.start(now, Math.random() * buf.duration * (d.loop ? 1 : 0)); v.rate = new Glide(v.src.playbackRate, 1)
         if (this.place !== PLACES.street && !d.ui) v.vol.connect(this.mix.rooms)
       }
@@ -227,7 +285,38 @@ export class AudioSystem {
     if (name === 'club' && this.env !== 'club') this.clubOpen = 0.12
     this.env = name
     this._place()
+    this._furnish()
   }
+  // the held sounds of a room, and when its occasional ones are due
+  _furnish() {
+    const p = PLACES[this.env], r = Math.random
+    for (const h of this.beds.splice(0)) h.stop()
+    for (const [n, volume] of p.bed || []) this.beds.push(this.loop(n, { key: 'room:' + n, volume }))
+    this.spots = (p.spots || []).map(([n, lo, hi, volume]) => ({ n, lo, hi, volume, t: (0.3 + r() * 0.7) * lo }))
+    for (const s of this.spots) if (SOUNDS[s.n]?.lazy) this.bank?.want(s.n)
+  }
+  _occasional(dt) {
+    const r = Math.random
+    for (const s of this.spots) {
+      if ((s.t -= dt) > 0) continue
+      s.t = s.lo + r() * (s.hi - s.lo)
+      const a = r() * 6.2832, d = 3 + r() * Math.min(9, this.place.reach * 0.35), pos = { x: this.L.x + Math.sin(a) * d, y: this.L.y, z: this.L.z + Math.cos(a) * d }
+      this.play(s.n, s.n === 'bark' ? { kind: r() < 0.5 ? 'laugh' : 'cheer', voice: Math.floor(r() * 24), pos, volume: s.volume } : { pos, volume: s.volume })
+    }
+  }
+  setTalking(on) { if (on === this.talking) return; this.talking = on; this.mix?.talk(on) }
+  setBudget(name) {
+    const m = BUDGET[name] || BUDGET.high
+    if (m === this.max && this.slots) return
+    this.max = m
+    const w = this.world
+    if (!w) return
+    const now = this.ctx.currentTime
+    this.slots = { traffic: w.traffic.slice(0, m.traffic), sirens: w.sirens.slice(0, m.sirens) }
+    for (const s of [...w.traffic.slice(m.traffic), ...w.sirens.slice(m.sirens)]) { s.car = null; s.mute(now) }
+  }
+  // what is playing right now, for the checks and for anybody watching the budget
+  stats() { let held = 0; for (const l of this.loops.values()) if (l.voice) held++; return { voices: this.voices.length, held, loops: this.loops.size, max: this.max, radio: !!this.dial.player, score: !!this.score?.player, club: !!this.club?.player } }
   _place() {
     const p = PLACES[this.under ? 'underwater' : this.env]
     if (p === this.place) return
@@ -242,7 +331,7 @@ export class AudioSystem {
   _room(id, d, now) {
     const same = this.voices.filter((v) => v.id === id)
     if (same.length >= (d.cap ?? 5)) this._steal(same[0], now)
-    if (this.voices.length < MAX_VOICES) return true
+    if (this.voices.length < this.max.voices) return true
     let w = null
     for (const v of this.voices) if (!w || v.prio < w.prio) w = v
     if (w.prio > (d.prio ?? 1)) return false
@@ -294,9 +383,11 @@ export class AudioSystem {
     if (m && Number.isFinite(m[12])) { const L = this.L; L.x = m[12]; L.y = m[13]; L.z = m[14]; L.fx = -m[8]; L.fy = -m[9]; L.fz = -m[10]; L.rx = m[0]; L.ry = m[1]; L.rz = m[2] }
     const p = this.me = game.player, car = p?.vehicle || null
     this.dial.powered = !!car && car.driver === p && !car.wrecked && p.alive !== false
-    this.stale = 0; this.live = true
+    this.dial.service = car && car.driver ? serviceOf(car) : null
+    this.stale = 0; this.live = true; this.game = game
     if (!this.running) return
     this._build()
+    this.setBudget(game.quality?.name)
     const now = this.ctx.currentTime, w = this.world
     dt = clamp(dt || 0, 0.001, 0.1)
     this.mix.worldGain.to(1, now, 0.12)
@@ -307,6 +398,7 @@ export class AudioSystem {
     w.sky.update(dt, game, this.L, now, !!car, indoors); this.wet = w.sky.wet; this.covered = !!w.sky.cover
     w.amb.update(dt, game, this.L, now, car, w.sky.rain, w.sky.wet)
     this._water(dt, game, now)
+    if (this.spots.length) this._occasional(dt)
     this._serveLoops(now)
     this._clubs(dt, now)
     this._listen(game)
@@ -330,7 +422,11 @@ export class AudioSystem {
     if (!inside && !near && !this.club) return
     this.club ||= new Club(this.ctx, this.mix.radio)
     if (inside) this.club.update(dt, 0.4 + this.clubOpen * 0.6, this.clubOpen, 0, now)
-    else this.club.update(dt, near ? near.gain * 0.75 : 0, near ? clamp(0.17 - near.d / 400, 0, 0.17) : 0, near?.pan || 0, now)
+    else {
+      // a jukebox across the room, or a dance floor behind a door
+      const here = near && this.place.indoors
+      this.club.update(dt, near ? near.gain * (here ? 0.55 : 0.75) : 0, near ? (here ? 0.72 : clamp(0.17 - near.d / 400, 0, 0.17)) : 0, near?.pan || 0, now)
+    }
   }
 
   // being hit counts as being shot at
@@ -348,7 +444,7 @@ export class AudioSystem {
       if (car) {
         w.engine.set(engineOf(car)); w.box.set(PROFILES[w.engine.cls]); w.lastSpeed = car.speed || 0; w.throttle = 0
         w.heli.spool = heli && Math.abs(car.speed || 0) > 4 ? 1 : 0.15
-        if (!car.wrecked && !heli && Math.abs(car.speed || 0) < 2) this.play('ignition', { pitch: { bike: 1.35, truck: 0.72, bus: 0.72, boat: 0.9 }[kind] || 1 })
+        if (!car.wrecked && !car.hotwire && !(car.fuel <= 0) && !heli && Math.abs(car.speed || 0) < 2) this.play('ignition', { pitch: { bike: 1.35, truck: 0.72, bus: 0.72, boat: 0.9 }[kind] || 1 })
       }
     }
     if (!heli) w.heli.mute(now)
@@ -370,20 +466,23 @@ export class AudioSystem {
     const rpm = w.box.update(dt, speed, car.def?.topSpeed || 50, w.throttle, grounded || boat, !boat && handbrake && Math.abs(speed) < 6)
     const hot = w.engine.cls === 'sport' || w.engine.cls === 'hyper' || w.engine.cls === 'muscle' || w.engine.cls === 'bike'
     if (hot && rpm > w.box.p.red * 0.6 && ((w.box.shifted === 1 && was > 0.7) || (was > 0.55 && pedal < 0.1 && Math.random() < dt * 14))) this.play('pop', { volume: 0.4 + Math.random() * 0.6 })
-    w.engine.update(rpm, w.box.load, car.wrecked ? 0 : 1, now)
+    // no fuel or no key: only the tyres are left
+    const alive = car.engineOn ? car.engineOn(ctl) : car.wrecked ? 0 : 1
+    w.engine.update(rpm, w.box.load, alive > 0 ? 0.65 + 0.35 * Math.min(1, alive) : 0, now)
     const soft = car.surf === 3 || car.surf === 4 || car.surf === 5
     w.road.update(speed, Number.isFinite(car.slip) ? car.slip : 0, grounded, handbrake, soft, now, { wet: this.covered ? 0 : this.wet, hull: boat, open: w.engine.cls === 'bike' })
     if (car.wrecked) return
     // the small noises: hull slaps, air brakes, reversing beeper, indicators, police radio
     if (boat && Math.abs(speed) > 7) { w.slap -= dt * Math.abs(speed) / 12; if (w.slap <= 0) { w.slap = 0.35 + Math.random() * 1.1; this.play('slap', { volume: clamp(Math.abs(speed) / 26, 0.2, 1) * (0.5 + Math.random() * 0.5) }) } }
-    if (w.engine.cls === 'diesel') {
+    if (w.engine.cls === 'diesel' && !car.body) {
       if (pedal < -0.1 && speed > 1.5) w.braked = true
       if (w.braked && (speed < 0.6 || pedal >= 0)) { w.braked = false; this.play('airBrake') }
       this._beeper(w, dt, speed < -0.4 || (pedal < -0.1 && speed < 0.4), null)
     }
     const side = car.indicator ?? car.indicators ?? car.blinker ?? car.signal
     if (side) { w.tick -= dt; if (w.tick <= 0) { w.tick = 0.36; w.tock = !w.tock; this.play(w.tock ? 'indicatorOn' : 'indicatorOff') } } else w.tick = 0
-    if (car.beacon || car.def?.id === 'police' || car.def?.police) { w.chatter -= dt; if (w.chatter <= 0) { w.chatter = 5 + Math.random() * 11; this.play('radio', { volume: 0.6 }) } }
+    // a service channel instead of music, busier as the hunt grows
+    if (this.dial.service) { w.chatter -= dt; if (w.chatter <= 0) { const hunt = clamp(p.wanted || 0, 0, 5); w.chatter = (4 + Math.random() * 9) / (1 + hunt * 0.45); this.play(Math.random() < 0.28 + hunt * 0.05 ? 'dispatch' : 'radio', { volume: 0.7 }) } }
   }
 
   _beeper(s, dt, on, pos) { if (!on) { s.beep = 0; return } s.beep = (s.beep || 0) - dt; if (s.beep <= 0) { s.beep = 0.95; this.play('reverseBeep', pos ? { pos } : { volume: 0.8 }) } }
@@ -417,9 +516,9 @@ export class AudioSystem {
   }
 
   _traffic(dt, game, mine, now) {
-    const w = this.world, list = game.vehicles?.list || []
-    this._nearest(list, w.traffic, (v) => v !== mine && v.driver && !v.wrecked && !isHeli(v), 75)
-    for (const s of w.traffic) {
+    const w = this.world, list = game.vehicles?.list || [], { traffic, sirens } = this.slots
+    this._nearest(list, traffic, (v) => v !== mine && v.driver && !v.wrecked && !isHeli(v), 75)
+    for (const s of traffic) {
       s.wait = Math.max(0, (s.wait || 0) - dt)
       if (!s.car) { s.mute(now); continue }
       const v = s.car, sp = Math.abs(v.speed || 0), cls = engineOf(v), p = PROFILES[cls]
@@ -429,20 +528,21 @@ export class AudioSystem {
       const rpm = s.box.update(dt, v.speed || 0, v.def?.topSpeed || 48, s.th, true, false), o = this._move(s, dt, 5, 75, 34)
       s.engine.update(rpm, s.th, 1, now, s.doppler); s.tyres.update(sp, this.wet, cls === 'outboard', now)
       s.place(o, cls === 'bike' || cls === 'diesel' || cls === 'outboard' ? 1.8 : 1.5, now); s.fresh = false
-      if (cls === 'diesel') { this._beeper(s, dt, (v.speed || 0) < -0.4, v.pos); if (sp > 2) s.rolled = true; else if (s.rolled && sp < 0.5) { s.rolled = false; this.play('airBrake', { pos: v.pos, volume: 0.8 }) } }
+      if (cls === 'diesel' && !v.body) { this._beeper(s, dt, (v.speed || 0) < -0.4, v.pos); if (sp > 2) s.rolled = true; else if (s.rolled && sp < 0.5) { s.rolled = false; this.play('airBrake', { pos: v.pos, volume: 0.8 }) } }
     }
     const air = this.choppers ||= [w.chopper]
     this._nearest(list, air, (v) => v !== mine && isHeli(v) && !v.wrecked && v.driver, 420)
     const h = w.chopper
     h.wait = Math.max(0, (h.wait || 0) - dt)
     if (h.car) { if (h.fresh) h.spool = 1; const o = this._move(h, dt, 22, 420, 130); this._spin(h, h.car, clamp(Math.abs(h.car.speed || 0) / 30, 0.2, 1), dt, now, h.doppler); h.place(o, 1.2, now); h.fresh = false } else h.mute(now)
-    this._nearest(list, w.sirens, (v) => v.sirenOn && !v.wrecked, 200)
-    for (const s of w.sirens) {
+    this._nearest(list, sirens, (v) => v.sirenOn && !v.wrecked, 200)
+    for (const s of sirens) {
       s.wait = Math.max(0, (s.wait || 0) - dt)
       if (!s.car) { s.mute(now); continue }
+      if (s.fresh || !(s.look > game.time)) { const k = serviceOf(s.car); s.look = (game.time || 0) + 3 + Math.random() * 4; s.set(k === 'ambulance' ? 'hilo' : k === 'fire' ? 'motor' : (game.player?.wanted || 0) > 2 && Math.random() < 0.55 ? 'yelp' : 'wail') }
       const o = this._move(s, dt, 9, 200, 70)
       s.rate.to(s.tune * s.doppler, now, 0.08)
-      s.place(o, s.car === mine ? 0.1 : 0.26, now); s.fresh = false
+      s.place(o, s.car === mine ? 0.1 : 0.24, now); s.fresh = false
     }
   }
 
@@ -476,7 +576,7 @@ export class AudioSystem {
   stopAll() {
     this.hush()
     for (const l of [...this.loops.values()]) l.handle.stop()
-    this.bubbles = null; this.under = false; this.env = 'street'; this.clubNear = null; this._place(); this.score?.reset(); this.me = null
+    this.bubbles = null; this.under = false; this.env = 'street'; this.beds.length = 0; this.spots = []; this.clubNear = null; this.setTalking(false); this._place(); this.score?.reset(); this.me = null
     const w = this.world
     if (!w) return
     const now = this.ctx.currentTime
@@ -484,8 +584,10 @@ export class AudioSystem {
     for (const s of [...w.traffic, ...w.sirens, w.chopper]) { s.car = null; s.wait = 0.2; s.mute(now) }
   }
 
-  next() {
-    this.dial.pos = (this.dial.pos + 1) % 4
+  next(d = 1) { this.dial.step(d); this._tuned() }
+  tune(i) { this.dial.tune(i); this._tuned() }
+  _tuned() {
+    if (this.dial.service) return
     if (!this.dial.powered || !this.ctx) return
     this.play('tune')
     this.dial.sync(0.26)
@@ -507,6 +609,11 @@ export function createAudio() {
     // returns a handle { set({ pos, volume, pitch }), stop() } when opts.loop is true
     play: (name, opts) => { let h; if (sys) try { h = sys.play(name, opts) } catch (e) { h = undefined } return h || (opts?.loop ? IDLE : undefined) },
     setEnvironment: safe((name, opts) => sys.setEnvironment(name, opts)),
+    // take back a sound started a moment ago and play a better one instead
+    swap: safe((old, name, opts) => sys.swap(old, name, opts)),
+    // speech is on screen: music and street step back
+    setTalking: safe((on) => sys.setTalking(!!on)),
+    clubTime: safe(() => sys.club?.time),
     get environment() { return !sys ? 'street' : sys.under ? 'underwater' : sys.env },
     update: safe((dt, game) => sys.update(dt, game)),
     setVolumes: safe((v) => sys.setVolumes(v)),
@@ -515,7 +622,13 @@ export function createAudio() {
     radio: {
       on: safe(() => { sys.dial.powered = true; sys.dial.sync() }),
       off: safe(() => { sys.dial.powered = false; sys.dial.sync() }),
-      next: safe(() => sys.next()),
+      next: safe(() => sys.next(1)),
+      previous: safe(() => sys.next(-1)),
+      // 0 to stations.length - 1; anything else is off
+      tune: safe((i) => sys.tune(i)),
+      stations: STATIONS.map((s) => s.name),
+      get service() { return sys?.dial.service ?? null },
+      setLabels: safe((l) => { sys.dial.labels = l }),
       get stationName() { return sys ? sys.dial.stationName : null },
       get playing() { return !!sys?.dial.player },
     },

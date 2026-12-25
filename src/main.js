@@ -24,6 +24,7 @@ const ui = new UI(document.getElementById('ui'))
 const input = new Input(canvas)
 input.touch = ui.touch
 const game = new Game({ canvas, ui, input })
+ui.connect(game) // ui: weapon wheel, touch buttons and statistics read the game
 window.__nv = { game, ui, input, get net() { return net } }
 
 let net = null

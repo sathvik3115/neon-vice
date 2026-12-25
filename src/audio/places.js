@@ -3,12 +3,29 @@ import { clamp, gain, filter, panner, Glide } from './dsp.js'
 import { StationPlayer, effects } from './radio.js'
 
 // small, large: reverb sends. out, wall: level and low-pass of everything beyond `reach` metres. under: low-pass on the lot.
+// floor: what steps sound like where the ground says nothing. bed: held sounds with their level.
+// spots: [sound, shortest and longest pause in seconds, volume], placed somewhere across the room.
+const room = (o) => ({ small: 0.3, large: 0, out: 0.34, wall: 580, reach: 16, indoors: 1, floor: 'wood', ...o })
 export const PLACES = {
   street: { small: 0, large: 0, out: 1, wall: 0, reach: Infinity },
-  interior: { small: 0.3, large: 0, out: 0.4, wall: 620, reach: 16, indoors: 1 },
-  hall: { small: 0.05, large: 0.34, out: 0.3, wall: 520, reach: 55, indoors: 1 },
-  club: { small: 0.1, large: 0.12, out: 0.16, wall: 280, reach: 30, indoors: 1 },
+  interior: room({}),
+  hall: { small: 0.05, large: 0.34, out: 0.3, wall: 520, reach: 55, indoors: 1, floor: 'tile' },
+  club: { small: 0.1, large: 0.12, out: 0.16, wall: 280, reach: 30, indoors: 1, floor: 'wood', spots: [['crowdCheer', 25, 60, 0.4], ['spot:glasses', 5, 14, 0.7]] },
   underwater: { small: 0, large: 0.16, out: 0.5, wall: 0, under: 430, reach: Infinity },
+  bank: room({ small: 0.04, large: 0.36, out: 0.22, wall: 480, reach: 40, floor: 'tile', bed: [['bed:vent', 0.8]], spots: [['spot:stamp', 5, 14, 0.7], ['spot:typing', 6, 15, 0.6], ['phoneRing', 45, 110, 0.35]] }),
+  policeStation: room({ small: 0.1, large: 0.2, out: 0.24, wall: 480, reach: 34, floor: 'tile', bed: [['bed:lamps', 1]], spots: [['spot:typing', 4, 10, 0.9], ['phoneRing', 25, 60, 0.45], ['radio', 14, 35, 0.4], ['spot:stamp', 12, 30, 0.5]] }),
+  hospital: room({ small: 0.14, large: 0.14, out: 0.2, wall: 440, reach: 34, floor: 'tile', bed: [['bed:ward', 1]], spots: [['spot:tannoy', 35, 80, 0.7], ['phoneRing', 50, 120, 0.3]] }),
+  gym: room({ small: 0.2, large: 0.12, out: 0.3, wall: 560, reach: 30, floor: 'wood', bed: [['bed:gym', 1]], spots: [['spot:weights', 3, 9, 0.8], ['spot:grunt', 9, 22, 0.5]] }),
+  diner: room({ small: 0.24, out: 0.42, wall: 760, reach: 22, floor: 'tile', bed: [['bed:kitchen', 1], ['bed:fridge', 0.5]], spots: [['spot:dishes', 4, 11, 0.8], ['spot:glasses', 9, 22, 0.5], ['spot:bell', 25, 60, 0.7]] }),
+  cafe: room({ small: 0.26, out: 0.46, wall: 820, reach: 20, floor: 'tile', bed: [['bed:fridge', 0.7]], spots: [['spot:steam', 14, 32, 0.9], ['spot:dishes', 5, 14, 0.7]] }),
+  bar: room({ small: 0.22, out: 0.3, wall: 520, reach: 22, bed: [['bed:fridge', 0.7]], spots: [['spot:glasses', 3, 9, 1], ['bark', 14, 34, 0.7]] }),
+  supermarket: room({ small: 0.1, large: 0.16, out: 0.26, wall: 520, reach: 36, floor: 'tile', bed: [['bed:lamps', 0.7], ['bed:muzak', 0.7]], spots: [['spot:tannoy', 28, 70, 1], ['till', 8, 20, 0.35]] }),
+  garage: room({ small: 0.16, large: 0.16, out: 0.45, wall: 900, reach: 30, floor: null, bed: [['bed:lamps', 0.9]], spots: [['spot:tools', 5, 15, 0.9], ['radio', 40, 90, 0.15]] }),
+  gunshop: room({ small: 0.26, out: 0.34, bed: [['bed:lamps', 0.6]], spots: [['shell', 14, 40, 1]] }),
+  clothes: room({ small: 0.16, out: 0.3, reach: 24, floor: 'carpet', bed: [['bed:vent', 0.5], ['bed:muzak', 0.55]], spots: [['spot:hangers', 6, 16, 0.9], ['till', 25, 60, 0.3]] }),
+  office: room({ small: 0.14, out: 0.2, wall: 460, reach: 30, floor: 'carpet', bed: [['bed:vent', 1]], spots: [['spot:typing', 2, 7, 0.9], ['phoneRing', 18, 45, 0.4]] }),
+  hotel: room({ small: 0.08, large: 0.2, out: 0.24, wall: 480, reach: 34, floor: 'carpet', bed: [['bed:vent', 0.6], ['bed:muzak', 0.5]], spots: [['spot:bell', 30, 80, 1], ['phoneRing', 40, 100, 0.3]] }),
+  safehouse: room({ out: 0.42, wall: 700, bed: [['bed:fridge', 0.5]] }),
 }
 
 const CLUB = {
@@ -37,6 +54,13 @@ export class Club {
       if (!this.player) { this.player = new StationPlayer(this.ctx, this.lp, CLUB, { bar: Math.floor(Math.random() * 60), fx: this.fx }); this.player.fade(1, 0.2) }
     } else if (this.player && (this.idle += dt) > 1.5) { this.player.dispose(); this.player = null }
     this.vol.to(vol, now, 0.2); this.cut.to(130 * Math.pow(120, clamp(open, 0, 1)), now, 0.25); this.gPan?.to(pan, now, 0.15)
+  }
+  // where the dance floor is in the music, in seconds at 122 beats a minute; undefined while it is silent
+  get time() {
+    const p = this.player
+    if (!p || p.time === null) return undefined
+    const s16 = 60 / p.song.bpm / 4
+    return ((p.index * p.bars + p.bar) * 4 + (p.step - (p.time - this.ctx.currentTime) / s16) / 4) * 60 / 122
   }
   tick(ahead) { this.player?.run(this.ctx.currentTime + ahead) }
 }

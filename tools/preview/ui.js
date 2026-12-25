@@ -2,9 +2,15 @@
 // Also: char, charlobby, panel, panelgrid, dialogue, phone, messages, phonepanel, cinema, fade.
 // HUD extras: rich=1 (all optional fields), water=1, checklist=1, wx=<weather id>, subtitle=1, sms=1, cont=1 (Continue entry), nochars=1.
 // Extras: touch=1, lang=en|nl, sub=settings|controls|solo|quit|join, guest=1, car=1, solo=1, kind=<banner kind>,
+// sit=melee|gun|cover|thrown|hands|car|police|heli|boat (touch buttons by situation), wheel=1 (open wheel), areas=1, weapon=grenade, up=1 (timer counts up),
+// old=1 (previous save), sub=stats, screens panelfield and panellong.
 // spectate=1, live=1, still=1 (freeze motion), quiet=1 (no transient HUD events), nomap=1.
 import { UI } from '../../src/ui/UI.js'
-import { missingKeys } from '../../src/ui/i18n.js'
+import { addStrings, missingKeys } from '../../src/ui/i18n.js'
+
+// Copies: the systems that own these are too heavy to load here.
+addStrings('en', { 'combat.w.fist': 'Fists', 'combat.w.knife': 'Knife', 'combat.w.bat': 'Baseball bat', 'combat.w.pistol': 'Pistol', 'combat.w.smg': 'SMG', 'combat.w.shotgun': 'Shotgun', 'combat.w.rifle': 'Assault rifle', 'combat.w.grenade': 'Grenades', 'combat.w.molotov': 'Molotovs' })
+addStrings('nl', { 'combat.w.fist': 'Vuisten', 'combat.w.knife': 'Mes', 'combat.w.bat': 'Honkbalknuppel', 'combat.w.pistol': 'Pistool', 'combat.w.smg': 'Machinepistool', 'combat.w.shotgun': 'Jachtgeweer', 'combat.w.rifle': 'Aanvalsgeweer', 'combat.w.grenade': 'Granaten', 'combat.w.molotov': 'Molotovcocktails' })
 
 const q = new URLSearchParams(location.search)
 const on = (k) => q.get(k) === '1'
@@ -22,6 +28,28 @@ for (const e of ['solo', 'host', 'join', 'lobbyStart', 'lobbySetTeam', 'lobbySet
 if (q.get('lang')) ui.settings.set('lang', q.get('lang'))
 if (on('touch')) ui.touch.setActive(true)
 if (on('live')) ui.setBackdrop('scene')
+
+// Enough of a game for the wheel, the touch buttons and the statistics page.
+const sit = q.get('sit') || 'gun'
+const inCar = ['car', 'police', 'heli', 'boat'].includes(sit)
+const held = { melee: 'bat', thrown: 'grenade', hands: 'pistol', cover: 'rifle', gun: 'smg' }[sit] || 'pistol'
+const num = (o) => ({ ids: Object.keys(o), get: (id) => o[id] })
+const fake = window.fake = {
+  state: 'playing', net: null, input: { down: new Set(), pressed: new Set() }, timeScale: 1, picks: [],
+  player: { alive: true, seat: 0, aiming: false, pos: { x: 0, y: 0, z: 0, clone() { return { ...this, set() { return this } } } }, vehicle: inCar ? { kind: sit === 'police' ? 'car' : sit, beacon: sit === 'police', sirenOn: true, signal: 1, carId: sit } : null },
+  local: {
+    cash: 12450, handsFull: sit === 'hands', frozen: false, gun: { away: false, quietT: 9 }, cover: { on: sit === 'cover' },
+    inv: {
+      current: held, items: { fist: { clip: 0 }, bat: { clip: 0 }, pistol: { clip: 9, reserve: 120 }, smg: { clip: 24, reserve: 180 }, rifle: { clip: 30, reserve: 90 }, grenade: { clip: 3 }, molotov: { clip: 1 } },
+      has(id) { return id in this.items }, canReload: () => true, select(id) { this.current = id; fake.picks.push(id); return true },
+    },
+  },
+  cam: { viewYaw: 0 }, world: { raycast: () => ({}) }, jobs: { kindFor: () => 'taxi', guide: {}, toggle() { fake.picks.push('job') } }, audio: { radio: {} }, economy: { day: 4, bank: { n: 81200 } },
+  skills: num({ stamina: 0.62, strength: 0.31, shooting: 0.48, driving: 0.87, flying: 0.05, stealth: 0.2 }),
+  stats: num({ time: 15120, walked: 14200, driven: 96400, sailed: 2100, flown: 0, earned: 128400, spent: 64250, shots: 900, hits: 371, wasted: 6, busted: 2 }),
+}
+ui.connect(fake)
+if (on('old')) localStorage.setItem('nv.save.1.old', JSON.stringify({ world: { day: 2, clock: '09:15' }, economy: { cash: 3120 } }))
 
 const miss = missingKeys()
 if (miss.en.length || miss.nl.length) console.error('Missing translations', JSON.stringify(miss))
@@ -127,6 +155,10 @@ function openPanel(kind) {
   const onClose = () => window.events.push(['panelClosed'])
   if (kind === 'panel') ui.menuPanel.open({ title: 'Ammu-Vice', subtitle: 'Ocean Drive, open all night', cash: state.cash, items: goods, onPick: buy(goods), onClose })
   if (kind === 'panelgrid') ui.menuPanel.open({ title: 'Palm Garage', subtitle: 'Cheetah Spider', cash: state.cash, items: garage, columns: 4, onPick: buy(garage), onClose })
+  if (kind === 'panelfield') ui.menuPanel.open({ title: 'Number plate', subtitle: 'Cheetah Spider', cash: state.cash, onPick: (id) => window.events.push(['pick', id]), onClose, items: [
+    { id: 'own', label: 'Your own plate', detail: 'Up to eight letters and digits', price: 500, icon: 'car', input: { value: 'VICE 86', max: 8, upper: true, onSubmit: (text) => window.events.push(['plate', text]) } },
+    ...goods.slice(0, 3)] })
+  if (kind === 'panellong') ui.menuPanel.open({ title: 'Ammu-Vice', cash: state.cash, columns: 1, items: [...goods, ...garage].map((g, i) => ({ ...g, id: 'l' + i })), onPick: (id) => window.events.push(['pick', id]), onClose })
   if (kind === 'dialogue') {
     ui.menuPanel.open({ title: 'Carmen', subtitle: 'You are late. Did you bring the money?', onPick: (id) => { window.events.push(['pick', id]); ui.menuPanel.close() }, onClose, items: [
       { id: 'yes', label: 'All of it, count it yourself.' }, { id: 'half', label: 'Half now, half when the boat is loaded.', detail: 'She will remember this' }, { id: 'no', label: 'There was a problem at the marina.' },
@@ -171,6 +203,11 @@ function blips() {
   ]
 }
 
+if (q.get('weapon')) state.weapon = { id: q.get('weapon'), name: q.get('weapon'), clip: 3, reserve: null }
+if (on('areas')) {
+  ui.minimap.addArea({ x: 260, z: 180, r: 140, colour: ['#ff3b4e', '#4d8dff'] })
+  ui.minimap.addArea({ polygon: [{ x: -700, z: -500 }, { x: -200, z: -500 }, { x: -100, z: 100 }, { x: -700, z: 60 }], colour: '#c07bff', land: true, label: 'Sharks' })
+}
 let t0 = performance.now()
 let frames = 0
 let cost = 0
@@ -178,7 +215,8 @@ function frame(now) {
   const t = on('still') ? 3 : (now - t0) / 1000
   state.speedKmh = car ? 96 + Math.sin(t / 2) * 60 : 0
   state.spread = 0.25 + Math.sin(t * 3) * 0.15
-  state.objective.timer = Math.max(0, 222 - t)
+  state.objective.timer = on('up') ? 4 : Math.max(0, 222 - t)
+  state.objective.timerUp = on('up')
   const a = performance.now()
   ui.hud.update(state)
   ui.minimap.update({ x: 240 + Math.sin(t / 6) * 20, z: 160, heading: 0.7 + Math.sin(t / 4) * 0.5, blips: blips() })
@@ -237,6 +275,7 @@ switch (screenName) {
       if (screenName === 'messages') ui.phone.cells[0].click()
       if (screenName === 'phonepanel') openPanel('dialogue')
     })
+    if (on('wheel')) later(() => ui.wheel.open())
     if (screenName === 'cinema') { ui.hud.letterbox(true); ui.hud.subtitle('Carmen', 'This city runs on neon and favours. You owe me both, and I am collecting tonight.', 60) }
     if (screenName === 'fade') { ui.hud.fade(true, 0); ui.hud.subtitle('Sonny', 'Give me a second, the lights are out.', 60) }
     if (on('subtitle')) ui.hud.subtitle('Dex', 'Take the next left. No, the other left. There is a blockade on the bridge and they have a helicopter.', 60)

@@ -1,6 +1,6 @@
 import { h, svg, clear, clamp, fmtTime, tx, money } from './dom.js'
 import { t, getLang } from './i18n.js'
-import { icon, weaponIcon } from './icons.js'
+import { icon, weaponIcon, weaponKind } from './icons.js'
 
 const GAUGE = 2 * Math.PI * 52 * 0.7
 const TOP_SPEED = 220
@@ -32,6 +32,7 @@ export class Hud {
     this.maxClip = Object.create(null)
     this.banners = []
     this.chatOpen = false
+    this.zoneName = null
 
     this.vig = h('div.vig')
     this.dmg = h('div.dmg')
@@ -180,7 +181,8 @@ export class Hud {
     if (this._ch('clock', s.clock)) { this.clock.textContent = s.clock || ''; this.ui.phone.setClock(s.clock) }
     this._weather(s)
     this._body(s)
-    if (this._ch('zone', s.zone)) this.zone.textContent = s.zone || ''
+    const zone = this.zoneName ?? s.zone
+    if (this._ch('zone', zone)) this.zone.textContent = zone || ''
 
     this._weapon(s.weapon)
     this._vehicle(s)
@@ -189,6 +191,7 @@ export class Hud {
     const gps = Number.isFinite(s.gps) ? (s.gps < 1000 ? Math.round(s.gps / 10) * 10 : Math.round(s.gps / 100) * 100) : null
     if (this._ch('gps', gps)) this._gps(gps)
     this._objective(s.objective)
+    this.ui.link.tick()
     this._teams(s.teams)
 
     if (this.crossOn !== false) {
@@ -263,12 +266,15 @@ export class Hud {
     }
     if (!w) return
     const clip = Number.isFinite(w.clip) ? w.clip : null
-    const res = Number.isFinite(w.reserve) ? w.reserve : null
+    const res = Number.isFinite(w.reserve) && !/^(grenade|molotov)$/.test(w.id) ? w.reserve : null
     const max = (this.maxClip[w.id] = Math.max(this.maxClip[w.id] || 0, clip || 0))
-    if (this._ch('clip', clip)) this.clip.textContent = clip ?? ''
+    const kind = weaponKind(w.id, w.name)
+    const thrown = kind === 'grenade' || kind === 'molotov'
+    if (this._ch('thrown', thrown)) { this.weapon.classList.toggle('nv-thrown', thrown); this.c.clip = NaN }
+    if (this._ch('clip', clip)) this.clip.textContent = clip === null ? '' : thrown ? '×' + clip : clip
     if (this._ch('res', res)) this.reserve.textContent = res === null ? '' : res
     if (this._ch('noammo', clip === null)) this.ammo.hidden = clip === null
-    if (this._ch('lowammo', clip !== null && clip <= max * 0.25)) this.weapon.classList.toggle('nv-low', this.c.lowammo)
+    if (this._ch('lowammo', clip !== null && (thrown ? clip < 2 : clip <= max * 0.25))) this.weapon.classList.toggle('nv-low', this.c.lowammo)
   }
 
   _vehicle(s) {
@@ -430,10 +436,10 @@ export class Hud {
     const note = !isNum && o.progress ? String(o.progress) : ''
     if (this._ch('onote', note)) { this.objNote.textContent = note; this.objNote.hidden = !note }
     const tm = o.timer === null || o.timer === undefined ? '' : fmtTime(o.timer)
-    if (this._ch('otimer', tm)) {
+    if (this._ch('otimer', tm + (o.timerUp ? '+' : ''))) {
       this.objTimer.textContent = tm
       this.objTimer.hidden = !tm
-      this.objTimer.classList.toggle('nv-hurry', typeof o.timer === 'number' && o.timer <= 10)
+      this.objTimer.classList.toggle('nv-hurry', !o.timerUp && typeof o.timer === 'number' && o.timer <= 10)
     }
   }
 
@@ -574,7 +580,17 @@ export class Hud {
     }
   }
 
-  zoneChanged(name) {
+  // Name of a place inside an area (a shop, a flat); null gives the word back to the game.
+  setZone(name) {
+    const v = name || null
+    if (v === this.zoneName) return
+    this.zoneName = v
+    if (v) this._zflash(v)
+  }
+
+  zoneChanged(name) { if (!this.zoneName) this._zflash(name) }
+
+  _zflash(name) {
     clear(this.zflash)
     if (name) this.zflash.append(h('span', null, name))
   }

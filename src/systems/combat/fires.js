@@ -40,7 +40,7 @@ export class Fires {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const f = this.list[i]
       f.t += dt
-      if (f.called && !f.out) f.life = Math.min(55, Math.max(f.life, f.t + 4))
+      if (f.called && !f.out) f.life = Math.max(f.life, Math.min(55, f.t + 4))
       const h = f.heat
       if (f.t > 0.5 && h <= 0) { f.snd?.stop?.(); this.list.splice(i, 1); this.byId.delete(f.id); continue }
       if (g.isHost && (f.tick -= dt) <= 0) { f.tick = 0.4; if (h > 0.3) this._burn(f) }

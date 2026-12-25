@@ -45,7 +45,7 @@ await A.waitForTimeout(3000)
 console.log('after guest kills: host', JSON.stringify(await st(A)))
 console.log('guest', JSON.stringify(await st(B)))
 // guest gets in a car and drives; host should see it move with the guest inside
-const car = await B.evaluate(() => { const g = window.__nv.game; const v = g.vehicles.list.find(v => v.settled && !v.rail && !v.controller && !v.driver && !v.wrecked && !v.locked && (v.kind || "car") === "car"); if (!v) return null; const p = g.player.pos.clone(); v.exitPoint(0, p); g.local.teleport(p.x, p.y + 0.5, p.z, v.yaw); return v.id })
+const car = await B.evaluate(() => { const g = window.__nv.game; const v = g.vehicles.list.find(v => !v.rail && !v.controller && !v.driver && !v.wrecked && !v.locked && (v.kind || "car") === "car"); if (!v) return null; const p = g.player.pos.clone(); v.exitPoint(0, p); g.local.teleport(p.x, p.y + 0.5, p.z, v.yaw); return v.id })
 await B.waitForTimeout(1200)
 await B.evaluate(() => window.__nv.input.pressed.add('enterExit'))
 await B.waitForTimeout(600)

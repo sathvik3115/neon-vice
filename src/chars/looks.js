@@ -1,3 +1,5 @@
+import { castLook } from './cast.js'
+
 export const KINDS = ['player', 'civilian', 'tourist', 'gang_a', 'gang_b', 'guard', 'cop', 'dealer']
 
 export function rng(seed) {
@@ -31,6 +33,7 @@ const TROUSER = [0xf3ead8, 0x2f3a56, 0xcdb48c, 0x4a4f5c, 0xe9e9ee, 0x7a5a42]
 const SHOE = [0xf7f7f5, 0x6b3b22, 0x22242c, 0xe8d9b8]
 
 export function randomLook(seed = 0, kind = 'civilian') {
+  if (kind.startsWith?.('cast:')) { const l = castLook(kind.slice(5)); if (l) return l; kind = 'civilian' }
   const r = rng(hashSeed(`${kind}:${seed}`))
   const pick = (a) => a[Math.floor(r() * a.length)]
   const chance = (p) => r() < p

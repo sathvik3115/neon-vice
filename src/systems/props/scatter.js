@@ -22,7 +22,8 @@ const FRUIT = [0xff9a2e, 0xe23b2e, 0x8ccf3c, 0xffd23f], CANS = [0xe23b2e, 0x2f7f
 export const MAX = 60
 
 // [{ kind, x, z, yaw, up (above the ground), tint }]
-export function scatter(grid, chunk) {
+// a generator: it stops every so many places, so that the planning can be spread over frames
+export function* scatter(grid, chunk) {
   const { cx, cz } = chunk, out = [], x0 = cx * CHUNK, z0 = cz * CHUNK, r = seeded('props', cx, cz)
   const where = districtAt(grid.nav, x0 + CHUNK / 2, z0 + CHUNK / 2), table = TABLE[where] || TABLE.suburb
   const marks = []
@@ -51,7 +52,9 @@ export function scatter(grid, chunk) {
   const N = CHUNK / 2 - 2, order = []
   for (let i = 0; i < N * N; i++) order.push(i)
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t }
+  let n = 0
   for (const o of order) {
+    if (++n % 24 === 0) yield
     if (out.length > MAX - 8) break
     const x = x0 + 3 + (o % N) * 2, z = z0 + 3 + Math.floor(o / N) * 2, k = grid.baseAt(x, z)
     if (k === G.none || k === G.road || k === G.crossing || k === G.sand) continue

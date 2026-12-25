@@ -1,0 +1,79 @@
+// Turns what happens in the game into sound, so that no other system has to know the names. Every machine listens for itself.
+// The parts live in soundscape/: fight.js (bullets, blows, grenades), cars.js (damage, alarms, services), city.js (rooms,
+// crowds, gangs, world events). game.audio does the playing.
+import { addStrings, t } from '../ui/i18n.js'
+import { Fight } from './soundscape/fight.js'
+import { Cars } from './soundscape/cars.js'
+import { City } from './soundscape/city.js'
+
+addStrings('en', { 'audio.police': 'Police radio', 'audio.ambulance': 'Ambulance radio', 'audio.fire': 'Fire brigade radio' })
+addStrings('nl', { 'audio.police': 'Politieradio', 'audio.ambulance': 'Ambulanceradio', 'audio.fire': 'Brandweerradio' })
+const LABELS = { get police() { return t('audio.police') }, get ambulance() { return t('audio.ambulance') }, get fire() { return t('audio.fire') } }
+
+export default class Soundscape {
+  static id = 'soundscape'
+  static order = 96
+
+  constructor(game) {
+    this.game = game
+    this.parts = [new Fight(this), new Cars(this), new City(this)]
+    this.offs = []; this.later = []; this.on = false; this.ms = 0
+    this.onKey = (e) => this._key(e)
+  }
+
+  start() {
+    if (this.on) this.stop()
+    const g = this.game, on = (n, f) => this.offs.push(g.events.on(n, (e) => { if (!this.on) return; try { f(e || {}) } catch (err) { this._oops(n, err) } }))
+    this.on = true; this.lap = 0
+    g.audio?.radio?.setLabels?.(LABELS)
+    addEventListener('keydown', this.onKey)
+    for (const p of this.parts) p.start(on)
+    const mine = (e) => !e.by || e.by === g.player
+    // these systems play an older sound in the same breath; it makes way
+    on('jobDone', (e) => { if (mine(e)) this.swap('levelUp', 'jobLevel') })
+    on('packageFound', (e) => { if (mine(e) && e.n !== e.of) this.swap('collectible', 'packageFound') })
+    on('jumpDone', (e) => { if (mine(e)) this.swap('levelUp', 'uniqueJump') })
+    on('raceFinished', (e) => { if (!mine(e) || e.time == null) return; const won = e.pos === 1 || (e.trial && e.best); this.swap(won ? 'missionPassed' : 'levelUp', won ? 'raceWin' : 'raceFinish'); if (won) this.play('crowdCheer', { volume: 0.7 }) })
+    on('cash', (e) => { if (e.amount >= 1000) this.after(0, () => g.audio?.swap?.('cash', 'cashIn', { must: true })) })
+    on('playerDied', (e) => { if (e.actor === g.player) this.play('wasted') })
+    on('busted', (e) => { if (e.actor && e.actor !== g.player) this.play('cuffs', { pos: e.actor.pos }) })
+  }
+
+  stop() {
+    if (!this.on) return
+    this.on = false
+    removeEventListener('keydown', this.onKey)
+    for (const f of this.offs.splice(0)) f?.()
+    this.later.length = 0
+    for (const p of this.parts) p.stop()
+    this.game.audio?.setTalking?.(false)
+  }
+
+  play(name, opts) { return this.game.audio?.play(name, opts) }
+  swap(old, name, opts) { return this.game.audio?.swap?.(old, name, opts) }
+  // `seconds` from now; 0 is the next frame
+  after(seconds, fn) { this.later.push([this.game.time + seconds, fn]) }
+  // straight-line metres to the ears
+  away(p) { const c = this.game.camera.position; return Math.hypot(p.x - c.x, (p.y || 0) - c.y, p.z - c.z) }
+  _oops(what, e) { if (!(this.errors ??= new Set()).has(e.message)) { this.errors.add(e.message); console.warn('[soundscape]', what, e) } }
+
+  // square brackets turn the dial both ways; X keeps going forward
+  _key(e) {
+    const g = this.game, d = e.code === 'BracketRight' ? 1 : e.code === 'BracketLeft' ? -1 : 0
+    if (!d || e.repeat || !g.player?.vehicle || g.state !== 'playing' || g.modal?.isOpen || g.ui?.hud?.chatOpen || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return
+    if (d > 0) g.audio?.radio?.next(); else g.audio?.radio?.previous?.()
+  }
+
+  update(dt) {
+    const g = this.game
+    if (!this.on || !g.player) return
+    const t0 = performance.now()
+    if (this.later.length) for (let i = this.later.length - 1; i >= 0; i--) if (g.time >= this.later[i][0]) { const f = this.later.splice(i, 1)[0][1]; try { f() } catch (e) { this._oops('later', e) } }
+    const hud = g.ui?.hud
+    g.audio?.setTalking?.(!!(hud?.talking ?? hud?._subT))
+    const r = g.systems?.get?.('races')?.mine, n = r?.L?.gates?.length
+    if (n && r.L.laps > 1) { const l = Math.floor(r.gate / n); if (l > this.lap && r.gate < n * r.L.laps) this.swap('checkpoint', 'lap'); this.lap = l } else this.lap = 0
+    for (const p of this.parts) try { p.update(dt) } catch (e) { this._oops('update', e) }
+    this.ms += (performance.now() - t0 - this.ms) * 0.02
+  }
+}

@@ -2,6 +2,7 @@
 // keep hours. The crowd (src/systems/peds.js) asks here where a newcomer comes from and where somebody is going.
 // Host only. game.routines: isOpen(placeId | place), hours(placeId), errand(a, p), arrive(kind)
 import { addStrings, t } from '../ui/i18n.js'
+import { Vector3 } from 'three'
 import { hashSeed } from '../chars/looks.js'
 import { HOURS, STAFF, openAt, originsFor, plansFor } from './routines/places.js'
 
@@ -66,7 +67,7 @@ export default class Routines {
     else if (room?.people) {
       // everybody walks to the door; whoever cannot get there from behind the counter stays till nobody looks
       for (const [i, a] of [...room.people.list].entries()) g.npcs.crowd?.later(1 + i * 1.6, () => {
-        const s = a.inn, l = s && a.alive && g.npcs.byId.has(a.id) ? room.local(a.pos, { x: 0, y: 0, z: 0 }) : null
+        const s = a.inn, l = s && a.alive && g.npcs.byId.has(a.id) ? room.local(a.pos, new Vector3()) : null
         if (!l) return
         if (s.sat) room.people._stand(a, s)
         if (!room.grid(l.y).path(l.x, l.z, 0, 0.9)) return

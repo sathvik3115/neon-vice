@@ -101,10 +101,14 @@ export class Debris {
 const WATER = 26
 export class Fountains {
   constructor(game) { this.game = game; this.list = []; this.mat = null }
-  add(x, y, z) {
-    if (this.list.some(f => (f.x - x) ** 2 + (f.z - z) ** 2 < 1)) return
+  _kit() {
     this.mat ||= new THREE.MeshBasicMaterial({ color: 0xd8f2ff, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide })
     this.geo ||= new THREE.CylinderGeometry(0.34, 0.09, 1, 9, 1, true).translate(0, 0.5, 0)
+  }
+  warm() { this._kit(); return [new THREE.Mesh(this.geo, this.mat)] }
+  add(x, y, z) {
+    if (this.list.some(f => (f.x - x) ** 2 + (f.z - z) ** 2 < 1)) return
+    this._kit()
     const m = new THREE.Mesh(this.geo, this.mat), core = new THREE.Mesh(this.geo, this.mat)
     core.scale.set(0.5, 1.12, 0.5); m.add(core); m.position.set(x, y, z)
     this.game.scene.add(m)

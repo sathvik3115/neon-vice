@@ -62,6 +62,16 @@ export function speak(c, out, t, r, who, kind) {
   return at + 0.12
 }
 
+// one held syllable at an exact moment, for chants and crowds that must stay together
+export function syllable(c, out, t, who, v0, v1, len, p0 = 1.2, p1 = p0) {
+  const amp = gain(c, 0, out), src = c.createOscillator(), dull = filter(c, 'lowpass', 2100, 0.4)
+  src.type = 'sawtooth'; src.connect(dull)
+  src.frequency.setValueAtTime(who.f0 * p0 * 0.94, t); src.frequency.linearRampToValueAtTime(who.f0 * p0, t + 0.04); src.frequency.linearRampToValueAtTime(who.f0 * p1, t + len)
+  for (const [i, g] of [2.4, 1.7, 0.9].entries()) { const b = filter(c, 'bandpass', V[v0][i] * who.size, [6, 9, 11][i], gain(c, g, amp)); dull.connect(b); b.frequency.setValueAtTime(V[v0][i] * who.size, t); b.frequency.linearRampToValueAtTime(V[v1][i] * who.size, t + len * 0.8) }
+  amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(1, t + 0.035); amp.gain.setValueAtTime(1, t + len * 0.65); amp.gain.linearRampToValueAtTime(0, t + len)
+  src.start(t); src.stop(t + len + 0.02)
+}
+
 function whistle(c, out, t, r) {
   const wolf = r() < 0.5, pts = wolf ? [[0, 1050], [0.3, 2350], [0.42, 1150], [0.58, 1900], [0.95, 820]] : [[0, 1900], [0.12, 2150], [0.2, 1500], [0.5, 1720], [0.62, 1680]]
   const o = c.createOscillator(), g = gain(c, 0, out), end = pts[pts.length - 1][0]

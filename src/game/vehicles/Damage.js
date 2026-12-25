@@ -1,7 +1,7 @@
 // Damage of one vehicle: dents by zone, glass, lamps, tyres, hanging and lost parts, engine heat and fire.
 // The machine that simulates the vehicle decides; `pack` travels to the others, who only show it.
 import * as THREE from 'three'
-import { setCarDamage, repairCar, carImpactZone, carHitDetail, carSmokePoint, detachCarPart, carParts } from '../../vehicles/CarModels.js'
+import { setCarDamage, repairCar, carImpactZone, carHitDetail, carSmokePoint, detachCarPart, carParts, carBending } from '../../vehicles/CarModels.js'
 import { Holes } from './Holes.js'
 
 export const ZONES = ['front', 'rear', 'left', 'right', 'roof']
@@ -24,6 +24,7 @@ export class Damage {
     this.lamps = 0; this.tyres = 0; this.gone = 0; this.loose = 0
     this.heat = 0; this.fire = 0; this.dirty = false; this.burnt = false
     this.flat = 0; this.pull = 0
+    this.waiting = false
     this.off = 0          // parts taken off this machine's model
   }
 
@@ -138,8 +139,11 @@ export class Damage {
       lamps: { hl: !!(L & 1), hr: !!(L & 2), tl: !!(L & 4), tr: !!(L & 8) }, tyres: [!!(T & 1), !!(T & 2), !!(T & 4), !!(T & 8)],
     })
     v.rebase()
-    this._parts()
+    if (carBending(v.vis)) this.waiting = true; else this._parts()
   }
+
+  // the new shape has arrived: what came off can fly now
+  bent() { if (carBending(this.v.vis)) return; this.waiting = false; this._parts() }
 
   _parts() {
     const v = this.v, names = v.def.partNames

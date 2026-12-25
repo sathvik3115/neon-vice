@@ -37,6 +37,8 @@ export class MenuScreen {
       controls: item('controls', 'menu.controls', null, () => this.sub.open('controls', 'controls.title')),
     }
     this.items.continue.hidden = true
+    this.oldLabel = h('span')
+    this.old = h('button.mold', { type: 'button', hidden: true, on: { click: () => this._continueOld() } }, icon('back'), this.oldLabel)
     this.status = h('div.status', { role: 'status', 'aria-live': 'polite' })
 
     this.el = h('div.screen.menu', { hidden: true },
@@ -44,13 +46,13 @@ export class MenuScreen {
         h('div.brand', null, h('h1.logo', { t: 'app.logo' }), h('p.tag', { t: 'app.tagline' })),
         h('label.namerow', null, h('span', { t: 'menu.name' }), this.name),
         h('nav.mlist', null,
-          this.items.continue, this.items.solo, this.items.host, this.items.join, this.joinRow,
+          this.items.continue, this.old, this.items.solo, this.items.host, this.items.join, this.joinRow,
           h('div.mpair', null, this.items.settings, this.items.controls)),
         this.status),
       this.sub.el)
   }
 
-  show() { this.el.hidden = false }
+  show() { this.el.hidden = false; this._paintOld() }
 
   hide() {
     this._commitName()
@@ -60,7 +62,7 @@ export class MenuScreen {
 
   back() { return this.sub.close() }
 
-  relang() { this.sub.relang() }
+  relang() { this.sub.relang(); this._paintOld() }
 
   setMissions(m) {
     this.missions = m.filter((x) => !x.modes || !x.modes.length || x.modes.includes('solo') || !m.some((y) => y.modes?.includes('solo')))
@@ -73,6 +75,18 @@ export class MenuScreen {
     this.items.solo.classList.toggle('nv-first', !available)
     const small = c.querySelector('small')
     if (label) { small.removeAttribute('data-nv-t'); small.textContent = label } else tx(small, 'menu.continueHint')
+    this._paintOld()
+  }
+
+  // The game from before the newest one, when the save system kept it.
+  _paintOld() {
+    const o = this.items.continue.hidden ? null : this.ui.link.oldSave()
+    this.old.hidden = !o
+    if (o) tx(this.oldLabel, 'menu.previous', { day: o.day, clock: o.clock, cash: '$' + this.ui.number(o.cash) })
+  }
+
+  _continueOld() {
+    if (this.ui.link.swapSaves()) this._continue()
   }
 
   _continue() {
@@ -97,7 +111,7 @@ export class MenuScreen {
     const list = h('div.mcards')
     const card = (id, title, desc) => h('button.mcard', { type: 'button', on: { click: () => this._playSolo(id) } }, title, desc, h('i.go', null, icon('play')))
     if (!own) list.append(card(null, h('b', { t: 'menu.freeRoam' }), h('span', { t: 'menu.freeRoamDesc' })))
-    for (const m of this.missions) list.append(card(m.id, h('b', null, m.name), h('span', null, m.desc || '')))
+    for (const m of this.missions) list.append(card(m.id, h('b', null, this.ui.label('mission', m)), h('span', null, this.ui.label('mission', m, 'desc'))))
     this.sub.open('solo', 'menu.chooseMission', list)
   }
 

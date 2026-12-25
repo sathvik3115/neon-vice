@@ -23,7 +23,7 @@ const SITS = [null, 'bench', 'chair', 'ground', 'stool', 'lie']
 // height of the seat surface; the rig's origin is on it while seated
 export const SEAT_H = { bench: 0.5, chair: 0.5, stool: 0.78 }
 const _x = new THREE.Vector3(1, 0, 0), _flat = new THREE.Quaternion().setFromAxisAngle(_x, -Math.PI / 2)
-const _g = {}, _fwd = new THREE.Vector3()
+const _g = {}, _view = new THREE.Frustum(), _vm = new THREE.Matrix4(), _ball = new THREE.Sphere(new THREE.Vector3(), 2.6)
 const lookFor = (kind, seed) => FACTIONS[kind] ? dressGang(kind, seed) : ARCHETYPES[kind] ? dress(kind, seed) : randomLook(seed, kind)
 
 // The list of everybody who is not a player, with the shooting AI for gangs and police. The minds of pedestrians
@@ -172,10 +172,16 @@ export class NPCs {
     const g = this.game, ai = a.ai
     ai.pathT = (ai.pathT || 0) - dt
     const end = ai.path && ai.path[ai.path.length - 1]
-    if (!ai.path || ai.pathT <= 0 || (end && Math.hypot(end.x - tx, end.z - tz) > 14)) {
-      ai.path = g.nav.path(a.pos.x, a.pos.z, tx, tz)
-      ai.pathI = 1
-      ai.pathT = 2.5 + Math.random() * 1.5
+    if (this._pathAt !== g.time) { this._pathAt = g.time; this._searched = 0 }
+    if ((!ai.path && !(ai.pathT > 0)) || ai.pathT <= 0 || (end && Math.hypot(end.x - tx, end.z - tz) > 14)) {
+      // one search a frame; whoever comes too late walks on as before and asks again next time
+      if (this._searched) ai.pathT = 0
+      else {
+        this._searched = 1
+        ai.path = g.nav.path(a.pos.x, a.pos.z, tx, tz)
+        ai.pathI = 1
+        ai.pathT = 2.5 + Math.random() * 1.5
+      }
     }
     let wx = tx, wz = tz
     if (ai.path && ai.pathI < ai.path.length) {
@@ -363,13 +369,14 @@ export class NPCs {
     } else {
       for (const a of this.list) a.interpolate(dt)
     }
-    if (cam) cam.getWorldDirection(_fwd)
+    if (cam) _view.setFromProjectionMatrix(_vm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
     for (const a of this.list) {
-      // people behind the camera are posed every fourth frame
-      if (cam && a.kind === 'ped' && a.alive && !a.vehicle && !a.downT) {
-        const x = a.pos.x - cam.position.x, z = a.pos.z - cam.position.z
+      // people out of view are posed every fourth frame, the ones at the edge of the next detail level every other
+      if (cam && a.alive && !a.vehicle && !a.downT && !a.vis.ragdollActive) {
         a._late = (a._late || 0) + dt
-        if (x * _fwd.x + z * _fwd.z < -5 && (a._turn = (a._turn || 0) + 1) & 3 && a._late < 0.09) continue
+        _ball.center.set(a.pos.x, a.pos.y + 1, a.pos.z)
+        const late = !_view.intersectsSphere(_ball) ? 3 : a.vis.lod === 2 ? 1 : 0
+        if (late && (a._turn = (a._turn || 0) + 1) & late && a._late < 0.09) continue
       }
       const step = a._late || dt
       a._late = 0

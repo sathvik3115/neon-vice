@@ -100,8 +100,10 @@ export class Actor {
       })
     }
     if (cam) {
-      const d = _v.copy(v.root.position).sub(cam.position).lengthSq()
-      v.setLOD(d < 35 * 35 ? 0 : d < 90 * 90 ? 1 : 2)
+      // a zoomed view counts as standing closer; a little slack keeps people from switching back and forth
+      const d = _v.copy(v.root.position).sub(cam.position).lengthSq() * this.game.zoom, [a, b] = this.game.quality.body, up = v.lod
+      const n = a * (up > 0 ? 0.94 : 1), f = b * (up > 1 ? 0.95 : 1)
+      v.setLOD(d < n * n ? 0 : d < f * f ? 1 : 2)
       v.root.visible = d < 260 * 260
     }
     if (v.root.visible) v.update(dt)

@@ -193,12 +193,18 @@ export class RoadNoise {
   dispose() { for (const s of [this.sq, this.n1, this.n2, this.n3, this.n4, this.n5]) { try { s.stop() } catch (e) { /* already stopped */ } } }
 }
 
-let _siren = null
-export function sirenLoop() {
-  if (_siren) return _siren
-  const n = Math.round(RATE * 1.24), d = new Float32Array(n), f = new Float32Array(n), HI = 960, LO = 720
-  let cycles = 0, y = LO
-  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { y += ((i < n / 2 ? HI : LO) - y) * 0.0016; f[i] = y }
+// pitch over one cycle of each service's siren, u from 0 to 1: a wail, a fast yelp, two tones, and a motor that winds up and down
+const swing = (u) => 0.5 - 0.5 * Math.cos(6.283185 * u)
+const SIREN = {
+  wail: [4.4, 0.0016, (u) => 620 + 830 * Math.pow(swing(u), 0.8)], yelp: [0.4, 0.004, (u) => 640 + 780 * Math.pow(1 - u, 1.4)],
+  hilo: [1.24, 0.0016, (u) => (u < 0.5 ? 960 : 720)], motor: [7, 0.0009, (u) => 250 + 330 * Math.pow(swing(u), 0.6)],
+}
+const sirens = new Map()
+export function sirenLoop(kind = 'hilo') {
+  if (sirens.has(kind)) return sirens.get(kind)
+  const [secs, glide, pitch] = SIREN[kind], n = Math.round(RATE * secs), d = new Float32Array(n), f = new Float32Array(n), growl = kind === 'motor'
+  let cycles = 0, y = pitch(0)
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { y += (pitch(i / n) - y) * glide; f[i] = y }
   for (let i = 0; i < n; i++) cycles += f[i] / RATE
   // whole number of cycles, so the loop point is silent
   const k = Math.round(cycles) / cycles
@@ -206,13 +212,22 @@ export function sirenLoop() {
   for (let i = 0; i < n; i++) {
     ph += (f[i] * k) / RATE
     const a = 6.283185 * (ph % 1)
-    d[i] = Math.tanh((Math.sin(a) + 0.5 * Math.sin(2 * a + 0.4) + 0.42 * Math.sin(3 * a) + 0.2 * Math.sin(5 * a)) * 1.3) * 0.62
+    d[i] = growl ? Math.tanh((Math.sin(a) + 0.7 * Math.sin(2 * a) + 0.55 * Math.sin(3 * a + 0.6) + 0.3 * Math.sin(4 * a)) * 1.5) * 0.66 : Math.tanh((Math.sin(a) + 0.5 * Math.sin(2 * a + 0.4) + 0.42 * Math.sin(3 * a) + 0.2 * Math.sin(5 * a)) * 1.3) * 0.62
   }
-  return (_siren = makeBuffer(d))
+  const b = makeBuffer(d)
+  sirens.set(kind, b)
+  return b
+}
+// which channel and which siren belong to a vehicle; null for everybody else
+export const serviceOf = (v) => {
+  const id = v?.carId || v?.def?.id || ''
+  if (id === 'ambulance') return 'ambulance'
+  if (id === 'firetruck') return 'fire'
+  return v?.beacon || v?.def?.police || id === 'police' || id === 'swat' ? 'police' : null
 }
 
 // heavy tables to build ahead of time, one per step
-export const WARM = [squeal, sirenLoop, ...Object.keys(PROFILES).map((k) => () => { engineLoop(k, true); engineLoop(k, false) })]
+export const WARM = [squeal, ...Object.keys(SIREN).map((k) => () => sirenLoop(k)), ...Object.keys(PROFILES).map((k) => () => { engineLoop(k, true); engineLoop(k, false) })]
 
 // moving loop with its own filter and pan; `place` is fed by the listener maths in Audio.js
 export class Emitter {
@@ -238,7 +253,13 @@ export class TyreWash {
 }
 
 export class SirenVoice extends Emitter {
-  constructor(ctx, out, i) { super(ctx, out); this.src = source(ctx, sirenLoop(), this.input, i * 0.31); this.rate = new Glide(this.src.playbackRate, 1); this.tune = 1 + i * 0.017 }
+  constructor(ctx, out, i) { super(ctx, out); this.n = i; this.tune = 1 + i * 0.017; this.kind = null; this.set('wail') }
+  set(kind) {
+    if (kind === this.kind) return
+    this.kind = kind
+    if (this.src) { try { this.src.stop() } catch (e) { /* already stopped */ } this.src.disconnect() }
+    this.src = source(this.ctx, sirenLoop(kind), this.input, (this.n * 0.31) % SIREN[kind][0]); this.rate = new Glide(this.src.playbackRate, 1)
+  }
   dispose() { try { this.src.stop() } catch (e) { /* already stopped */ } super.dispose() }
 }
 

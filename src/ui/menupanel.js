@@ -22,7 +22,7 @@ export class MenuPanel {
         h('button.iconbtn', { type: 'button', aria: 'common.close', on: { click: () => this.close() } }, icon('close'))),
       this.list,
       h('footer.mpfoot', null, this.note, h('span.keyhelp', null, h('span', null, h('kbd', { t: 'controls.key.enter' }), h('span', { t: 'panel.pick' })), h('span', null, h('kbd', { t: 'controls.key.esc' }), h('span', { t: 'common.close' })))))
-    this.el.addEventListener('mousedown', (e) => e.preventDefault())
+    this.el.addEventListener('mousedown', (e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault() })
     this.layer = {
       el: this.el,
       move: (dx, dy) => this._select(step(this.sel, dx, dy, this.items.length, this.cols)),
@@ -32,6 +32,7 @@ export class MenuPanel {
       selected: () => this.rows[this.sel],
     }
     this.rows = []
+    this.drafts = new Map()
   }
 
   open(o) {
@@ -49,6 +50,7 @@ export class MenuPanel {
     this.el.setAttribute('aria-label', o.title || '')
     this.note.textContent = ''
     this.sel = -1
+    this.drafts.clear()
     this.el.hidden = false
     this.el.classList.remove('nv-in')
     void this.el.offsetWidth
@@ -73,10 +75,12 @@ export class MenuPanel {
       if (more.subtitle !== undefined) { this.subtitle.textContent = more.subtitle; this.subtitle.hidden = !more.subtitle }
     }
     const top = this.list.scrollTop
+    const typing = this._typing ? id : null
     this._render()
     this.list.scrollTop = top
     const at = this.items.findIndex((i) => i.id === id)
     this._select(at >= 0 ? at : Math.min(this.sel, this.items.length - 1))
+    if (typing !== null && at >= 0) this.rows[at].querySelector('input')?.focus({ preventScroll: true })
   }
 
   // The HUD reports cash changes, so prices recolour right after a purchase.
@@ -102,6 +106,8 @@ export class MenuPanel {
 
   _poor(it) { return this.money !== null && !it.owned && it.price > this.money }
 
+  get _typing() { return document.activeElement instanceof HTMLInputElement && this.el.contains(document.activeElement) }
+
   _render() {
     this.cash.hidden = this.money === null
     if (this.money !== null) this.cash.textContent = money(this.money)
@@ -110,10 +116,11 @@ export class MenuPanel {
       const hasPrice = Number.isFinite(it.price)
       const tag = it.owned
         ? h('span.mpown', null, icon('check'), h('span', { t: 'panel.owned' }))
-        : hasPrice && h('b.mpprice' + (this._poor(it) ? '.poor' : ''), null, it.price ? money(it.price) : t('panel.free'))
+        : hasPrice && !it.input && h('b.mpprice' + (this._poor(it) ? '.poor' : ''), null, it.price ? money(it.price) : t('panel.free'))
+      if (it.input) return this._field(it, i)
       const row = h('button.mpitem' + (it.disabled ? '.off' : '') + (it.owned ? '.owned' : ''), {
         type: 'button', role: 'option', 'aria-disabled': it.disabled ? 'true' : null,
-        on: { click: () => { this._select(i); this._pick(i) }, pointermove: (e) => { if (e.pointerType === 'mouse' && this.sel !== i) this._select(i, false) } },
+        on: { click: () => { this._select(i); this._pick(i) }, pointermove: (e) => { if (e.pointerType === 'mouse' && this.sel !== i && !this._typing) this._select(i, false) } },
       },
       it.icon && h('i.mpicon', null, itemIcon(it.icon), it.disabled && h('u', null, icon('lock'))),
       h('span.mptext', null, h('b', null, it.label), it.detail && h('small', null, it.detail)), tag)
@@ -121,6 +128,42 @@ export class MenuPanel {
       return row
     })
     if (!this.items.length) this.list.append(h('p.none', { t: 'panel.empty' }))
+  }
+
+  // A row to type in: item.input = { value, max, placeholder, upper, strip (RegExp of what is not allowed), onSubmit(text) }. Enter or the button hands the text over;
+  // without onSubmit it goes to onPick(id, text).
+  _field(it, i) {
+    const f = it.input
+    const poor = this._poor(it)
+    const inp = h('input.input.mpfield', {
+      type: 'text', maxlength: f.max || 24, placeholder: f.placeholder || '', 'aria-label': it.label, spellcheck: 'false', autocomplete: 'off', autocapitalize: f.upper ? 'characters' : 'sentences', enterkeyhint: 'done',
+      on: {
+        input: () => { if (f.upper || f.strip) { const at = inp.selectionStart; const was = inp.value; const now = (f.upper ? was.toUpperCase() : was).replace(f.strip || /$^/, ''); if (now !== was) { inp.value = now; inp.setSelectionRange(at + now.length - was.length, at + now.length - was.length) } } this.drafts.set(it.id, inp.value); this._say('') },
+        focus: () => { if (this.sel !== i) { this.rows[this.sel]?.classList.remove('nv-sel'); this.sel = i; row.classList.add('nv-sel') } },
+        keydown: (e) => {
+          if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); row.focus({ preventScroll: true }) } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); this.layer.move(0, e.key === 'ArrowUp' ? -1 : 1) }
+        },
+      },
+    })
+    inp.value = this.drafts.get(it.id) ?? f.value ?? ''
+    const send = () => {
+      const text = inp.value.trim()
+      if (!text || it.disabled || poor) {
+        row.animate(SHAKE, 260)
+        this._say(it.disabled ? 'panel.locked' : text ? 'panel.poor' : 'panel.type')
+        return
+      }
+      this.drafts.delete(it.id)
+      if (f.onSubmit) f.onSubmit(text)
+      else this.o?.onPick?.(it.id, text)
+      if (this.isOpen) this.update()
+    }
+    const row = h('div.mpitem.mpinput' + (it.disabled ? '.off' : ''), { role: 'group', tabindex: -1, 'aria-label': it.label },
+      it.icon && h('i.mpicon', null, itemIcon(it.icon)),
+      h('span.mptext', null, h('b', null, it.label), it.detail && h('small', null, it.detail), inp),
+      h('button.btn.primary.mpok' + (poor ? '.poor' : ''), { type: 'button', on: { click: send } }, Number.isFinite(it.price) ? h('span', null, money(it.price)) : h('span', { t: 'panel.ok' })))
+    this.list.append(row)
+    return row
   }
 
   _select(i, scroll = true) {
@@ -139,6 +182,7 @@ export class MenuPanel {
   _pick(i) {
     const it = this.items[i]
     if (!it) return
+    if (it.input) { const f = this.rows[i].querySelector('input'); f.focus({ preventScroll: true }); f.select(); return }
     if (it.disabled || this._poor(it)) {
       this.rows[i].animate(SHAKE, 260)
       this._say(it.disabled ? 'panel.locked' : 'panel.poor')

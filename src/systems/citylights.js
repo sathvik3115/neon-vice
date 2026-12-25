@@ -114,7 +114,7 @@ export default class CityLights {
     this.posts.count = 0
     this.posts.frustumCulled = false
     this.posts.castShadow = g.quality.shadows > 0
-    scene.add(this.posts)
+    g.renderer.instances.add(scene, this.posts, { far: 400, reach: 60 })
     this._postAt = new THREE.Vector3(1e9, 0, 0)
 
     if (this.beacon) {
@@ -145,7 +145,7 @@ export default class CityLights {
   _uniforms() {
     const g = this.game, u = this.glowU, w = g.sky.wx, cam = g.camera
     u.uOn.value = g.sky.lights
-    u.uScale.value = g.renderer.three.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)))
+    u.uScale.value = g.renderer.height / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)))
     u.uHaze.value = Math.min(1, w.mist + w.rain * 0.45)
     u.uFar.value = g.scene.fog.far * 1.15
     u.uSpin.value = -g.sky.time * 0.55

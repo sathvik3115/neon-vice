@@ -222,12 +222,18 @@ export default class Props {
   _chunkStep() {
     const q = this.queue[0]
     if (!q) return
-    const c = q.c, g = this.game, w = g.world, base = ((c.cx + 64) * 128 + c.cz + 64) * 128
+    const c = q.c, g = this.game, w = g.world
+    if (!g.room('props')) return
+    const base = ((c.cx + 64) * 128 + c.cz + 64) * 128
     if (c.state !== 2 || !c.colliders) { this.queue.shift(); return }
     if (!q.step) {
+      const work = q.work ||= scatter(g.streetlife.grid, c), end = performance.now() + 1
+      let step
+      do step = work.next(); while (!step.done && performance.now() < end)
+      if (!step.done) return
       q.e = { c, defs: new Map(), items: new Map() }
       this.chunks.set(c, q.e)
-      q.plan = scatter(g.streetlife.grid, c)
+      q.plan = step.value
       let n = 0
       for (const it of c.items) {
         const T = TYPES[it.type]
@@ -239,15 +245,14 @@ export default class Props {
       return
     }
     // only the city itself counts as ground, or a stack would depend on what happened to be standing already
-    const all = w.colliders
-    w.colliders = all.filter(c => !c.props)
-    try { this._place(q, base) } finally { w.colliders = all }
+    w.bare = true
+    try { this._place(q, base) } finally { w.bare = false }
     if (q.i >= q.plan.length) this.queue.shift()
   }
 
   _place(q, base) {
-    const g = this.game, w = g.world
-    for (let k = 0; k < 7 && q.i < q.plan.length; k++, q.i++) {
+    const g = this.game, w = g.world, end = performance.now() + 1
+    for (let k = 0; k < 7 && q.i < q.plan.length && performance.now() < end; k++, q.i++) {
       if (q.i >= FURN) { q.i = q.plan.length; break }
       const d = q.plan[q.i], id = base + q.i
       if (d.pane) {
@@ -357,6 +362,7 @@ export default class Props {
   }
   _liftArea(a) { if (a.col) { this.game.world.removeCollider(a.col); a.col.geometry.dispose(); a.col = null } }
   _rebuild() {
+    if (this.stale.size && !this.game.room('hulls', 3)) return
     for (const a of this.stale) {
       this.stale.delete(a)
       this._liftArea(a)
@@ -752,6 +758,9 @@ export default class Props {
       v.vel.x += dx * k; v.vel.z += dz * k; v.active = true; v.idle = 0
     }
   }
+
+  settle() { if (this.on) this._chunkStep(); this.stock.flush(); return !this.on || !this.queue.length }
+  warm() { return this.water.warm() }
 
   // ==== the frame =========================================================================================================
   update(dt) {

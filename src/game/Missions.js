@@ -1,65 +1,65 @@
 import * as THREE from 'three'
 import { MASK } from '../world/Nav.js'
+import { t } from '../ui/i18n.js'
+import './missionTexts.js'
 
-export const MODES = [
-  { id: 'coop', name: 'Co-op', desc: 'One crew working together.' },
-  { id: 'rivals', name: 'Rivals', desc: 'Two crews of up to five. Outscore or outlast the other side.' },
-]
+const label = (id, kind) => ({ id, get name() { return t(`${kind}.${id}.name`) }, get desc() { return t(`${kind}.${id}.desc`) } })
+export const MODES = [label('coop', 'mode'), label('rivals', 'mode')]
 
 // Stage types: goto, kill, collect, deliver, survive. Coordinates are world metres, snapped to open ground at runtime.
 const DEFS = [
   {
-    id: 'freeroam', name: 'Free Roam', tagline: 'Vice City is yours', modes: ['coop', 'rivals'],
-    desc: 'No objectives. Explore the whole city on foot or by car, find weapons and stay ahead of the police.',
+    id: 'freeroam', modes: ['coop', 'rivals'],
     spawn: { x: 676, z: 1000, yaw: 3.14 }, spawnB: { x: 676, z: 760, yaw: 3.14 }, loadout: ['pistol'], stages: [],
     supplies: [[676, 1000, 60], [497, 952, 60], [-571, 305, 70], [-244, -1250, 90], [-1000, 700, 90], [0, 255, 70], [700, -700, 90], [-600, 1000, 90]],
   },
   {
-    id: 'heat', name: 'Ocean Drive Heat', tagline: 'A deal goes bad on the strip', modes: ['coop', 'rivals'],
-    desc: 'Meet the contact, survive the ambush, take the briefcase and get it to the safehouse with the police on your tail.',
+    id: 'heat', modes: ['coop', 'rivals'],
     spawn: { x: 676, z: 1010, yaw: 3.14 }, spawnB: { x: 676, z: 740, yaw: 3.14 }, loadout: ['pistol', 'smg'],
     stages: [
-      { type: 'goto', title: 'The Meet', text: 'Meet the contact at the crossroads behind Ocean Drive', at: [497, 952], r: 14 },
-      { type: 'kill', title: 'Ambush', text: 'It is a set-up. Take out the Sharks', at: [497, 952], spread: 38, enemies: ['pistol', 'pistol', 'pistol', 'smg', 'smg', 'shotgun'], look: 'gang_a' },
-      { type: 'collect', title: 'The Briefcase', text: 'Grab the briefcase the Sharks were guarding', items: [[501, 920]] },
-      { type: 'deliver', title: 'Getaway', text: 'Take the briefcase to the safehouse. The police are coming', at: [356, 1215], r: 10, wanted: 2 },
+      { type: 'goto', at: [497, 952], r: 14 },
+      { type: 'kill', at: [497, 952], spread: 38, enemies: ['pistol', 'pistol', 'pistol', 'smg', 'smg', 'shotgun'], look: 'gang_a' },
+      { type: 'collect', items: [[501, 920]] },
+      { type: 'deliver', at: [356, 1215], r: 10, wanted: 2 },
     ],
     supplies: [[676, 1010, 30], [497, 952, 45]],
   },
   {
-    id: 'runway', name: 'Runway Rumble', tagline: 'Three crates, one airport', modes: ['coop', 'rivals'],
-    desc: 'Drive to Escobar International, lift three guarded crates off the apron, hold the hangar and bring the haul to the docks.',
+    id: 'runway', modes: ['coop', 'rivals'],
     spawn: { x: -600, z: 440, yaw: 3.0 }, spawnB: { x: -670, z: 262, yaw: 3.0 }, loadout: ['pistol', 'smg'], cars: [['stallion', 0], ['regent', 1]],
     stages: [
-      { type: 'goto', title: 'Wheels Up', text: 'Take a car to the airport apron', at: [-870, 640], r: 18 },
-      { type: 'collect', title: 'Lost Luggage', text: 'Collect the three crates. They are guarded', items: [[-1010, 770], [-1191, 472], [-820, 800]], guards: ['pistol', 'smg'], look: 'guard' },
-      { type: 'survive', title: 'Hold the Hangar', text: 'Their back-up is here. Stay alive on the apron by the hangar', at: [-1150, 140], r: 75, time: 75, waves: [['pistol', 'pistol', 'smg'], ['smg', 'smg', 'shotgun'], ['smg', 'rifle', 'rifle', 'shotgun']], look: 'gang_b' },
-      { type: 'goto', title: 'Cash Out', text: 'Bring the haul to the Viceport warehouse', at: [-552, 1085], r: 16, wanted: 1 },
+      { type: 'goto', at: [-870, 640], r: 18 },
+      { type: 'collect', items: [[-1010, 770], [-1191, 472], [-820, 800]], guards: ['pistol', 'smg'], look: 'guard' },
+      { type: 'survive', at: [-1150, 140], r: 75, time: 75, waves: [['pistol', 'pistol', 'smg'], ['smg', 'smg', 'shotgun'], ['smg', 'rifle', 'rifle', 'shotgun']], look: 'gang_b' },
+      { type: 'goto', at: [-552, 1085], r: 16, wanted: 1 },
     ],
     supplies: [[-600, 440, 30], [-1150, 140, 50]],
   },
   {
-    id: 'sting', name: 'Starfish Sting', tagline: 'The boss lives on the island', modes: ['coop', 'rivals'],
-    desc: 'Cross to Starfish Island, storm the estate, take down the boss and his guards, empty the safe and escape across the bridge.',
+    id: 'sting', modes: ['coop', 'rivals'],
     spawn: { x: -430, z: 215, yaw: -1.57 }, spawnB: { x: 300, z: 215, yaw: 1.57 }, loadout: ['pistol', 'shotgun'], cars: [['belmonte', 0], ['riptide', 1]],
     stages: [
-      { type: 'goto', title: 'Island Life', text: 'Cross the bridge to the estate gates', at: [125, 259], r: 14 },
-      { type: 'kill', title: 'House Call', text: 'Take down the boss and his guards', at: [60, 285], spread: 50, enemies: ['pistol', 'pistol', 'smg', 'smg', 'smg', 'shotgun', 'rifle', 'rifle'], boss: 'rifle', look: 'guard' },
-      { type: 'collect', title: 'The Safe', text: 'Take the cash from around the estate', items: [[60, 290], [150, 350], [-105, 360]] },
-      { type: 'goto', title: 'Clean Getaway', text: 'Escape to Ocean Beach before more guards arrive', at: [420, 700], r: 18, wanted: 3 },
+      { type: 'goto', at: [125, 259], r: 14 },
+      { type: 'kill', at: [60, 285], spread: 50, enemies: ['pistol', 'pistol', 'smg', 'smg', 'smg', 'shotgun', 'rifle', 'rifle'], boss: 'rifle', look: 'guard' },
+      { type: 'collect', items: [[60, 290], [150, 350], [-105, 360]] },
+      { type: 'goto', at: [420, 700], r: 18, wanted: 3 },
     ],
     supplies: [[-430, 215, 25], [60, 270, 50]],
   },
   {
-    id: 'lts', name: 'Last Crew Standing', tagline: 'No respawns. One crew walks away', modes: ['coop', 'rivals'], lts: true,
-    desc: 'Two crews, one shrinking zone in Ocean Beach, no respawns. The last crew with someone standing wins. Solo and co-op play against a rival bot crew.',
+    id: 'lts', modes: ['coop', 'rivals'], lts: true,
     spawn: { x: 525, z: 878, yaw: 0 }, spawnB: { x: 480, z: 1097, yaw: Math.PI }, loadout: ['pistol'], center: [500, 985], radius: 230, minRadius: 60, time: 360, stages: [],
   },
 ]
 
-export const MISSIONS = DEFS.map(d => ({ id: d.id, name: d.name, desc: d.desc, modes: d.modes }))
+// names follow the language of whoever looks at them
+for (const d of DEFS) {
+  for (const k of ['name', 'tagline', 'desc']) Object.defineProperty(d, k, { enumerable: true, get: () => t(`mission.${d.id}.${k}`) })
+  d.stages.forEach((s, i) => { for (const k of ['title', 'text']) Object.defineProperty(s, k, { enumerable: true, get: () => t(`mission.${d.id}.${i}.${k}`) }) })
+}
+export const MISSIONS = DEFS.map(d => Object.defineProperty(label(d.id, 'mission'), 'modes', { enumerable: true, value: d.modes }))
 
-const BOT_NAMES = ['Rico', 'Vance', 'Lola', 'Diaz', 'Mercedes', 'Sonny', 'Candy', 'Umberto', 'Pepe', 'Ken']
+const BOT_NAMES = ['Nico', 'Hazel', 'Lola', 'Bruno', 'Marisol', 'Teddy', 'Opal', 'Gus', 'Pilar', 'Wes']
 const _v = new THREE.Vector3()
 
 export function createMission(game, id, mode) {
@@ -178,7 +178,7 @@ class Mission {
     }
     if (st.type === 'kill') {
       this._spawnEnemies(st.at, st.spread, st.enemies, st.look, group)
-      if (st.boss) { const b = this._spawnEnemies(st.at, 8, [st.boss], 'dealer', group, { hp: 260, acc: 1.2, name: 'The Boss' })[0]; if (b) b.boss = true }
+      if (st.boss) { const b = this._spawnEnemies(st.at, 8, [st.boss], 'dealer', group, { hp: 260, acc: 1.2, name: t('match.boss') })[0]; if (b) b.boss = true }
     }
     if (st.type === 'collect') {
       this._items = []
@@ -202,8 +202,8 @@ class Mission {
   _announce(st) {
     this.game.ui.hud.banner(st.title, st.text, 'mission')
     this.game.audio?.play('objective')
-    this.game.net?.broadcast({ t: 'banner', a: st.title, b: st.text, k: 'mission' })
   }
+  _tookIt(name) { this.game.ui.hud.notify(t('match.has', { name: name || t('match.someone') }), 'info') }
 
   _award(team, n = 1) { if (team) this.scores[team] = (this.scores[team] || 0) + n }
 
@@ -214,10 +214,10 @@ class Mission {
     if (this.rivals) {
       const a = this.scores[1], b = this.scores[2]
       const winner = a === b ? (this._deaths(1) <= this._deaths(2) ? 1 : 2) : a > b ? 1 : 2
-      g.endMatch({ title: winner === 1 ? 'Team Cyan wins' : 'Team Pink wins', subtitle: `${a} : ${b}`, winnerTeam: winner, stats: [{ label: 'Score', value: `${a} : ${b}` }] })
+      g.endMatch({ title: t(winner === 1 ? 'match.cyanWins' : 'match.pinkWins'), subtitle: `${a} : ${b}`, winnerTeam: winner, stats: [{ label: t('match.score'), value: `${a} : ${b}` }] })
     } else {
       for (const p of g.playerList()) g.wanted.clear(p)
-      g.endMatch({ title: 'Mission passed', subtitle: this.def.name, passed: true, stats: [{ label: 'Lives left', value: String(Math.max(0, this.lives)) }, { label: 'Reward', value: '$5,000' }] })
+      g.endMatch({ title: t('match.passed'), subtitle: this.def.name, passed: true, stats: [{ label: t('match.livesLeft'), value: String(Math.max(0, this.lives)) }, { label: t('match.reward'), value: '$5,000' }] })
     }
   }
 
@@ -254,12 +254,12 @@ class Mission {
           this._items = [g.pickups.add('package', c.pos.x, c.pos.y, c.pos.z, { tag: 'm' + this.stage })]
           this.carrier = null
         }
-        this.progress = this.carrier ? (this.carrier.name || 'Carrier') : 'Briefcase dropped'
+        this.progress = this.carrier ? (this.carrier.name || '#carrier') : '#dropped'
         if (this.carrier && Math.hypot(this.carrier.pos.x - this.target.x, this.carrier.pos.z - this.target.z) < this.target.r) { this._award(this.carrier.team, 2); this.carrier = null; this._enter(this.stage + 1); return }
       } else if (st.type === 'survive') {
         const inside = this._teamIn()
         if (inside) this.timer -= dt
-        this.progress = inside ? '' : 'Get back to the apron'
+        this.progress = inside ? '' : '#apron'
         this._waveT -= dt
         if (this._waveT <= 0 && this._wave < st.waves.length) {
           this._waveT = st.time / st.waves.length
@@ -290,7 +290,7 @@ class Mission {
     this.lives--
     if (this.lives < 0) {
       this.done = true
-      this.game.endMatch({ title: 'Mission failed', subtitle: 'Your crew ran out of lives', passed: false, stats: [] })
+      this.game.endMatch({ title: t('match.failed'), subtitle: t('match.livesOut'), passed: false, stats: [] })
     }
   }
 
@@ -302,8 +302,8 @@ class Mission {
     if (this.rivals) this._award(actor.team)
     const next = this.def.stages[this.stage + 1]
     if (st?.type === 'deliver' || (st?.type === 'collect' && next?.type === 'deliver' && this._items.filter(q => q !== p && this.game.pickups.byId.has(q.id)).length === 0)) this.carrier = actor
-    this.game.ui.hud.notify(`${actor.name || 'Someone'} has the package`, 'info')
-    this.game.net?.broadcast({ t: 'note', m: `${actor.name || 'Someone'} has the package`, k: 'info' })
+    this._tookIt(actor.name)
+    this._sync = 0
   }
 
   // ---- shared ----
@@ -313,8 +313,9 @@ class Mission {
     const o = this._o || (this._o = {})
     o.title = st.title
     o.text = st.text
-    const lives = !this.rivals ? `Lives ${Math.max(0, this.lives)}` : `${Math.floor(this.scores[1])} : ${Math.floor(this.scores[2])}`
-    o.progress = this.progress ? `${this.progress}  ·  ${lives}` : lives
+    const lives = !this.rivals ? t('match.lives', { n: Math.max(0, this.lives) }) : `${Math.floor(this.scores[1])} : ${Math.floor(this.scores[2])}`
+    const pr = this.progress[0] === '#' ? t('match.' + this.progress.slice(1)) : this.progress
+    o.progress = pr ? `${pr}  ·  ${lives}` : lives
     o.timer = st.type === 'survive' ? Math.max(0, this.timer) : null
     return o
   }
@@ -335,7 +336,7 @@ class Mission {
     const st = this.cur
     if (this.target) out.push({ x: this.target.x, z: this.target.z, kind: 'objective', label: st?.title })
     else if (st?.type === 'kill') out.push({ x: st.at[0], z: st.at[1], kind: 'objective', label: st.title })
-    if (this.carrier && this.carrier !== this.game.player) out.push({ x: this.carrier.pos.x, z: this.carrier.pos.z, kind: 'objective', label: 'Package' })
+    if (this.carrier && this.carrier !== this.game.player) out.push({ x: this.carrier.pos.x, z: this.carrier.pos.z, kind: 'objective', label: t('match.package') })
     return out
   }
 
@@ -348,9 +349,13 @@ class Mission {
       this.stage = s.i
       this.target = s.tg ? { x: s.tg[0], y: s.tg[1], z: s.tg[2], r: s.tg[3] } : null
       if (this.target) this._marker(this.target.x, this.target.y, this.target.z, this.target.r)
+      // every machine announces a stage in its own language
+      if (this.cur) this._announce(this.cur)
     }
     this.progress = s.pr; this.timer = s.tm; this.scores = s.sc; this.lives = s.lv
+    const was = this.carrier?.id ?? null
     this.carrier = s.cr ? this.game.actorById(s.cr) : null
+    if (this.carrier && this.carrier.id !== was) this._tookIt(this.carrier.name)
   }
 
   dispose() { this._clearStage() }
@@ -429,7 +434,7 @@ class LastCrew extends Mission {
     if (g.time - (this._t0 ?? (this._t0 = g.time)) > 4 && (a === 0 || b === 0 || this.timer <= 0)) {
       this.done = true
       const winner = a === b ? (this._hp(1) >= this._hp(2) ? 1 : 2) : a > b ? 1 : 2
-      g.endMatch({ title: winner === 1 ? 'Team Cyan stands' : 'Team Pink stands', subtitle: `${a} left standing against ${b}`, winnerTeam: winner, stats: [{ label: 'Survivors', value: `${a} : ${b}` }] })
+      g.endMatch({ title: t(winner === 1 ? 'match.cyanStands' : 'match.pinkStands'), subtitle: t('match.left', { a, b }), winnerTeam: winner, stats: [{ label: t('match.survivors'), value: `${a} : ${b}` }] })
       return
     }
     this._sync -= dt
@@ -452,7 +457,7 @@ class LastCrew extends Mission {
     const o = this._o || (this._o = {})
     const mine = this.game.player.team
     o.title = this.def.name
-    o.text = this.outside ? 'Get back inside the zone' : 'Eliminate the rival crew'
+    o.text = t(this.outside ? 'match.zoneBack' : 'match.zoneKill')
     o.progress = `${this.alive(mine)} v ${this.alive(mine === 1 ? 2 : 1)}`
     o.timer = Math.max(0, this.timer)
     return o
@@ -467,7 +472,7 @@ class LastCrew extends Mission {
   blips() {
     const out = this._b || (this._b = [])
     out.length = 0
-    out.push({ x: this.def.center[0], z: this.def.center[1], kind: 'objective', label: 'Zone' })
+    out.push({ x: this.def.center[0], z: this.def.center[1], kind: 'objective', label: t('match.zone') })
     return out
   }
 

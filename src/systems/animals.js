@@ -31,7 +31,7 @@ export default class Animals {
     this.offs = null
     this.list.length = 0
     if (!this.mesh) return
-    for (const k in this.mesh) { const m = this.mesh[k]; m.removeFromParent(); m.geometry.dispose(); m.dispose() }
+    for (const k in this.mesh) { const m = this.mesh[k]; this.game.renderer.instances.remove(m); m.geometry.dispose(); m.dispose() }
     this.mat.dispose()
     this.mesh = null
   }
@@ -47,7 +47,7 @@ export default class Animals {
       const m = this.mesh[k] = new THREE.InstancedMesh(geo, this.mat, n)
       m.name = 'animals-' + k; m.frustumCulled = false; m.count = 0; m.castShadow = k !== 'lead'
       m.setColorAt(0, _c.set(0xffffff))
-      this.game.scene.add(m)
+      this.game.renderer.instances.add(this.game.scene, m, { far: 85 })
     }
   }
 

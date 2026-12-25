@@ -8,17 +8,27 @@ export const COLOURS = {
   player: '#ffffff', mate: '#22e6ff', enemy: '#ff3b4e', objective: '#ffd02e', vehicle: '#c9c4ff',
   pickup: '#46f08a', shop: '#ff8a3d', police: '#4d8dff', waypoint: '#ff2e93',
   job: '#ffe14d', safehouse: '#7dffb0', garage: '#9cc4ff', property: '#cf9dff', ammo: '#ff9b52', clothes: '#ff8fc8',
-  food: '#ffc65c', race: '#ffffff', hospital: '#ff8791', policeStation: '#7fb0ff', collectible: '#5cf0ff',
+  food: '#ffc65c', race: '#ffffff', hospital: '#ff8791', policeStation: '#7fb0ff', collectible: '#5cf0ff', fuel: '#8ee6c9', story: '#ff7dbd',
 }
 export const KINDS = Object.keys(COLOURS)
 // Fixed places: drawn as a badge with an icon, and left off the minimap rim when out of range.
-const PLACES = ['collectible', 'food', 'clothes', 'property', 'race', 'hospital', 'policeStation', 'garage', 'ammo', 'shop', 'safehouse', 'job']
+const PLACES = ['collectible', 'fuel', 'food', 'clothes', 'property', 'race', 'hospital', 'policeStation', 'garage', 'ammo', 'shop', 'safehouse', 'job', 'story']
 const ORDER = ['vehicle', 'pickup', ...PLACES, 'mate', 'police', 'enemy', 'waypoint', 'objective', 'player']
 const rank = (k) => ORDER.indexOf(k)
 const MINOR = new Set(['vehicle', 'pickup'])
 const PLACE = new Set(PLACES)
-const RIM = new Set(['job', 'mate', 'police', 'enemy', 'waypoint', 'objective'])
+const RIM = new Set(['job', 'story', 'mate', 'police', 'enemy', 'waypoint', 'objective'])
 const onRim = (b) => b.edge ?? RIM.has(b.kind)
+// What the filter buttons on the city map switch off. Everything else is always drawn.
+export const FILTERS = {
+  shops: ['shop', 'ammo', 'clothes', 'food', 'fuel'], services: ['garage', 'hospital', 'policeStation'],
+  races: ['race'], jobs: ['job'], property: ['property', 'safehouse'], story: ['story'],
+}
+const FILTER_ICON = { shops: 'shop', services: 'hospital', races: 'race', jobs: 'job', property: 'property', story: 'story' }
+const FILTER_KEY = 'nv.mapfilter'
+const filterOf = {}
+for (const f in FILTERS) for (const k of FILTERS[f]) filterOf[k] = f
+
 const blipScale = (kind) => (MINOR.has(kind) ? 0.85 : PLACE.has(kind) ? 1.2 : 1)
 const paths = {}
 
@@ -108,6 +118,33 @@ function drawRoute(ctx, route, k, width) {
   ctx.restore()
 }
 
+// ---- areas: police search, turf, race zones ----------------------------------------------------------------
+// { x, z, r } or { polygon: [{ x, z }, ...] }, plus colour (one, or two that alternate), alpha, line (width, 0 for none),
+// land (keep off the water), on ('both' | 'mini' | 'big'), label (big map only).
+const mid = (pts, k) => { let lo = Infinity; let hi = -Infinity; for (const p of pts) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]) } return (lo + hi) / 2 }
+
+const shapeOf = (a) => {
+  const p = new Path2D()
+  if (a.polygon) {
+    a.polygon.forEach((q, i) => (i ? p.lineTo(q.x, q.z) : p.moveTo(q.x, q.z)))
+    p.closePath()
+  } else p.arc(a.x, a.z, Math.max(0, a.r || 0), 0, TAU)
+  return p
+}
+
+function paintArea(ctx, a, k, width, now) {
+  const c = Array.isArray(a.colour) ? a.colour[Math.floor(now / 420) % a.colour.length] : a.colour || '#ffd02e'
+  ctx.fillStyle = ctx.strokeStyle = c
+  ctx.globalAlpha = a.alpha ?? 0.26
+  ctx.fill(a._path)
+  if (a.line !== 0) {
+    ctx.globalAlpha = 0.9
+    ctx.lineWidth = (width * (a.line || 1)) / k
+    ctx.stroke(a._path)
+  }
+  ctx.globalAlpha = 1
+}
+
 function fitCanvas(canvas) {
   const dpr = Math.min(2, window.devicePixelRatio || 1)
   const w = Math.round(canvas.clientWidth * dpr)
@@ -136,6 +173,10 @@ export class Minimap {
     this._last = 0
     this.version = 0
     this.route = null
+    this.areas = new Set()
+    this._landV = 0
+    this.hidden = new Set()
+    try { for (const f of JSON.parse(localStorage.getItem(FILTER_KEY) || '[]')) if (FILTERS[f]) this.hidden.add(f) } catch { /* everything shown */ }
     new ResizeObserver(() => { this._last = 0; this._draw(performance.now()) }).observe(this.el)
   }
 
@@ -144,6 +185,7 @@ export class Minimap {
     const ready = (img) => {
       this.img = img
       this.bg = edgeColour(img)
+      this._layer = null
       this._last = 0
       this._draw(performance.now())
       this.ui.bigMap?.redraw()
@@ -159,6 +201,74 @@ export class Minimap {
     this._req = img
     img.src = image
   }
+
+  // Returns a handle: set({ ...changes }) and remove().
+  addArea(o) {
+    const a = { ...o }
+    a._path = shapeOf(a)
+    this.areas.add(a)
+    if (a.land) this._landV++
+    return {
+      set: (p) => {
+        Object.assign(a, p)
+        if ('x' in p || 'z' in p || 'r' in p || 'polygon' in p) a._path = shapeOf(a)
+        if (a.land) this._landV++
+      },
+      remove: () => { if (this.areas.delete(a) && a.land) this._landV++ },
+    }
+  }
+
+  // Areas in world units; the caller has already moved and turned the context.
+  drawAreas(ctx, k, width, now, big) {
+    if (!this.areas.size) return
+    const skip = big ? 'mini' : 'big'
+    let land = false
+    ctx.save()
+    ctx.scale(k, k)
+    for (const a of this.areas) {
+      if (a.on === skip) continue
+      if (a.land && this.img && this.bounds) land = true
+      else paintArea(ctx, a, k, width, now)
+    }
+    if (land) {
+      const b = this.bounds
+      ctx.drawImage(this._landLayer(skip), b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ)
+    }
+    ctx.restore()
+  }
+
+  // Land areas share one picture, cut out with the coast and made again only when one of them changes.
+  _landLayer(skip) {
+    const b = this.bounds
+    const px = 0.25
+    const l = this._layer ||= { mask: landMask(this.img, this.bg, Math.round((b.maxX - b.minX) * px), Math.round((b.maxZ - b.minZ) * px)) }
+    const v = this._landV
+    const s = l[skip] ||= { v: -1, cv: Object.assign(document.createElement('canvas'), { width: l.mask.width, height: l.mask.height }) }
+    if (s.v === v) return s.cv
+    s.v = v
+    const c = s.cv.getContext('2d')
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, s.cv.width, s.cv.height)
+    c.setTransform(px, 0, 0, px, -b.minX * px, -b.minZ * px)
+    for (const a of this.areas) if (a.land && a.on !== skip) paintArea(c, a, px, 1.5, 0)
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.globalCompositeOperation = 'destination-in'
+    c.drawImage(l.mask, 0, 0)
+    c.globalCompositeOperation = 'source-over'
+    return s.cv
+  }
+
+  // Switches a group of FILTERS on or off for both maps. A running job or race stays visible.
+  setFilter(id, on) {
+    if (on) this.hidden.delete(id)
+    else this.hidden.add(id)
+    try { localStorage.setItem(FILTER_KEY, JSON.stringify([...this.hidden])) } catch { /* private mode */ }
+    this._last = 0
+    this._draw(performance.now())
+    this.ui.bigMap?.redraw()
+  }
+
+  shows(b) { return b.edge === true || !this.hidden.has(filterOf[b.kind]) }
 
   // Widens the view as the vehicle gets faster.
   setSpeed(kmh) { this._want = 95 + clamp(kmh, 0, 180) * 0.75 }
@@ -224,8 +334,9 @@ export class Minimap {
           (x0 - s.x) * k, (z0 - s.z) * k, (x1 - x0) * k, (z1 - z0) * k)
       }
     } else grid(ctx, s.x, s.z, k, R)
+    ctx.translate(-s.x * k, -s.z * k)
+    this.drawAreas(ctx, k, 2 * dpr, now, false)
     if (this.route) {
-      ctx.translate(-s.x * k, -s.z * k)
       drawRoute(ctx, this.route, k, Math.max(3 * dpr, S * 0.018))
     }
     ctx.restore()
@@ -259,7 +370,7 @@ export class Minimap {
     for (const kind of ORDER) {
       if (kind === 'player') continue
       for (const b of list) {
-        if (b.kind !== kind) continue
+        if (b.kind !== kind || !this.shows(b)) continue
         const dx = (b.x - s.x) * k
         const dz = (b.z - s.z) * k
         let x = dx * cos - dz * sin
@@ -287,6 +398,22 @@ export class Minimap {
 
     drawBlip(ctx, 'player', c, c, br * 1.1, null, 0)
   }
+}
+
+// White where the map picture is not the colour of the sea.
+function landMask(img, sea, w, hh) {
+  const cv = Object.assign(document.createElement('canvas'), { width: w, height: hh })
+  const c = cv.getContext('2d', { willReadFrequently: true })
+  c.drawImage(img, 0, 0, w, hh)
+  const [r, g, b] = (sea.match(/\d+/g) || []).map(Number)
+  if (!sea.startsWith('rgb')) return cv
+  try {
+    const im = c.getImageData(0, 0, w, hh)
+    const d = im.data
+    for (let i = 0; i < d.length; i += 4) d[i + 3] = Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - b) > 26 ? 255 : 0
+    c.putImageData(im, 0, 0)
+  } catch { /* a picture from another site cannot be read: no coast then */ }
+  return cv
 }
 
 function edgeColour(img) {
@@ -329,11 +456,17 @@ export class BigMap {
     this.legend = h('ul.legend')
     this.legendOpen = !matchMedia('(max-height: 520px)').matches
     this.kinds = ''
+    this.boxes = []
     this.hint = h('p.bmhint')
+    this.chips = {}
+    this.filters = h('div.bmfilters', { role: 'group', aria: 'map.filters' }, h('span.bmflab', { t: 'map.filters' }), Object.keys(FILTERS).map((id) => {
+      const b = this.chips[id] = h('button.bmchip', { type: 'button', aria: 'map.filter.' + id, title: 'map.filter.' + id, style: '--c:' + COLOURS[FILTER_ICON[id]], on: { click: () => { ui.minimap.setFilter(id, ui.minimap.hidden.has(id)); this._chips() } } }, h('i', null, icon(FILTER_ICON[id])), h('span', { t: 'map.filter.' + id }))
+      return b
+    }))
     const tool = (ic, key, fn) => h('button.iconbtn', { type: 'button', aria: key, title: key, on: { click: fn } }, icon(ic))
     this.el = h('div.bigmap', { hidden: true },
       this.canvas,
-      h('header.bmhead', null, h('h2', { t: 'map.title' }), this.hint,
+      h('header.bmhead', null, h('h2', { t: 'map.title' }), this.hint, this.filters,
         h('button.iconbtn', { type: 'button', aria: 'common.close', on: { click: () => this.close() } }, icon('close'))),
       this.legendBox = h('aside.bmlegend', null,
         h('button.legtog', { type: 'button', on: { click: () => this._setLegend(!this.legendOpen) } }, h('span', { t: 'map.legend' }), icon('jump')),
@@ -362,6 +495,14 @@ export class BigMap {
     this.legendBox.firstChild.setAttribute('aria-expanded', String(open))
   }
 
+  _chips() {
+    for (const id in this.chips) {
+      const on = !this.ui.minimap.hidden.has(id)
+      this.chips[id].classList.toggle('nv-off', !on)
+      this.chips[id].setAttribute('aria-pressed', String(on))
+    }
+  }
+
   setRoute(points) {
     this.ui.minimap.setRoute(points)
     this.redraw()
@@ -375,7 +516,7 @@ export class BigMap {
     if (sig === this.kinds) return
     this.kinds = sig
     clear(this.legend)
-    this.legend.classList.toggle('nv-two', kinds.length > 10)
+    this.legend.classList.toggle('nv-two', kinds.length > 8)
     for (const kind of kinds) {
       const cv = h('canvas', { width: 40, height: 40 })
       drawBlip(cv.getContext('2d'), kind, 20, kind === 'waypoint' ? 18 : 20, 11)
@@ -398,6 +539,7 @@ export class BigMap {
     this.el.hidden = false
     if (document.pointerLockElement) document.exitPointerLock()
     this.ptrs.clear()
+    this._chips()
     this.view.k = this._fit() * 2.2
     this.centre()
     this.ui.touch.refresh()
@@ -442,8 +584,10 @@ export class BigMap {
     const b = this._bounds()
     const v = this.view
     v.k = clamp(v.k, this._fit() * 0.85, this._fit() * 14)
-    v.x = clamp(v.x, b.minX, b.maxX)
-    v.z = clamp(v.z, b.minZ, b.maxZ)
+    // a side of the city that fits on the screen stays in the middle
+    const side = (at, lo, hi, view) => (hi - lo <= view ? (lo + hi) / 2 : clamp(at, lo, hi))
+    v.x = side(v.x, b.minX, b.maxX, this.canvas.clientWidth / v.k)
+    v.z = side(v.z, b.minZ, b.maxZ, this.canvas.clientHeight / v.k)
   }
 
   _world(px, py) {
@@ -503,6 +647,15 @@ export class BigMap {
     this.ui.emit('mapWaypoint', w)
   }
 
+  // The panels that lie over the map, as boxes with a centre (y is the top of a line of text).
+  _measure() {
+    const o = this.canvas.getBoundingClientRect()
+    this.boxes = [...this.el.children].filter((e) => e !== this.canvas && e.offsetParent !== null).map((e) => {
+      const r = e.getBoundingClientRect()
+      return { x: (r.left + r.right) / 2 - o.left, y: (r.top + r.bottom) / 2 - o.top - 9, w: r.width, h: r.height / 2 + 12 }
+    })
+  }
+
   _draw(now) {
     const { ctx, canvas, view: v } = this
     const mm = this.ui.minimap
@@ -525,6 +678,11 @@ export class BigMap {
       ctx.restore()
     }
 
+    ctx.save()
+    ctx.translate(X(0), Y(0))
+    mm.drawAreas(ctx, v.k, 2.5, now, true)
+    ctx.restore()
+
     if (mm.route) {
       ctx.save()
       ctx.translate(X(0), Y(0))
@@ -534,9 +692,9 @@ export class BigMap {
 
     if (this.pending && mm.version > this.pending.v + 2) this.pending = null
     const s = mm.state
-    let list = [...(s.blips || [])].filter((b) => b.kind !== 'player')
+    let list = [...(s.blips || [])].filter((b) => b.kind !== 'player' && mm.shows(b))
     if (this.pending) list = list.filter((b) => b.kind !== 'waypoint').concat({ ...this.pending, kind: 'waypoint' })
-    if (now - (this._lt || 0) > 400) { this._lt = now; this._legend(list) }
+    if (now - (this._lt || 0) > 400) { this._lt = now; this._legend(list); this._measure() }
     list.sort((a, b) => rank(a.kind) - rank(b.kind))
     const r = clamp(Math.min(W, H) * 0.013, 7, 11)
     for (const b of list) {
@@ -545,18 +703,22 @@ export class BigMap {
     }
     drawBlip(ctx, 'player', X(s.x), Y(s.z), r * 1.35, null, Math.PI - s.heading)
 
-    const used = []
+    // names never end up half under a panel
+    const used = this.boxes.map((q) => ({ ...q }))
     ctx.font = `700 ${clamp(r * 1.7, 13, 18)}px Rajdhani, sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
     ctx.lineJoin = 'round'
+    for (const a of mm.areas) {
+      if (a.label && a.on !== 'mini') list.unshift({ label: a.label, x: a.polygon ? mid(a.polygon, 'x') : a.x, z: (a.polygon ? mid(a.polygon, 'z') : a.z) - (r * 1.3 + 9) / v.k })
+    }
     for (let i = list.length - 1; i >= 0; i--) {
       const b = list[i]
       if (!b.label) continue
       const w = ctx.measureText(b.label).width + 8
       const x = X(b.x)
       const y = Y(b.z) + r * 1.3
-      if (used.some((u) => Math.abs(u.x - x) < (u.w + w) / 2 && Math.abs(u.y - y) < 20)) continue
+      if (used.some((u) => Math.abs(u.x - x) < (u.w + w) / 2 && Math.abs(u.y - y) < (u.h || 20))) continue
       used.push({ x, y, w })
       ctx.lineWidth = 4
       ctx.strokeStyle = 'rgba(8,6,28,.9)'

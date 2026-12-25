@@ -1,9 +1,10 @@
 import { setCarLod } from '../vehicles/CarLOD.js'
 import * as THREE from 'three'
-import { createCarVisual, allVehiclesReady, getCarDef, listCars, disposeCarVisual } from '../vehicles/CarModels.js'
+import { setBender, carLooks, carShade, carProbe, createCarVisual, allVehiclesReady, getCarDef, listCars, disposeCarVisual } from '../vehicles/CarModels.js'
 import { resolveSphere } from '../world/Collision.js'
 import { SURF } from '../world/World.js'
 import { t } from '../ui/i18n.js'
+import { helper } from '../core/helper.js'
 import './vehicles/strings.js'
 import { BEACONS, defOf, doorFor } from './vehicles/kinds.js'
 import { Damage } from './vehicles/Damage.js'
@@ -22,7 +23,8 @@ const _hit = {}, _own = {}
 const _wy = [0, 0, 0, 0], _wok = [false, false, false, false]
 const MOVES = { bike: Bike, boat: Boat, heli: Heli }
 const GEARS = [0.13, 0.28, 0.46, 0.68]
-const _ray = new THREE.Raycaster()
+const _ray = new THREE.Raycaster(), _seen = []
+const shown = (o, not) => { if (!o.visible || o === not) return; if (o.isMesh && !o.isInstancedMesh) _seen.push(o); for (const c of o.children) shown(c, not) }
 const GRAV_SLOPE = 22
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const r2 = (n) => Math.round(n * 100) / 100, r4 = (n) => Math.round(n * 1e4) / 1e4
@@ -41,6 +43,8 @@ export class Vehicle {
     this.color = color ?? this.def.colors[Math.floor(Math.random() * this.def.colors.length)]
     this.vis = createCarVisual(carId, { color: this.color })
     game.scene.add(this.vis)
+    this.shade = game.quality.shadows ? carShade(this.vis) : null
+    if (this.shade) game.renderer.shadowOnly(this.shade)
     this.pos = new THREE.Vector3()
     this.quat = new THREE.Quaternion()
     this.vel = new THREE.Vector3()
@@ -70,6 +74,7 @@ export class Vehicle {
     this.rail = false          // moved along the road graph by the traffic system instead of by tyres
     this.ai = null             // the traffic agent that drives this car
     this.bay = null            // parking bay it stands in
+    this.left = 0              // since when traffic has given it up; 0 again once a player has used it
     this.near = true
     this.burn = 0
     this.spinR = 0
@@ -123,6 +128,7 @@ export class Vehicle {
     this.occupants[seat] = actor
     actor.vehicle = this
     actor.seat = seat
+    if (actor.isPlayer) this.left = 0
     actor.vel.set(0, 0, 0)
     if (seat === 0) { this.active = true; this.idle = 0; this.fallen = 0; if (!this.ai) this.signal = 0 }
     if (actor !== this.game.player) this.knock(seat)
@@ -168,11 +174,11 @@ export class Vehicle {
     if (this.pos.distanceToSquared(this.game.camera.position) > 70 * 70) return
     by.chestPos(_c)
     _p.set((Math.random() - 0.5) * this.def.bodyWidth * 0.8, 0.35 + Math.random() * this.def.height * 0.55, (Math.random() - 0.5) * this.def.length * 0.85).applyQuaternion(this.quat).add(this.pos)
-    this.hitRay(_c, _p, Math.min(1.5, amount / 25), true)
+    this.hitRay(_c, _p, Math.min(1.5, amount / 25), true, true)
   }
 
   // a bullet flying from `from` towards `to`: mark, glass, lamp or tyre where it really strikes the body
-  hitRay(from, to, power, mine) {
+  hitRay(from, to, power, mine, rough = false) {
     if (this.wrecked) return null
     _ray.ray.origin.copy(from)
     _ray.ray.direction.copy(to).sub(from).normalize()
@@ -180,7 +186,11 @@ export class Vehicle {
     _ray.far = from.distanceTo(to) + this.def.length
     this.vis.position.copy(this.pos); this.vis.quaternion.copy(this.quat)
     this.vis.updateMatrixWorld(true)
-    const h = _ray.intersectObject(this.vis, true).find(x => x.object.visible && x.face && !x.object.isInstancedMesh && x.object !== this.disc)
+    // what others shoot hits a simple body: the full one has thousands of faces
+    const probe = rough && carProbe(this.vis)
+    _seen.length = 0
+    if (!probe) shown(this.vis, this.disc)
+    const h = (probe ? _ray.intersectObject(probe, false) : _ray.intersectObjects(_seen, false))[0]
     if (!h) return null
     _n.copy(h.face.normal).transformDirection(h.object.matrixWorld)
     if (_n.dot(_ray.ray.direction) > 0) _n.negate()
@@ -502,9 +512,16 @@ export class Vehicle {
     // detail by distance from the camera; the car the player is in stays at full detail
     const cam = this.game.camera.position
     const d2 = (this.pos.x - cam.x) ** 2 + (this.pos.z - cam.z) ** 2
-    const lod = this.driver === this.game.player || d2 < 26 * 26 ? 0 : d2 < 80 * 80 ? 1 : 2
+    const z2 = d2 * this.game.zoom, [a0, b0] = this.game.quality.car, big = this.def.heavy ? 1.2 : 1, was = this._lod ?? 0
+    const n0 = a0 * big * (was > 0 ? 0.93 : 1), f0 = b0 * big * (was > 1 ? 0.95 : 1)
+    const lod = this.driver === this.game.player || z2 < n0 * n0 ? 0 : z2 < f0 * f0 ? 1 : 2
     if (lod !== this._lod && setCarLod(this.vis, lod)) this._lod = lod
     this.vis.visible = d2 < (this.kind === 'heli' ? 420 * 420 : 260 * 260)
+    // far away and not seen closely: wheels, springs and doors move every fourth frame
+    this._late = (this._late || 0) + dt
+    if (lod === 2 && !HOVER[this.kind] && (this._turn = (this._turn ?? Math.random() * 4 | 0) + 1) & 3 && this._late < 0.12) return
+    dt = this._late; this._late = 0
+    if (this.shade) { const f = this.game._focus; this.shade.userData.off = (this.pos.x - f.x) ** 2 + (this.pos.z - f.z) ** 2 > this.game.quality.carShade ** 2 }
     const w = this.vis.userData.wheels
     const a = this.steer * steerLock(this.def, this.speed)
     if (this.kind === 'bike') {
@@ -585,6 +602,7 @@ export class Vehicle {
     this.body.dispose()
     this.dmg.dispose()
     if (this.kind === 'heli') Heli.dispose(this)
+    if (this.shade) this.game.renderer.stand.delete(this.shade)
     this.game.scene.remove(this.vis)
     disposeCarVisual(this.vis)
   }
@@ -597,6 +615,7 @@ export class Vehicles {
     this.byId = new Map()
     this.seq = 0
     this.spawnT = 0
+    setBender((type, job) => helper.run(type, job))
     this.debris = new Debris(game)
     this.timeScale = 1          // below 1 all vehicles move in slow motion (stunt jumps, alone only)
     this.wakes = []
@@ -705,7 +724,7 @@ export class Vehicles {
       _p.subVectors(to, from)
       if (_p.lengthSq() < 0.01) continue
       _p.multiplyScalar(1 + 0.5 / _p.length()).add(from)
-      v.hitRay(from, _c.copy(_p), Math.min(1.6, (weapon?.dmg ?? 25) * (weapon?.pellets ? 2 : 1) / 25), this.isMine(v))
+      v.hitRay(from, _c.copy(_p), Math.min(1.6, (weapon?.dmg ?? 25) * (weapon?.pellets ? 2 : 1) / 25), this.isMine(v), !by?.isPlayer)
       return
     }
   }
@@ -760,7 +779,16 @@ export class Vehicles {
       for (const p of players) if (Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z) < 190) { far = false; break }
       if (far) { g.net?.sendVehicleRemove(v); this.remove(v) }
     }
+    // after a long fight the streets fill up with cars left by their drivers: the oldest goes while nobody looks
+    let old = null, n = 0
+    for (const v of this.list) if (v.left && !v.bay && !v.ai && !v.mission && !v.owner && !v.occupants.some(Boolean)) {
+      n++
+      if ((!old || v.left < old.left) && players.every(p => Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z) > 45) && !g.traffic?.seen?.(v.pos.x, v.pos.y + 1, v.pos.z)) old = v
+    }
+    if (old && n > g.quality.cars) { g.net?.sendVehicleRemove(old); this.remove(old) }
   }
+
+  warm() { return carLooks() }
 
   isMine(v) { return v.owner === (this.game.net?.id ?? null) || (v.owner === null && this.game.isHost) }
 
@@ -802,9 +830,11 @@ export class Vehicles {
       }
     }
     // car against car, each pair once
-    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    let free = 0
+    for (const v of list) if (v._free = !v.rail && v.active) free++
+    if (free) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const v = list[i], o = list[j]
-      if ((v.rail || !v.active) && (o.rail || !o.active)) continue
+      if (!v._free && !o._free) continue
       const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, rr = v.halfLen + o.halfLen
       if (!(dx * dx + dz * dz <= rr * rr) || Math.abs(o.pos.y - v.pos.y) > 2 || (v.sunk || o.sunk)) continue
       const vm = this.isMine(v), om = this.isMine(o)
@@ -828,12 +858,13 @@ export class Vehicles {
     return s
   }
 
-  // Bending a body costs milliseconds: one vehicle a frame, the nearest first, and each at most four times a second.
+  // Bending happens in a worker: one vehicle a frame, the nearest first, and each at most four times a second.
   _repaint() {
     const now = this.game.time, cam = this.game.camera.position
     let best = null, bd = 260 * 260
     for (const v of this.list) if (v.dmg.dirty && now - (v._paintT ?? -9) > 0.25) { const d = v.pos.distanceToSquared(cam); if (d < bd) { bd = d; best = v } }
     if (best) { best._paintT = now; best.dmg.apply() }
+    for (const v of this.list) if (v.dmg.waiting) v.dmg.bent()
   }
 
   _wakes(dt) {
@@ -892,6 +923,7 @@ export class Vehicles {
   _twist(v, off, dv, sign) { v.yawRate = clamp(v.yawRate + sign * off * (_n.x * Math.cos(v.yaw) - _n.z * Math.sin(v.yaw)) * dv / (v.def.length * v.def.length / 9), -3.2, 3.2) }
 }
 
+const HOVER = { heli: 1, boat: 1, bike: 1 }
 const HELD = { throttle: 0, steer: 0, handbrake: true }
 const IDLE = { throttle: 0, steer: 0, handbrake: false }
 const STICK = { throttle: 0, steer: 0, up: 0, down: 0 }

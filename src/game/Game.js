@@ -3,6 +3,7 @@ import { World, SURF } from '../world/World.js'
 import { Sky, Water } from '../world/Sky.js'
 import { Nav, MASK } from '../world/Nav.js'
 import { Renderer, pickQuality } from '../core/Renderer.js'
+import { markDown } from '../core/benchmark.js'
 import { loadCarCatalog } from '../vehicles/CarModels.js'
 import { randomLook } from '../chars/Humanoid.js'
 import { Actor } from './Actor.js'
@@ -12,6 +13,8 @@ import { FX } from './FX.js'
 import { Vehicles } from './Vehicles.js'
 import { NPCs } from './NPCs.js'
 import { Pickups } from './Pickups.js'
+import { Figures } from './Figures.js'
+import { bodies } from '../core/bodies.js'
 import { Wanted } from './Wanted.js'
 import { WEAPONS, rayCapsule, rayBox } from './Weapons.js'
 import { createMission, MISSIONS, MODES } from './Missions.js'
@@ -51,6 +54,7 @@ export class Game {
     this._menuT = 0
     this._last = performance.now()
     this.pedDensity = 1
+    this.zoom = 1 // squared: how much the view is narrowed
     this.debug = {}
     this.events = new Emitter()
     this.interact = new Interactions(this)
@@ -72,6 +76,7 @@ export class Game {
     this.applySettings()
     // still slow at the lowest resolution: drop the expensive extras
     this.renderer.onStruggle = () => {
+      if (ui.settings.get('quality') === 'auto') markDown()
       this.sky.sun.castShadow = false
       if (this.renderer.bloom) this.renderer.bloom.enabled = false
       this.quality = { ...this.quality, peds: Math.ceil(this.quality.peds * 0.6), cars: Math.ceil(this.quality.cars * 0.7) }
@@ -91,6 +96,7 @@ export class Game {
     this.world.loadRadius = Math.min(this.quality.load, 240)
     this.world.unloadRadius = this.world.loadRadius + 150
     this.world.maxAnisotropy = this.quality.aniso
+    if (this.quality.shadows) { this.world.castShadows = true; this.renderer.shadowOnly(this.world.batches.shade) }
     this.sky.setFog(this.quality.load * 0.28, this.quality.load * 0.98)
     onProgress(0.1)
     const manifest = await this.world.init()
@@ -113,11 +119,13 @@ export class Game {
     this.vehicles = new Vehicles(this)
     this.npcs = new NPCs(this)
     this.pickups = new Pickups(this)
+    this.figures = new Figures(this)
     this.wanted = new Wanted(this)
     this.systems = new Systems(this)
     this.systems.init()
     this.state = 'menu'
     this._focus = new THREE.Vector3(...this._menuSpot(0))
+    this.renderer.focus = this._focus
     onProgress(1)
     requestAnimationFrame(() => this._frame())
   }
@@ -143,6 +151,7 @@ export class Game {
     this.net = net
     this.mode = mode
     this.state = 'loading'
+    bodies.background = true
     this.world.loadRadius = this.quality.load
     this.world.unloadRadius = this.quality.load + 150
     this.world.hiRes = true
@@ -178,6 +187,10 @@ export class Game {
     })
     const g = this.world.ground(sp.x, sp.z, sp.y + 30, 80)
     if (g) this.local.teleport(sp.x, g.y + 0.05, sp.z, sp.yaw || 0)
+    // what can be put up behind the loading screen need not cost frames later: systems say when they are done
+    const by = performance.now() + 1500
+    for (const s of this.systems.list) if (s.settle) try { while (!s.settle() && performance.now() < by) this._begun = performance.now() } catch (e) { console.warn('[system]', s.id, 'settle', e) }
+    await this.renderer.warm(this.scene, this.camera, [...this.vehicles.warm(), ...this.systems.list.flatMap((s) => s.warm?.() || [])])
     this.state = 'playing'
     this.events.emit('matchStart', { mode, missionId })
     this.ui.showScreen('game')
@@ -203,6 +216,8 @@ export class Game {
       this.wanted.heat.clear()
     }
     this.audio?.stopAll?.()
+    this.figures.clear()
+    bodies.background = false
     this.renderer.hurt = 0
     this.state = 'menu'
     this.world.hiRes = false
@@ -556,10 +571,18 @@ export class Game {
   }
 
   // ---- frame --------------------------------------------------------------------
+  // Is there room in this frame for a job that could as well be done in the next one? Nobody waits longer than `patience` frames.
+  room(job, patience = 6) {
+    const w = this._waits || (this._waits = {}), n = w[job] || 0
+    if (n < patience && performance.now() - this._begun > 4) { w[job] = n + 1; return false }
+    w[job] = 0
+    return true
+  }
+
   _frame() {
     requestAnimationFrame(() => this._frame())
-    const now = performance.now()
-    const dt = Math.min(0.05, Math.max(0.001, (now - this._last) / 1000))
+    const now = this._begun = performance.now()
+    const dt = Math.min(0.05, Math.max(0.001, (now - this._last) / 1000)) * (this.net ? 1 : this.timeScale || 1) // ui: the weapon wheel slows a solo game
     this._last = now
     this.time += dt
     const ui = this.ui
@@ -581,6 +604,7 @@ export class Game {
       if (!active) { input.moveX = input.moveY = 0; input.fire = input.aim = input.jump = false; input.lookDX = input.lookDY = 0; input.pressed.clear() }
       this.interact.update(dt, input)
       this.local.update(dt, input)
+      this.zoom = Math.min(1, (Math.tan(this.camera.fov * 0.00872665) / Math.tan(this.cam.baseFov * 0.00872665)) ** 2) || 1
       if (!this.player.alive && this.time > this._respawnAt) this.respawn()
       this._carsVsActors()
       this.vehicles.update(dt)
@@ -596,6 +620,7 @@ export class Game {
       this._hud(dt)
       this.renderer.hurt = Math.max(0, this.renderer.hurt - dt * 0.9)
       this._downed(dt)
+      this.figures.update(dt)
       this.audio?.update?.(dt, this)
     } else {
       // attract mode: slow orbit over the city behind the menus
@@ -609,6 +634,8 @@ export class Game {
       this.camera.fov = 55
       this.camera.updateProjectionMatrix()
     }
+    // a save made far from the menu's background spots must stream around the player
+    if (this.state === 'loading' && this.player) this._focus.copy(this.player.pos)
     this.world.update(this._focus)
     const night = this.sky.night
     this.lamp.intensity = night * 42

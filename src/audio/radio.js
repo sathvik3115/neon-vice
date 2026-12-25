@@ -1,6 +1,7 @@
 // Generative radio. A station writes an endless run of songs; every song is composed from a seed
 // (key, progressions, bass and arp patterns, a developed melody) and laid out in sections.
-import { rng, mtof, clamp, gain, filter, panner, convolver, impulse, tone, hiss, fm } from './dsp.js'
+import { rng, mtof, clamp, gain, filter, panner, convolver, impulse, shaper, tone, hiss, fm } from './dsp.js'
+import { TALK, TalkPlayer } from './talk.js'
 
 const MINOR = [0, 2, 3, 5, 7, 8, 10], MAJOR = [0, 2, 4, 5, 7, 9, 11], DORIAN = [0, 2, 3, 5, 7, 9, 10]
 
@@ -23,6 +24,20 @@ export const STATIONS = [
     kick: ['x.......x.x.....', 'x..x......x.....', 'x.......x.......'], snare: ['....x.......x...'], hat: ['x.x.x.x.x.x.x.x.', 'x.xxx.x.x.xxx.x.'], open: ['..............o.', '................'],
     bass: ['x.....x.x.......', 'x..x....x.....x.', 'x.......x..x..x.'], bassVoice: 'round', octave: [0, 0, 0, 12], arpVoice: 'keys', arpRate: 2, leadVoice: 'reed', extra: null,
   },
+  {
+    name: 'Ironwave 101', seed: 1010, bpm: 134, spread: 10, root: 40, keys: [0, 5, 2, -2, 3], scale: MINOR, seventh: 0, swing: 0, level: 0.86, kit: 'rock',
+    verse: [[0, 0, 5, 6], [0, 6, 5, 6], [0, 3, 6, 0], [0, 0, 3, 5]], chorus: [[0, 5, 2, 6], [5, 6, 0, 0], [2, 6, 0, 5], [0, 2, 5, 6]], bridge: [[3, 3, 5, 5], [5, 5, 6, 6]],
+    kick: ['x.......x.x.....', 'x..x....x.x.....', 'x.x.....x..x..x.'], snare: ['....x.......x...'], hat: ['x.x.x.x.x.x.x.x.'], open: ['..............o.', '......o.......o.'],
+    bass: ['x.x.x.x.x.x.x.x.', 'x.x.x.x.x.x.x.xx'], bassVoice: 'pick', octave: [0, 0, 0, 0], arpVoice: 'saw', arpRate: 1, leadVoice: 'guitar', extra: null, mute: { arp: 1 },
+    chug: ['x.xxx.xxx.xxx.xx', 'x.xxx.x.x.xxx.x.', 'xxx.xxx.xxx.x.x.'], ring: ['x.....x.....x...', 'x..x..x.........', 'x.......x.....x.'],
+  },
+  {
+    name: 'Circuit 107', seed: 1077, bpm: 112, spread: 8, root: 41, keys: [0, -2, 3, 1, 5], scale: MINOR, seventh: 0, swing: 0, level: 0.95, kit: '808',
+    verse: [[0, 0, 0, 6], [0, 0, 5, 0], [0, 6, 0, 5]], chorus: [[0, 5, 6, 0], [0, 0, 2, 6], [5, 5, 6, 0]], bridge: [[3, 3, 6, 6], [0, 0, 5, 5]],
+    kick: ['x.....x...x.....', 'x..x..x...x...x.', 'x.....x.x.x.....'], snare: ['....x.......x...', '....x.......x..x'], hat: ['x.x.x.x.x.x.x.x.', 'xxxxx.xxxxx.xxxx', 'x.xxx.x.x.xxx.xx'], open: ['..o.......o.....', '......o.......o.'],
+    bass: ['x.....x...x.....', 'x..x..x...x..x..', 'x.....x.x.....x.'], bassVoice: 'sub', octave: [0, 0, 0, 0], arpVoice: 'chip', arpRate: 1, leadVoice: 'vox', extra: 'electro',
+  },
+  TALK,
 ]
 
 // section: bars, then which parts play
@@ -85,6 +100,7 @@ export function compose(st, index) {
     }))
     return bars
   }
+  if (st.chug) { const q = rng(st.seed * 17 + index); song.chug = pick(q, st.chug); song.ring = pick(q, st.ring) }
   song.lead = { chorus: tune(song.prog.chorus), verse: tune(song.prog.verse), bridge: tune(song.prog.bridge) }
   return song
 }
@@ -102,6 +118,9 @@ export function effects(ctx, out) {
     hall: filter(ctx, 'highpass', 260, 0.6, convolver(ctx, hallIR(), gain(ctx, 0.75, tilt))),
   }
 }
+
+const click808 = (c, o, t) => tone(c, o, t, { type: 'triangle', f: 900, f2: 200, ft: 0.01, a: 0.0005, d: 0.012, g: 0.25 })
+export const playerFor = (ctx, out, st, o) => new (st.talk ? TalkPlayer : StationPlayer)(ctx, out, st, o)
 
 // one tuned station: voices, effects and a step scheduler
 export class StationPlayer {
@@ -159,28 +178,37 @@ export class StationPlayer {
     if (f.hat && on(song.hat)) hiss(this.ctx, this.drums, t, { hp: 7600, a: 0.001, d: 0.045, g: (step % 4 === 0 ? 0.19 : 0.12) * f.hat * (0.85 + r() * 0.3), r })
     if (f.open && on(song.open)) hiss(this.ctx, this.drums, t, { hp: 6800, a: 0.001, d: 0.2, g: 0.16, r })
     if (f.extra && st.extra === 'latin') this._latin(t, step, b, f.extra)
+    if (st.extra === 'electro' && f.snare) this._electro(t, step, b, f.extra || 0.5)
+    // muted chords carry the verse, open ones the chorus
+    if (st.chug && f.kick) { if (f.stab) { if (on(song.ring)) this._guitar(t, song.note(deg), s16 * 5, 1) } else if (on(song.chug)) this._guitar(t, song.note(deg), s16 * (step % 4 === 0 ? 1.5 : 0.85), 0.5 + rise * 0.4, step % 8 !== 0) }
     const pat = f.prog === 'chorus' ? song.bass2 : song.bass
     if (f.bass && on(pat)) {
       let n = song.note(deg); while (n > 47) n -= 12; while (n < 33) n += 12
       const oct = st.octave[step % 4]
       this._bass(t, n + (oct === 7 && step < 8 ? 0 : oct), s16, step % 4 === 0 ? 1 : 0.82, rise)
     }
-    if (f.arp && step % st.arpRate === 0) {
+    if (f.arp && !st.mute?.arp && step % st.arpRate === 0) {
       const ch = song.chord(deg), seq = b % 4 === 3 ? song.arp2 : song.arp, i = seq[(step / st.arpRate) % seq.length]
       this._arp(t, ch[i % ch.length] + 12 * Math.floor(i / ch.length) + 12, s16, f.arp * (step % 4 === 0 ? 1 : 0.75), rise, step)
     }
     if (f.pad && step === 0) this._pad(t, song.chord(deg), s16 * 16, f.pad, f.build ? 0.6 + rise * 0.8 : 1)
-    if (f.stab && on(song.stab) && b % 2 === 0) this._stab(t, song.chord(deg).map((n) => n + 12), s16)
+    if (f.stab && !st.chug && on(song.stab) && b % 2 === 0) this._stab(t, song.chord(deg).map((n) => n + 12), s16)
     if (f.lead) for (const [s, l, n] of song.lead[f.prog][b % 8]) if (s === step) { this._lead(t, n, l * s16, f.lead, l); if (f.harmony && l >= 4) this._lead(t, this._third(n), l * s16, 0.4, l) }
   }
   _third(n) { const S = this.st.scale, pc = (((n - this.song.root) % 12) + 12) % 12, i = S.indexOf(pc); return i < 0 ? n - 12 : n - ((pc - S[(i + 5) % 7] + 12) % 12) }
 
   _kick(t) {
+    const kit = this.st.kit
+    if (kit === '808') { tone(this.ctx, this.drums, t, { f: 118, f2: 43, ft: 0.09, a: 0.001, d: 0.62, g: 0.85 }); click808(this.ctx, this.drums, t); return }
+    if (kit === 'rock') { tone(this.ctx, this.drums, t, { f: 128, f2: 54, ft: 0.05, a: 0.001, d: 0.2, g: 0.85 }); hiss(this.ctx, this.drums, t, { bp: 3200, q: 0.8, a: 0.0005, d: 0.014, g: 0.5, r: this.r }); return }
     tone(this.ctx, this.drums, t, { f: 158, f2: 47, ft: 0.065, a: 0.001, d: 0.3, g: 0.82 }); hiss(this.ctx, this.drums, t, { hp: 2200, a: 0.0005, d: 0.01, g: 0.22, r: this.r })
     // everything tuned breathes with the kick
     const p = this.pump.gain; p.setTargetAtTime(0.5, t, 0.008); p.setTargetAtTime(1, t + 0.07, 0.085)
   }
   _snare(t, g) {
+    const kit = this.st.kit
+    if (kit === '808') { for (const d of [0, 0.012, 0.023]) hiss(this.ctx, this.drums, t + d, { bp: 1250, q: 1.1, a: 0.001, d: d > 0.02 ? 0.17 : 0.011, g: g * 0.95, r: this.r }); tone(this.ctx, this.drums, t, { type: 'triangle', f: 196, f2: 176, a: 0.001, d: 0.1, g: g * 0.4 }); return }
+    if (kit === 'rock') g *= 1.25
     const b = this._node(gain(this.ctx, 1, this.drums), t + 0.6); b.connect(this.gate)
     tone(this.ctx, b, t, { type: 'triangle', f: 240, f2: 172, ft: 0.05, a: 0.001, d: 0.13, g: g * 0.8 }); hiss(this.ctx, b, t, { bp: 2500, q: 0.45, a: 0.001, d: 0.15, g: g * 1.05, r: this.r })
   }
@@ -192,8 +220,22 @@ export class StationPlayer {
     if (s % 4 === 0 && bar % 2 === 1) for (const f of [562, 845]) tone(c, this.drums, t, { type: 'square', f, a: 0.001, d: 0.07, g: 0.03 * g, lp: 3000 })
     if (s === 4 || s === 12) for (const d of [0, 0.011, 0.024]) hiss(c, this.drums, t + d, { bp: 1500, q: 1.3, a: 0.001, d: d > 0.02 ? 0.12 : 0.012, g: 0.2 * g, r })
   }
+  _electro(t, s, bar, g) {
+    const c = this.ctx
+    if ((bar & 1 ? 'x..x..x...x..x..' : '..x..x....x..x..')[s] === 'x') for (const f of [540, 800]) tone(c, this.drums, t, { type: 'square', f, a: 0.001, d: 0.11, g: 0.05 * g, lp: 3400 })
+    if (bar % 4 === 3 && s >= 12) tone(c, this.drums, t, { f: 1400 - (s - 12) * 260, f2: 160, ft: 0.09, a: 0.001, d: 0.12, g: 0.14 * g })
+  }
+  // two distorted strings through one small speaker; `mute` damps them with the palm
+  _amp(drive, level, lp, pan = 0) { const c = this.ctx, out = gain(c, level, panner(c, pan, this.dry)); out.connect(this.hall); return filter(c, 'highpass', 90, 0.7, shaper(c, drive, filter(c, 'lowpass', lp, 0.9, filter(c, 'peaking', 1900, 0.9, out)))) }
+  _guitar(t, n, len, g, mute) {
+    const c = this.ctx; this.rhythm ||= [-0.6, 0.6].map((p) => this._amp(9, 0.14, 3300, p))
+    while (n > 52) n -= 12; while (n < 40) n += 12
+    for (const [i, a] of this.rhythm.entries()) { const lp = this._node(filter(c, 'lowpass', mute ? 900 : 3800, 0.7, a), t + len + 0.6); for (const k of [0, 7, 12]) tone(c, lp, t + i * 0.006, { type: 'sawtooth', f: mtof(n + k), det: i ? 7 : -6, a: 0.003, h: mute ? 0.01 : len * 0.6, d: mute ? 0.09 : len * 0.6, g: 0.2 * g }) }
+  }
   _bass(t, n, s, g, rise) {
     const c = this.ctx, v = this.st.bassVoice, f = mtof(n), o = this.pump
+    if (v === 'sub') { tone(c, o, t, { f: f * 1.5, f2: f, ft: 0.035, a: 0.003, h: s * 0.8, d: s * 2.6, g: 0.42 * g }); tone(c, o, t, { type: 'triangle', f: f * 2, a: 0.003, d: s * 1.4, g: 0.12 * g }); return }
+    if (v === 'pick') { const lp = this._node(filter(c, 'lowpass', 1500, 1.2, o), t + s * 3 + 0.1); lp.frequency.setValueAtTime(1500, t); lp.frequency.exponentialRampToValueAtTime(420, t + s * 1.6); tone(c, lp, t, { type: 'sawtooth', f, a: 0.002, h: s * 0.6, d: s * 1.3, g: 0.34 * g }); tone(c, o, t, { f, a: 0.004, h: s * 0.6, d: s, g: 0.2 * g }); return }
     if (v === 'slap') {
       fm(c, o, t, { f, ratio: 1, index: 2.6 * g, indexEnd: 0.25, md: 0.12, a: 0.002, d: s * 2.4, g: 0.36 * g }); tone(c, o, t, { type: 'triangle', f, a: 0.003, d: s * 2, g: 0.2 * g })
       return
@@ -209,6 +251,7 @@ export class StationPlayer {
     p.connect(this.echo)
     if (v === 'mallet') { fm(c, p, t, { f, ratio: 4, index: 0.9, a: 0.0015, d: 0.24, md: 0.05, g: 0.13 * g }); return }
     if (v === 'keys') { fm(c, p, t, { f, ratio: 1, index: 1.3, a: 0.003, d: 0.9, g: 0.12 * g }); fm(c, p, t, { f, ratio: 14, index: 0.12, a: 0.001, d: 0.16, g: 0.05 * g }); return }
+    if (v === 'chip') { tone(c, p, t, { type: 'square', f, a: 0.001, d: s * 0.9, g: 0.055 * g, lp: 2600 + rise * 1600 }); return }
     const lp = 700 + 2900 * this.song.bright * (0.3 + rise * 0.7)
     const q = filter(c, 'lowpass', lp, 3, p)
     q.frequency.setValueAtTime(lp, t); q.frequency.exponentialRampToValueAtTime(420, t + s * 1.5)
@@ -234,6 +277,25 @@ export class StationPlayer {
     const c = this.ctx, v = this.st.leadVoice, f = mtof(n), b = this._node(gain(c, 1, this.dry), t + Math.max(0.6, len * 1.4) + 0.6)
     b.connect(this.hall); b.connect(this.echo)
     if (v === 'bell') { fm(c, b, t, { f, ratio: 3, index: 1.5, a: 0.002, d: Math.max(0.5, len * 1.3), md: 0.3, g: 0.17 * g }); fm(c, b, t, { f: f * 2, ratio: 1, index: 0.6, a: 0.002, d: 0.35, g: 0.05 * g }); return }
+    const until = t + Math.max(0.12, len * 0.95)
+    if (v === 'guitar') {
+      this.solo ||= this._amp(12, 0.17, 4200)
+      const e = this._node(gain(c, 0, this.solo), until + 0.5), o = c.createOscillator(), vib = c.createOscillator(), depth = gain(c, 0, o.detune)
+      e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(0.42 * g, t + 0.008); e.gain.setTargetAtTime(0.0001, until, 0.05)
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f * (l >= 4 ? 0.891 : 0.97), t); o.frequency.exponentialRampToValueAtTime(f, t + (l >= 4 ? 0.11 : 0.02))
+      vib.frequency.value = 5.8; vib.connect(depth); depth.gain.setValueAtTime(0, t); if (l >= 4) depth.gain.linearRampToValueAtTime(26, t + Math.min(0.45, len))
+      o.connect(e); for (const x of [o, vib]) { x.start(t); x.stop(until + 0.4) }
+      return
+    }
+    if (v === 'vox') {
+      // a robot choir: one buzzing tone through moving throat resonances
+      const e = gain(c, 0, b), o = c.createOscillator(), sub = c.createOscillator(), to = (this.vowel = !this.vowel)
+      e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(0.3 * g, t + 0.015); e.gain.setTargetAtTime(0.0001, until, 0.03)
+      for (const [x, k, y] of [[to ? 700 : 320, 1, to ? 420 : 640], [to ? 1150 : 2100, 0.8, to ? 1900 : 1150], [2600, 0.45, 2500]]) { const q = filter(c, 'bandpass', x, 7, gain(c, k, e)); q.frequency.setValueAtTime(x, t); q.frequency.linearRampToValueAtTime(y, until); o.connect(q); sub.connect(q) }
+      o.type = sub.type = 'sawtooth'; o.frequency.value = f / 2; sub.frequency.value = f / 4
+      for (const x of [o, sub]) { x.start(t); x.stop(until + 0.25) }
+      return
+    }
     const reed = v === 'reed', e = gain(c, 0, b), lp = filter(c, 'lowpass', reed ? 1500 : 2600, reed ? 1.6 : 0.9, e), peak = (reed ? 0.17 : 0.12) * g
     const end = t + Math.max(0.09, len * 0.93)
     e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(peak, t + (reed ? 0.05 : 0.018)); e.gain.setValueAtTime(peak * 0.85, end - 0.01); e.gain.setTargetAtTime(0.0001, end, 0.045)
@@ -252,20 +314,24 @@ export class StationPlayer {
   dispose() { for (const g of [this.out, ...this.sends]) g.disconnect(); for (const [, n] of this.trash) n.disconnect() }
 }
 
-// station dial with an off position; `tick` is called from a timer and keeps the schedule ahead
+// station dial with an off position; `tick` is called from a timer and keeps the schedule ahead.
+// Stations run on the clock, so one that was left is further on when you come back to it.
 export class Radio {
-  constructor() { this.pos = Math.floor(Math.random() * STATIONS.length); this.powered = false; this.player = null; this.born = Date.now(); this.off = STATIONS.map(() => Math.floor(Math.random() * SONG_BARS * 4)) }
-  get stationName() { return STATIONS[this.pos]?.name ?? null }
+  constructor() { this.pos = Math.floor(Math.random() * STATIONS.length); this.powered = false; this.service = null; this.player = null; this.born = Date.now(); this.off = STATIONS.map(() => Math.floor(Math.random() * SONG_BARS * 4)) }
+  // a service vehicle has no music, only its own channel
+  get stationName() { return this.service ? this.labels?.[this.service] ?? this.service : STATIONS[this.pos]?.name ?? null }
+  step(d) { const n = STATIONS.length + 1; this.pos = (this.pos + d + n) % n }
+  tune(i) { this.pos = Number.isInteger(i) && i >= 0 && i < STATIONS.length ? i : STATIONS.length }
   bars(i) { return this.off[i] + Math.floor((Date.now() - this.born) / 1000 / (240 / STATIONS[i].bpm)) }
   attach(ctx, out) { this.ctx = ctx; this.out = out; this.fx = effects(ctx, out) }
   _drop(tc = 0.05) { const p = this.player; if (!p) return; this.player = null; p.fade(0, tc); setTimeout(() => p.dispose(), tc * 6000 + 200) }
   sync(delay = 0) {
     if (!this.ctx) return
-    const st = this.powered ? STATIONS[this.pos] : null
+    const st = this.powered && !this.service ? STATIONS[this.pos] : null
     if (this.player && this.player.st === st) return
     this._drop()
     if (!st) return
-    this.player = new StationPlayer(this.ctx, this.out, st, { bar: this.bars(this.pos), fx: this.fx })
+    this.player = playerFor(this.ctx, this.out, st, { bar: this.bars(this.pos), fx: this.fx })
     this.player.time = this.ctx.currentTime + 0.05 + delay
     this.player.fade(1, 0.15)
   }

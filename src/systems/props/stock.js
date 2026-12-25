@@ -19,8 +19,8 @@ export class Stock {
     m.castShadow = !K.glass && !K.small && this.game.quality.shadows > 0
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     m.setColorAt(0, _c.set(0xffffff))
-    if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); m.instanceColor.array.set(old.instanceColor.array); this.game.scene.remove(old); old.dispose() }
-    this.game.scene.add(m)
+    if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); m.instanceColor.array.set(old.instanceColor.array); this.game.renderer.instances.remove(old); old.dispose() }
+    this.game.renderer.instances.add(this.game.scene, m)
     return m
   }
   show(p) {
@@ -52,7 +52,7 @@ export class Stock {
   }
   flush() { for (const m of this.dirty) m.instanceMatrix.needsUpdate = true; this.dirty.clear() }
   dispose() {
-    for (const k in this.kinds) { const m = this.kinds[k].mesh; this.game.scene.remove(m); m.geometry.dispose(); m.dispose() }
+    for (const k in this.kinds) { const m = this.kinds[k].mesh; this.game.renderer.instances.remove(m); m.geometry.dispose(); m.dispose() }
     this.kinds = {}
     this.glass.dispose()
   }

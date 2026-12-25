@@ -12,6 +12,7 @@ import { chatPlan, drop, start } from './peds/tasks.js'
 import { getOut } from './traffic/drivers.js'
 
 const R = Math.random, pick = (l) => l[Math.floor(R() * l.length)], clamp = (v) => (v < -1 ? -1 : v > 1 ? 1 : v)
+const pair = (a, b) => (a < b ? a + ' ' + b : b + ' ' + a)
 const HOSTILE = -0.35, FRIEND = 0.4, NEAR = 130, PEACE = 16
 const PER = { low: 3, medium: 5, high: 7 }, SETTING = { low: 0.5, normal: 1, high: 1.4 }
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -56,7 +57,7 @@ export default class Gangs {
     this.reps.clear()
     if (g.isHost) { this.reps.set(g.player.id, { ...(this.mine || {}) }); this.tags.unpack(this.savedTags) }
     this.squadT = 3; this.memberT = 0; this.lookT = 0; this.tideT = 95; this.mapT = 0; this.carT = 25 + R() * 30; this.driftT = 60; this.clashT = 20; this.here = null; this.told = new Map(); this.hurtAt = new WeakMap()
-    this.war = null; this.fights = 0
+    this.war = null; this.fights = 0; this.truces = new Map()
     const on = (n, f, host = true) => g.events.on(n, (e) => { if (this.on && (!host || g.isHost)) f(e) })
     this.offs = [
       on('npcHurt', (e) => this._hurt(e)),
@@ -128,6 +129,12 @@ export default class Gangs {
     g.events.emit('gangFight', { npc: a, on: true })
   }
 
+  // the time is up: both sides around here stop together
+  _truce(a, k) {
+    this.truces.set(pair(a.gang, k), this.game.time + 25)
+    for (const n of this.game.npcs.list) if (n.war && flat(n.pos, a.pos) < 90) { if (n.gang === a.gang) n.war.delete(k); else if (n.gang === k) n.war.delete(a.gang) }
+  }
+
   calm(a) {
     const g = this.game
     a.war = null
@@ -166,7 +173,11 @@ export default class Gangs {
       if (g.time - (this.hurtAt.get(npc) || -9) > 3) { this.hurtAt.set(npc, g.time); this.addRep(by, npc.gang, weapon === 'car' ? -0.02 : -0.04) }
       this.fight(npc, by)
       this.raise(npc.gang, npc.pos, 32, by)
-    } else if (by.kind !== 'cop') { this.fight(npc, by); if (by.gang) this.raise(npc.gang, npc.pos, 28, by) }
+    } else if (by.kind !== 'cop') {
+      // blows between two gangs that are at it already do not prolong the fight, and a truce holds for a while
+      if (by.gang && (npc.war?.has(by.gang) || this.truces.get(pair(npc.gang, by.gang)) > g.time)) return
+      this.fight(npc, by); if (by.gang) this.raise(npc.gang, npc.pos, 28, by)
+    }
   }
 
   _killed({ npc, by }) {
@@ -399,7 +410,7 @@ export default class Gangs {
           const foe = FACTIONS[k] ? null : g.actorById(k)
           if (!FACTIONS[k] && !foe?.alive) { a.war.delete(k); continue }
           const close = foe ? flat(foe.pos, a.pos) < 38 : g.npcs.list.some(n => n.alive && n.gang === k && flat(n.pos, a.pos) < 45)
-          if (now > until) { if (close && now - until < 40) continue; a.war.delete(k) } else if (!close && until - now > PEACE) a.war.set(k, now + PEACE)
+          if (now > until) { if (close && now - until < 10) continue; if (foe) a.war.delete(k); else this._truce(a, k) } else if (!close && until - now > PEACE) a.war.set(k, now + PEACE)
         }
         if (!a.war.size && !a.downT) this.calm(a)
         continue

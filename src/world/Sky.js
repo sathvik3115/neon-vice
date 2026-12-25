@@ -183,8 +183,12 @@ export class Sky {
       vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: SKY_FRAG,
     })
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), mat)
-    this.dome.renderOrder = -10
+    // sky and sea are drawn after everything solid, so that only what shows of them is worked out
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), new THREE.ShaderMaterial({
+      uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false, fragmentShader: SKY_FRAG,
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w; }',
+    }))
+    this.dome.renderOrder = 9
     this.dome.frustumCulled = false
     scene.add(this.dome)
 
@@ -444,7 +448,7 @@ export class Water {
     this.mesh.rotation.x = -Math.PI / 2
     this.mesh.position.y = -0.03
     this.mesh.frustumCulled = false
-    this.mesh.renderOrder = -1
+    this.mesh.renderOrder = 8
     scene.add(this.mesh)
   }
 

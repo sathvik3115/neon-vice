@@ -158,7 +158,7 @@ export default class Weather {
 
     this._lightning(dt)
     this._push(dt)
-    this.fx?.update(dt, g.interiors?.current ? 0 : this.rain, g.sky.wx.wind, g.sky, g.camera, g.renderer.three.domElement.height)
+    this.fx?.update(dt, g.interiors?.current ? 0 : this.rain, g.sky.wx.wind, g.sky, g.camera, g.renderer.height)
 
     this._coverT -= dt
     if (this._coverT <= 0) {

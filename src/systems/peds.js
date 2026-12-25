@@ -534,6 +534,8 @@ export default class Peds {
     }
   }
 
+  warm() { this.umbrellas.warm(); return [] }
+
   // ---- frame ------------------------------------------------------------------------------------------
   update(dt) {
     const g = this.game
@@ -543,7 +545,7 @@ export default class Peds {
     if (!g.isHost || !this.grid?.ready || !g.player) return
     const t0 = performance.now()
     this._players = g.playerList()
-    this.budget = this.fill > 0 ? 2 : 1
+    this.budget = this.fill > 0 ? 2 : g.room('paths', 4) ? 1 : 0
     if (g.roads && this.stamped !== g.roads) { this.stamped = g.roads; for (const c of g.roads.crossings) this.grid.stampCrossing(c.x, c.z, Math.cos(c.yaw), -Math.sin(c.yaw), c.width + 3, 4) }
     this.walkers.length = 0
     for (const p of this._players) if (p.alive && !p.vehicle) this.walkers.push(p)
@@ -573,7 +575,7 @@ export default class Peds {
     this.was = { x: f.x, z: f.z }
     if (this.fill > 0) this.fill -= dt
     const want = this.want()
-    if ((this.spawnT -= dt) <= 0) {
+    if ((this.spawnT -= dt) <= 0 && (this.fill > 0 || g.room('people'))) {
       const open = this.fill > 0
       let n = 0, still = 0
       for (const a of g.npcs.list) if (a.crowd && a.alive) { n++; if (a.sit) still++ }

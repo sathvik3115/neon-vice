@@ -142,7 +142,8 @@ export class Property {
   _mark(i, p) {
     let m = this.pool[i]
     if (!p) { if (m) m.visible = false; return }
-    const own = this.own.has(p.id), show = !own || this.due(p.id) >= 10
+    // not in the picture while a story scene plays
+    const own = this.own.has(p.id), show = (!own || this.due(p.id) >= 10) && !this.game.story?.cinema?.active
     if (!show) { if (m) m.visible = false; return }
     this.kit ||= [houseGeometry(), cashGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: 0x2bff8a, emissiveIntensity: 0.22 })]
     if (!m) { m = this.pool[i] = new THREE.Mesh(this.kit[0], this.kit[2]); m.castShadow = true; m.name = 'property' }
