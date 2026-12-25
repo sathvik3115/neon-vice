@@ -106,7 +106,20 @@ Keep the per-frame cost of a system under 0.5 ms on a laptop, allocate nothing p
 Each builder left a hand-over note with exact signatures in the shared notes folder
 `~/.config/Claude/side-session-notes/local_3c6e5512-b952-4cad-8332-e108f3c1c5e9/` (`traffic-handover.md`,
 `movement-conventions.md`, `chars-handover.md`, `ui-handover.md`, `audio-handover.md`, `cars-handover.md`,
-`peds-handover.md`). Read the ones you depend on, and leave your own there when you finish.
+`peds-handover.md`, `props-handover.md`, `police-handover.md`, `interiors-handover.md`). Read the ones you depend on, and leave your own there when you finish.
+
+### Built in Phases 2 and 3 (live since commit 48f2abf)
+
+| Thing | Where | Note to read |
+| --- | --- | --- |
+| Vehicle damage, fire, fuel, locks, lids, blinkers; bikes, trucks, bus, boats, helicopters; `vehicles.repair(v)`, `vehicles.refuel(v, amount)`, `game.roads.fuelStations` (`pay` hook) | `src/game/Vehicles.js`, `src/game/vehicles/`, `src/systems/traffic/places.js` | `traffic-handover.md` |
+| Physical props: `game.props` (`spawn`, `impulse`, `explode`, `adopt`, `nearest`), carry, throw, drag, sit; event `propHit`; `npcs.heard(x, z, r)` for quiet noises | `src/systems/props.js`, `props/` | `props-handover.md` |
+| Police and wanted level: `game.wanted` (`add`, `set`, `clear`, `info`), six stars, units, roadblocks, helicopter, arrest (`busted` event), bribes, respray call; `game.places.stations/hospitals`; ambulance and fire crews | `src/game/Wanted.js`, `src/systems/police.js`, `police/`, `src/systems/emergency.js` | `police-handover.md` |
+| Interiors: `game.interiors` (`list`, `enter`, `exit`, `current`, `load`, `anchors`, `handle(kind, fn)`, `setPart`, `placeAt`), events `interiorEntered`, `interiorLeft`, `sleep`, `wardrobe` | `src/systems/interiors.js`, `interiors/`, `public/interiors/` | `interiors-handover.md` |
+
+Rays that must see only the city skip colliders with `props === true`. `vehicleExploded` already triggers the
+props explosion: do not call `props.explode` for a car as well. Distance tests that feed positions must be
+written so NaN fails them (`if (!(d <= r)) continue`), because the city mesh has zero-area triangles.
 
 Multiplayer rule: decide on the host, show everywhere. NPCs and vehicles spawned through `game.npcs` and
 `game.vehicles` are already mirrored to guests. Anything else that guests must see goes through `sysSend`,
