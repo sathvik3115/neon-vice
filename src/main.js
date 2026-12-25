@@ -5,6 +5,11 @@ import { Net } from './game/Net.js'
 import { CHARACTERS } from './chars/presets.js'
 import { CharacterPreview } from './chars/Preview.js'
 import * as audioMod from './audio/Audio.js'
+import { slow } from './core/assets.js'
+import { addStrings, t } from './ui/i18n.js'
+
+addStrings('en', { 'load.slow': 'Slow connection, still loading the city', 'load.failed': 'The city could not be loaded. Check your connection and reload the page.' })
+addStrings('nl', { 'load.slow': 'Trage verbinding, de stad wordt nog geladen', 'load.failed': 'De stad kon niet worden geladen. Controleer je verbinding en laad de pagina opnieuw.' })
 
 // Kept in the first download on purpose: some networks stall later requests to the site's own host.
 function makePreview(canvas) {
@@ -29,6 +34,8 @@ window.__nv = { game, ui, input, get net() { return net } }
 
 let net = null
 let lobby = null
+let ready = false // the city's base files are in; without them no match can start
+const loaded = () => ready || (ui.setStatus(t('load.failed'), 'error'), false)
 
 function fail(e) {
   console.error(e)
@@ -50,16 +57,21 @@ async function boot() {
   ui.setMissions?.(MISSIONS)
   ui.setCharacters?.(CHARACTERS.map(c => ({ id: c.id, name: c.name, get tagline() { return c.tagline } })), makePreview)
   ui.setBackdrop?.('scene')
+  // a mirror that is still filling or a slow line: say so instead of looking stuck
+  slow.on = () => { if (ready) return; const note = document.getElementById('boot-note'); if (note) note.textContent = t('load.slow'); ui.setStatus(t('load.slow'), 'info') }
   try {
     await game.init()
+    ready = true
+    ui.setStatus('')
   } catch (e) {
-    fail(e)
+    console.error(e)
+    ui.setStatus(t('load.failed'), 'error')
     ui.setBackdrop?.('art')
   }
   document.getElementById('boot')?.remove()
   // developer shortcut: /?solo=freeroam&pos=676,1000&hour=22&god=1 starts straight into a match
   const q = new URLSearchParams(location.search)
-  if (q.has('solo')) {
+  if (q.has('solo') && ready) {
     await game.start({ mode: 'coop', missionId: q.get('solo') || 'freeroam', name: q.get('name') || 'Dev', hour: q.has('hour') ? +q.get('hour') : 16.5, character: q.get('char') || ui.character || null }).catch(fail)
     if (q.has('god')) game.debug.god = true
     if (q.has('pos')) { const [x, z] = q.get('pos').split(',').map(Number); game.local.teleport(x, (game.nav.heightAt(x, z) ?? 5) + 1.5, z, 0) }
@@ -68,17 +80,20 @@ async function boot() {
 }
 
 ui.on('solo', ({ name, missionId, character }) => {
+  if (!loaded()) return
   leaveNet()
   game.start({ mode: 'coop', missionId: missionId || 'freeroam', name: name || ui.playerName(), character: character || ui.character || null }).catch(fail)
 })
 
 // economy: the Continue entry
 ui.on('continue', ({ name, character }) => {
+  if (!loaded()) return
   leaveNet()
   game.systems.get('save').resume({ name: name || ui.playerName(), character: character || ui.character || null }).catch(fail)
 })
 
 ui.on('host', async ({ name, character }) => {
+  if (!loaded()) return
   leaveNet()
   ui.setStatus('Creating room', 'info')
   try {
@@ -89,6 +104,7 @@ ui.on('host', async ({ name, character }) => {
 })
 
 ui.on('join', async ({ name, code, character }) => {
+  if (!loaded()) return
   leaveNet()
   ui.setStatus('Connecting', 'info')
   try {
