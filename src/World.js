@@ -15,23 +15,33 @@ const mapUrl = (n) => `/maps/bolum${n}.glb`
 const RANGE_SIZE = 6 * 1024 * 1024
 
 async function fetchGLBWithRanges(url, onProgress) {
-  // HEAD to discover total size and confirm range support
-  const head = await fetch(url, { method: 'HEAD' })
-  const total = parseInt(head.headers.get('content-length') || '0')
-  const acceptsRanges = head.headers.get('accept-ranges') === 'bytes'
+  const buffers = []
+  let loaded = 0
+  let total = 0
 
-  if (!total || !acceptsRanges) {
-    // Fallback: single fetch (may stall for large files, but handles small chunks)
-    const res = await fetch(url)
+  // First slice: bytes=0–(RANGE_SIZE-1). Read Content-Range to discover total size.
+  const firstRes = await fetch(url, { headers: { Range: `bytes=0-${RANGE_SIZE - 1}` } })
+
+  if (firstRes.status === 206) {
+    const cr = firstRes.headers.get('content-range') // "bytes 0-6291455/95594984"
+    if (cr) total = parseInt(cr.split('/')[1]) || 0
+  }
+
+  if (!total || firstRes.status !== 206) {
+    // No range support — fall back to a plain fetch (will stall at ~8 MB on Vercel Hobby)
+    const res = firstRes.status === 206 ? firstRes : await fetch(url)
     const buf = await res.arrayBuffer()
     onProgress?.(buf.byteLength, buf.byteLength)
     return buf
   }
 
-  const buffers = []
-  let loaded = 0
+  const firstBuf = await firstRes.arrayBuffer()
+  buffers.push(firstBuf)
+  loaded += firstBuf.byteLength
+  onProgress?.(loaded, total)
 
-  for (let start = 0; start < total; start += RANGE_SIZE) {
+  // Fetch the remaining slices sequentially
+  for (let start = RANGE_SIZE; start < total; start += RANGE_SIZE) {
     const end = Math.min(start + RANGE_SIZE - 1, total - 1)
     const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` } })
     if (!res.ok && res.status !== 206) throw new Error(`HTTP ${res.status} range ${start}-${end}`)

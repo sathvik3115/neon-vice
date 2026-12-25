@@ -11,6 +11,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'GET, HEAD',
   'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
   'Cache-Control': 'public, max-age=604800, immutable',
+  'Vary': 'Range',
 }
 
 export default async function handler(req) {
