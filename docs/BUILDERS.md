@@ -106,7 +106,7 @@ Keep the per-frame cost of a system under 0.5 ms on a laptop, allocate nothing p
 Each builder left a hand-over note with exact signatures in the shared notes folder
 `~/.config/Claude/side-session-notes/local_3c6e5512-b952-4cad-8332-e108f3c1c5e9/` (`traffic-handover.md`,
 `movement-conventions.md`, `chars-handover.md`, `ui-handover.md`, `audio-handover.md`, `cars-handover.md`,
-`peds-handover.md`, `props-handover.md`, `police-handover.md`, `interiors-handover.md`). Read the ones you depend on, and leave your own there when you finish.
+`peds-handover.md`, `props-handover.md`, `police-handover.md`, `interiors-handover.md`, `economy-handover.md`, `combat-handover.md`, `city-handover.md`, `jobs-handover.md`). Read the ones you depend on, and leave your own there when you finish.
 
 ### Built in Phases 2 and 3 (live since commit 48f2abf)
 
@@ -116,6 +116,15 @@ Each builder left a hand-over note with exact signatures in the shared notes fol
 | Physical props: `game.props` (`spawn`, `impulse`, `explode`, `adopt`, `nearest`), carry, throw, drag, sit; event `propHit`; `npcs.heard(x, z, r)` for quiet noises | `src/systems/props.js`, `props/` | `props-handover.md` |
 | Police and wanted level: `game.wanted` (`add`, `set`, `clear`, `info`), six stars, units, roadblocks, helicopter, arrest (`busted` event), bribes, respray call; `game.places.stations/hospitals`; ambulance and fire crews | `src/game/Wanted.js`, `src/systems/police.js`, `police/`, `src/systems/emergency.js` | `police-handover.md` |
 | Interiors: `game.interiors` (`list`, `enter`, `exit`, `current`, `load`, `anchors`, `handle(kind, fn)`, `setPart`, `placeAt`), events `interiorEntered`, `interiorLeft`, `sleep`, `wardrobe` | `src/systems/interiors.js`, `interiors/`, `public/interiors/` | `interiors-handover.md` |
+
+### Built in Phases 3 and 4 (live since commit 8d156c0)
+
+| Thing | Where | Note to read |
+| --- | --- | --- |
+| Economy: bank, shops, property, garage, owned cars, phone apps (`game.phoneApps.add`), `game.skills.get(id)`, saving (`game.save.register`, written by `save.js` only) and Continue | `src/systems/economy.js`, `economy/`, `save.js`, `skills.js` | `economy-handover.md` |
+| Combat: `game.combat`, events `shot` (count with `first`), `shotSeen`, `melee`, `enemyCall`, `killcam`; `game.local.handsFull`; `fires.add`, `grenades.launch`, `brains.cover`; enemies of kind `enemy` get a cover-using mind unless `npc.brain` is set | `src/systems/combat.js`, `combat/`, `src/game/Weapons.js` | `combat-handover.md` |
+| City: routines (`game.routines.isOpen`), gangs and turf, `game.rep.get(faction)`, memory, `game.worldEvents.start(kind, at)`, event `worldEvent`, `gangFight` | `src/systems/city.js`, `gangs.js`, `routines.js`, `events.js` and folders | `city-handover.md` |
+| Jobs and races: `game.jobs` (`active`, `start`, `quit`, `toggle`), `game.races` (`list`, `start`, `quit`), `game.progress`, `game.guide.show/hide/busy`, events `jobStarted`, `jobDone`, `raceFinished`, `packageFound`, `jumpDone`, `carDelivered` | `src/systems/jobs.js`, `races.js`, `activities.js` and folders | `jobs-handover.md` |
 
 Rays that must see only the city skip colliders with `props === true`. `vehicleExploded` already triggers the
 props explosion: do not call `props.explode` for a car as well. Distance tests that feed positions must be
