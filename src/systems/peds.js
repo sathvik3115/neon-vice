@@ -6,8 +6,9 @@ import { ARCHETYPES, busyness, pickArchetype } from './peds/archetypes.js'
 import { bump, cower, fight, flee, prime, remember, tick } from './peds/brain.js'
 import { G, districtAt, walkGrid } from './peds/grid.js'
 import { OPEN, floorAt } from './peds/move.js'
-import { Speech, lineFor } from './peds/speech.js'
-import { chatPlan, drop, start } from './peds/tasks.js'
+import { Speech, lineFor, readTime } from './peds/speech.js'
+import { lineText } from './peds/lines.js'
+import { LOOSE, chatPlan, drop, start } from './peds/tasks.js'
 import { Umbrellas } from './peds/umbrellas.js'
 
 const _v = new THREE.Vector3(), _k = new THREE.Vector3(), _d = new THREE.Vector3(), _hit = {}
@@ -88,6 +89,7 @@ export default class Peds {
 
   forget(a) {
     const t = a.ped?.task
+    if (a.res) this.game.residents?.left(a)
     if (t?.slot && t.slot.by === a.id) t.slot.by = null
     if (t?.car?.wantedBy === a) t.car.wantedBy = null
     if (this.speech.who === a) this.speech.until = 0
@@ -216,6 +218,15 @@ export default class Peds {
     this.speech.show(a, key, p.traits.voice, loud)
     if (this.game.net) this.game.sysSend('peds', { s: a.id, k: key, v: p.traits.voice, l: loud ? 1 : 0 })
   }
+  // one particular line, with its variables: seconds it takes to say
+  line(a, key, vars = null, loud = false) {
+    const p = a.ped, now = this.game.time, v = p?.traits.voice ?? 0
+    if (p) p.sayT = now + 4
+    this.quiet = now + 1.4
+    this.speech.show(a, key, v, loud, vars)
+    if (this.game.net) this.game.sysSend('peds', { s: a.id, k: key, v, l: loud ? 1 : 0, a: vars || undefined })
+    return readTime(lineText(key, vars))
+  }
   gesture(a, what, l = null) { if (this.game.net) this.game.sysSend('peds', { g: a.id, w: what, x: l ? +l.x.toFixed(1) : 0, z: l ? +l.z.toFixed(1) : 0 }) }
 
   onNet(from, m) {
@@ -223,7 +234,7 @@ export default class Peds {
     if (g.isHost) return
     const a = g.npcs.byId.get(m.s || m.g)
     if (!a) return
-    if (m.s) this.speech.show(a, m.k, m.v, !!m.l)
+    if (m.s) this.speech.show(a, String(m.k), m.v, !!m.l, m.a)
     else if (m.w === 'p') a.vis.punch?.()
     else a.vis[m.w === 's' ? 'stagger' : 'dodge']?.({ x: m.x, z: m.z })
   }
@@ -297,7 +308,7 @@ export default class Peds {
 
   // is there something worth a look nearby?
   curious(a, p) {
-    if (a.sit || p.lead || a.scene) return
+    if (a.sit || p.lead || a.scene || a.stand) return
     const t = p.task
     if (t && (t.talk || t.watching || t.car || t.show || t.tends)) return
     for (const i of this.incidents) {
@@ -418,19 +429,21 @@ export default class Peds {
 
   // two strolling people who come close stop for a word, and rarely for a row
   _meet(row) {
-    const l = this.walkers, free = (a) => { const p = a.ped; return p && p.mode === 'calm' && p.dist < 70 && !p.lead && !p.mates && !p.crossing && p.kind !== 'jogger' && p.task?.id === 'stroll' && !(p.chatT > this.game.time) }
-    const s = Math.floor(R() * l.length)
+    const free = (a) => { const p = a.ped; return p && p.mode === 'calm' && p.dist < 70 && !p.lead && !p.mates && !p.crossing && p.kind !== 'jogger' && !a.stand && !a.scene && !a.brain && (p.task?.id === 'stroll' || (p.dist < 20 && p.task?.step === 'act' && !a.sit && !p.task.slot && !p.task.talk && LOOSE[p.task.id])) && !(p.chatT > this.game.time) }
+    // those a player can overhear first, most of the time
+    const l = this.walkers.filter(free), s = Math.floor(R() * l.length), first = R() < 0.8
+    if (first) l.sort((a, b) => a.ped.dist - b.ped.dist)
     for (let n = 0; n < l.length; n++) {
-      const a = l[(n + s) % l.length]
+      const a = l[first ? n : (n + s) % l.length]
       if (!free(a)) continue
       for (const b of l) {
         if (b === a || !free(b)) continue
         const d = Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)
-        if (d > 6.5) continue
+        if (!(d < (a.ped.dist < 18 ? 11 : 6.5))) continue
         const x = (a.pos.x + b.pos.x) / 2, z = (a.pos.z + b.pos.z) / 2, k = this.grid.at(x, z)
         if (!k || [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => this.grid.isRoad(this.grid.at(x + i, z + j)))) continue
         a.ped.chatT = b.ped.chatT = this.game.time + 60
-        const talk = chatPlan(this, x, z, [a, b], row ? 7 + R() * 6 : 9 + R() * 16, row ? 'argue' : 'chat')
+        const talk = chatPlan(this, x, z, [a, b], row ? 7 + R() * 6 : a.ped.dist < 45 ? 24 + R() * 26 : 9 + R() * 16, row ? 'argue' : 'chat')
         if (row) talk.brawl = R() < 0.45
         return true
       }
@@ -467,6 +480,8 @@ export default class Peds {
   _spawn(open) {
     const g = this.game, grid = this.grid, l = this.players.filter(p => p.alive || p === g.player), who = l[Math.floor(R() * l.length)]
     if (!who) return null
+    // somebody who lives here and has to be somewhere
+    if (R() < 0.75) { const a = g.residents?.appear(open); if (a) return a }
     const hour = g.sky.hour, f = who.pos, car = who.vehicle ? 1.5 : 1, sp = Math.hypot(who.vel.x, who.vel.z)
     const ax = f.x + (sp > 6 ? who.vel.x * 2 : 0), az = f.z + (sp > 6 ? who.vel.z * 2 : 0)
     let kind = pickArchetype(this.district(f.x, f.z), hour, this.rain), x, y, z, slot = null
@@ -513,8 +528,9 @@ export default class Peds {
   }
 
   // looks are drawn from a limited set of seeds, so that meshes are shared and arrive without a hitch
-  _person(kind, x, y, z, seed = Math.floor(R() * SEEDS)) {
+  _person(kind, x, y, z, seed = Math.floor(R() * SEEDS), res = null) {
     const a = this.game.npcs.spawn('ped', x, y, z, { lookKind: kind, seed })
+    a.res = res
     prime(this, a)
     this.game.city?.memory.meet(a)
     a.crowd = true
@@ -526,11 +542,11 @@ export default class Peds {
     let n = 0
     for (const a of g.npcs.list) if (a.crowd) n++
     for (const a of [...g.npcs.list]) {
-      if (a.kind !== 'ped' || !a.alive || a.vehicle || a.driver || a.brain || a.group || a.scene || !a.ped) continue
+      if (a.kind !== 'ped' || !a.alive || a.vehicle || a.driver || a.brain || a.group || a.scene || a.stand || !a.ped) continue
       const d = this.nearest(a.pos.x, a.pos.z), p = a.ped
       const knows = p.mem && [...p.mem.values()].some(m => m.fear > g.time || m.grateful > g.time)
-      const over = n > want * 1.25 + 2
-      if (a.gone || d > (knows ? 190 : 112) || (over && d > 60 && !knows && !this.seen(a.pos.x, a.pos.y, a.pos.z))) { g.npcs.remove(a); n-- }
+      const over = n > want + 2
+      if (a.gone || d > (knows ? 190 : 112) || (over && d > (a.res ? 80 : 45) && !knows && !this.seen(a.pos.x, a.pos.y, a.pos.z))) { g.npcs.remove(a); n-- }
     }
   }
 
@@ -582,6 +598,8 @@ export default class Peds {
       this.resting = n > 5 ? still / n : 0
       this.spawnT = open ? 0.05 : 0.3
       if (n < want) this._spawn(open)
+      // people with somewhere to be do not wait for a place in the crowd; a nameless passer-by makes room
+      else if (n < want + 5) g.residents?.appear(open, true)
     }
     if ((this.cullT -= dt) <= 0) { this.cullT = 1; this._cull(want) }
     if ((this.meetT -= dt) <= 0) { this.meetT = 3 + R() * 4; this._meet(false) }

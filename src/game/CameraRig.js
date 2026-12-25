@@ -36,6 +36,8 @@ export class CameraRig {
     this.underwater = 0
     this.close = false         // the lens is nearly inside the followed character
     this.near = 3.7            // free distance after obstacles, eased
+    this.indoor = false        // set by the interiors: closer, over the shoulder where a room is tight
+    this.tight = 0; this.sideOf = 1; this._feelT = 0; this._fresh = false
     this.height = 1.72
     this.side = 0
     this.lead = new THREE.Vector3()
@@ -67,6 +69,32 @@ export class CameraRig {
     this.spot = null
     this._startBlend(0.35)
     return inCar ? this.carView : this.firstPerson ? 'first' : 'third'
+  }
+
+  // through a door: the next view starts close behind the character and eases out, looking the way that has most room
+  door(world, target, indoor) {
+    this.indoor = indoor; this._fresh = true; this._feelT = 0; this.firstRoom = true
+    if (!world) return
+    _axis.set(target.x, target.y + 1.5, target.z)
+    let best = 0, score = -1e9
+    for (const a of [0, 0.5, -0.5, 0.95, -0.95, 1.35, -1.35]) {
+      const y = this.yaw + a, f = Math.min(3.4, sphereCast(world, _axis, _dir.set(Math.sin(y), 0.16, Math.cos(y)).normalize(), 3.4, R)), s = Math.min(f, 2.7) - Math.abs(a) * 0.55
+      if (s > score) { score = s; best = a }
+    }
+    this.yaw += best
+  }
+
+  // how much room there is behind the character and on which side the shoulder has more
+  _feel(dt, world, target) {
+    if ((this._feelT -= dt) > 0) return
+    this._feelT = 0.12
+    _axis.set(target.x, target.y + 1.5, target.z)
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw)
+    this._back = sphereCast(world, _axis, _dir.set(s, 0.12, c).normalize(), 3.6, R)
+    // right of the view is (cos, -sin) of the camera yaw
+    const r = sphereCast(world, _axis, _dir.set(c, 0, -s), 1.1, R), l = sphereCast(world, _axis, _dir.set(-c, 0, s), 1.1, R)
+    if (this.sideOf > 0 ? r < 0.5 && l > r + 0.25 : l < 0.5 && r > l + 0.25) this.sideOf = -this.sideOf
+    else if (this.sideOf < 0 && r > 0.95) this.sideOf = 1
   }
 
   // the view gives at the knees after a landing
@@ -155,6 +183,15 @@ export class CameraRig {
       if (pose === 'hang') { height = 2.75; dist = 4.4 }   // sees over the edge from either side
       if (pose === 'down') { height = 0.75; dist = 4.2 }
     }
+    // in a building: nearer, and over the shoulder once there is no room behind
+    if (this.indoor && !car && world && !fp) {
+      this._feel(dt, world, target)
+      const k = pose ? 0 : clamp((3.1 - (this._back ?? 3.6)) / 1.7, 0, 1)
+      this.tight += (k - this.tight) * (this.firstRoom ? 1 : damp(5, dt))
+      this.firstRoom = false
+      const t = ease(this.tight)
+      if (mode === 'aim') { side = 0.62 * this.sideOf; dist = 2 - 0.5 * t } else if (!pose || pose === 'low') { dist = Math.min(dist, 3.3) - t * 1.3; side = (opts.armed ? 0.42 : 0.12 + 0.46 * t) * this.sideOf; height -= 0.1 * t; fov += 4 * t }
+    } else this.tight = 0
     if (mode === 'aim' && pose === 'low') height = 1.28
     if (opts.shoulder) side = opts.shoulder * (mode === 'aim' ? 0.75 : 0.45)
     if (fp) { fov = this.baseFov + (car ? Math.min(10, sp * 0.2) + 4 : 8 - (mode === 'aim' ? 16 : 0)) }
@@ -211,7 +248,8 @@ export class CameraRig {
     this.sway.set(0, 0, 0); this.swayTo.set(0, 0, 0); this.lead.set(0, 0, 0)
     this.lastVel.set(0, 0, 0)
     this.followY = target.y
-    this.near = this.dist
+    this.near = this._fresh ? 1.15 : this.dist
+    if (this._fresh) { this.dist = 2.2; this._fresh = false }
     this.blend = 0
     this.spot = null
   }
@@ -267,7 +305,8 @@ export class CameraRig {
     _want.copy(_pivot).addScaledVector(_dir, Math.max(0.05, this.near))
     // stay dry unless diving
     if (opts.pose === 'dive') { if (_want.y > -0.25 && target.y < -1.7) _want.y = -0.25 } else if (_want.y < 0.28) _want.y = 0.28
-    this.close = this.near < 0.75 && !car
+    // with a shoulder beside the lens the character can stay in the picture much closer
+    this.close = !car && (this.indoor ? Math.hypot(this.near, _w.set(_pivot.x - target.x, 0, _pivot.z - target.z).length()) < 0.56 : this.near < 0.75)
   }
 
   _firstPerson(dt, target, opts, car, sp) {

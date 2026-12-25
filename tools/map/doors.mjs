@@ -204,7 +204,16 @@ for (const d of doors) {
   homes.push(d)
 }
 const row = (d) => [d.x, d.y, d.z, d.yaw]
-const out = { v: 1, places: list.map(({ id, type, name, d }) => ({ id, type, name, at: row(d), w: d.w, zone: d.zone })), homes: homes.map(row) }
+// places without a usable door in the city model: they get their own front (src/systems/interiors/fronts.js). Always last:
+// a room hangs at a height that follows from its place in this list. bay: middle of the big door, park: engines on the apron
+const EXTRA = [
+  { id: 'fireStation-1', type: 'fireStation', name: 'Downtown Fire House', at: [-290.02, 4.32, -1164.88, 1.571], w: 1.6, zone: 'Downtown', bay: [-290.02, 4.32, -1160.08, 1.571], way: [[-281, -1160], [-280.5, -1184], [-276, -1194], [-268, -1200], [-265.5, -1206]] },
+  { id: 'fireStation-2', type: 'fireStation', name: 'Bayside Fire House', at: [-1101.8, 8.11, 230.16, 3.142], w: 1.6, zone: 'Bayside International', bay: [-1097, 8.11, 230.16, 3.142], park: [-1088, 8.11, 220, 3.142], way: [[-1097, 219], [-1070, 219], [-1052, 235], [-1034, 251], [-1027, 268], [-1026, 290], [-1005, 314], [-997, 329], [-998, 345], [-1016, 357], [-1094, 358], [-1112, 362], [-1123, 352]] },
+  { id: 'fireStation-3', type: 'fireStation', name: 'Ocean Beach Fire House', at: [450.83, 3.7, 1164.81, -2.024], w: 1.6, zone: 'Ocean Beach', bay: [452.93, 3.7, 1160.49, -2.024], way: [[444.6, 1156.4]] },
+  { id: 'mall-1', type: 'mall', name: 'Neon Point Galleria', at: [889.02, 10.58, -1351, 1.571], w: 4.6, zone: 'Neon Point' },
+  { id: 'mallSmall-1', type: 'mallSmall', name: 'Palmetto Arcade', at: [421, 3.7, 733.66, 0], w: 4, zone: 'Ocean Beach' },
+]
+const out = { v: 1, places: list.map(({ id, type, name, d }) => ({ id, type, name, at: row(d), w: d.w, zone: d.zone })).concat(EXTRA), homes: homes.map(row) }
 fs.writeFileSync(OUT + 'doors.json', JSON.stringify(out))
 for (const p of list) console.log(p.id.padEnd(18), p.d.zone.padEnd(18), p.d.tex.padEnd(24), p.d.x, p.d.z, 'w', p.d.w, 'h', p.d.h)
 console.log('places', list.length, 'homes', homes.length)

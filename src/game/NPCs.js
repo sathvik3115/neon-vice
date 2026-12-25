@@ -18,7 +18,7 @@ const COMBAT = {
 }
 
 // What a guest needs to see of somebody's activity, packed into one number (order matters: add at the end only)
-const EMOTES = [null, 'talk', 'wave', 'handsup', 'cower', 'phone', 'text', 'photo', 'smoke', 'drink', 'eat', 'lean', 'dance', 'argue', 'point', 'clap', 'shrug', 'read', 'watch', 'sweep', 'hail']
+const EMOTES = [null, 'talk', 'wave', 'handsup', 'cower', 'phone', 'text', 'photo', 'smoke', 'drink', 'eat', 'lean', 'dance', 'argue', 'point', 'clap', 'shrug', 'read', 'watch', 'sweep', 'hail', 'bag']
 const SITS = [null, 'bench', 'chair', 'ground', 'stool', 'lie']
 // height of the seat surface; the rig's origin is on it while seated
 export const SEAT_H = { bench: 0.5, chair: 0.5, stool: 0.78 }

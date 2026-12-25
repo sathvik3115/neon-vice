@@ -1,14 +1,14 @@
-// What people remember of the player, and what the neighbourhood has heard. Small on purpose: forty people, one number
+// What people remember of the player, and what the neighbourhood has heard. Small on purpose: eighty people, one number
 // per district, both fading with the clock of the city.
-const PEOPLE = 40
-const WHY = { killed: -1, shot: -1, robbed: -0.8, hit: -0.6, threat: -0.4, saw: -0.35, insulted: -0.15, helped: 0.85, paid: 0.5, thanked: 0.2 }
+const PEOPLE = 80
+const WHY = { killed: -1, shot: -1, robbed: -0.8, ruined: -0.75, hit: -0.6, threat: -0.4, saw: -0.35, insulted: -0.15, helped: 0.85, paid: 0.5, thanked: 0.2 }
 const clamp = (v) => (v < -1 ? -1 : v > 1 ? 1 : v)
 
 export class Memory {
   constructor(game) { this.game = game; this.clear() }
   clear() { this.people = new Map(); this.areas = new Map(); this.clock = 0; this.fadeT = 0 }
 
-  key(a) { return a.lookKind + ':' + a.seed }
+  key(a) { return a.res ? 'r:' + a.res.id : a.lookKind + ':' + a.seed }
   area(x, z) { return this.areas.get(this.game.nav.zoneAt(x, z)) || 0 }
   of(a) { return this.people.get(this.key(a)) || null }
 
@@ -23,7 +23,7 @@ export class Memory {
     this.areas.set(zone, clamp((this.areas.get(zone) || 0) + (w < 0 ? -bad : w * 0.1)))
     // the dead tell nobody; gangs keep their own score
     if (why === 'killed' || npc.gang) { this.people.delete(this.key(npc)); return }
-    if (npc.kind !== 'ped' || npc.group || !npc.ped) return
+    if (npc.kind !== 'ped' || (!npc.res && (npc.group || !npc.ped))) return
     const k = this.key(npc), o = this.people.get(k)
     if (o) { o.s = clamp(o.s + w); if (Math.abs(w) > 0.3) o.why = why; o.t = this.clock; o.z = zone; return }
     if (Math.abs(w) < 0.3) return
@@ -42,7 +42,7 @@ export class Memory {
   again(x, z) {
     if (!this.people.size || Math.random() > 0.22) return null
     const zone = this.game.nav.zoneAt(x, z), l = []
-    for (const [k, o] of this.people) if (o.z === zone) l.push(k)
+    for (const [k, o] of this.people) if (o.z === zone && !k.startsWith('r:')) l.push(k)
     if (!l.length) return null
     const [kind, seed] = l[Math.floor(Math.random() * l.length)].split(':')
     for (const a of this.game.npcs.list) if (a.lookKind === kind && a.seed === +seed) return null

@@ -15,7 +15,7 @@ export const glow = (c, e = 2, eg = 'main') => m('white', c, { e, eg, gloss: 0 }
 export class Cell {
   constructor(type, o = {}) {
     Object.assign(this, { type, ambient: [0.05, 0.05, 0.055], density: 10, ...o })
-    this.patches = []; this.boxes = []; this.parts = []; this.lights = []; this.uses = []; this.seats = []; this.npcs = []; this.anchors = {}; this.spots = []
+    this.patches = []; this.boxes = []; this.parts = []; this.lights = []; this.uses = []; this.seats = []; this.npcs = []; this.anchors = {}; this.spots = []; this.links = []
     this.levels = []
     this.tf = [{ x: 0, y: 0, z: 0, yaw: 0 }]
     this.part = 0
@@ -69,6 +69,42 @@ export class Cell {
   // box given by the middle of its foot
   cb(x, y, z, w, h, d, mat, o) { this.box(x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2, mat, o) }
   col(x0, y0, z0, x1, y1, z1) { if (!this.solid) return; const c = this.p((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); this.boxes.push({ c, h: [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], yaw: this.t.yaw, part: this.part }) }
+  // slanted box: the middle of its top edge line runs from (x, y0, z0) up to (x, y1, z1); t thick, h above that line
+  ramp(x, w, y0, z0, y1, z1, t = 0.3, h = 0) {
+    const a = Math.atan2(y1 - y0, z1 - z0), len = Math.hypot(y1 - y0, z1 - z0), k = (h - t) / 2, c = this.p(x, (y0 + y1) / 2 + k * Math.cos(a), (z0 + z1) / 2 - k * Math.sin(a))
+    this.boxes.push({ c, h: [w / 2, (t + h) / 2, len / 2], yaw: this.t.yaw, part: 0, pitch: a })
+  }
+  // straight flight of stairs up along +z, its foot at the origin; belt 1 or -1 makes it an escalator that runs up or down.
+  // people, guards and police find their way over it by the link it leaves behind
+  flight(w, run, rise, { steps = Math.round(rise / 0.175), belt = 0, tread = m('terrazzo', 0xd8d0c4, { gloss: 0.5 }), riser = tread, side = m('plaster', 0xe8e2d6), rail = m('metal', 0xc8c4bc, { gloss: 0.8 }), rails = [-1, 1], under = side, speed = 0.62 } = {}) {
+    const n = steps, d = run / n, h = rise / n, x = w / 2, up = [0, rise, run]
+    const stair = (i, y) => { this.quad([x, y, i * d], [-w, 0, 0], [0, h, 0], riser, { dens: 0.5 }); this.quad([-x, y + h, (i + 1) * d], [w, 0, 0], [0, 0, -d], tread, { dens: 0.5 }) }
+    if (belt) {
+      // the steps are one part that slides by a step and starts again; its ends hide under the floor plates
+      this.move({ kind: 'belt', slide: [0, h, d], rate: speed / Math.hypot(h, d) * belt }, () => { for (let i = -1; i < n; i++) stair(i, (i - 1) * h) })
+      this.ramp(0, w + 0.24, 0, d / 2, rise, run + d / 2)
+      this.box(-x - 0.12, 0, -0.5, x + 0.12, 0.012, d * 0.9, { top: m('tread', 0x9a9a9e, { gloss: 0.7 }), side: rail }); this.box(-x - 0.12, rise - 0.05, run - 0.02, x + 0.12, rise + 0.012, run + d + 0.5, { top: m('tread', 0x9a9a9e, { gloss: 0.7 }), side: rail })
+    } else {
+      for (let i = 0; i < n; i++) { stair(i, i * h); this.patches[this.patches.length - 1].floor = true }
+      this.ramp(0, w, 0, -d / 2, rise, run - d / 2); this.col(-x, rise - 0.3, run - d / 2, x, rise, run + 0.02)
+    }
+    const lo = belt ? -h * 1.6 : -0.12, H = belt ? 1.02 : 0.98
+    this.quad([-x, lo - 0.14, 0], [w, 0, 0], up, under, { dens: 0.5 })
+    for (const s of [-1, 1]) {
+      const X = s * x, t = 0.12, on = rails.includes(s), top = on && belt ? H - 0.1 : 0.2
+      const a = s < 0 ? X - t : X, b = a + t, y = lo - 0.14
+      this.quad([a, rise + y, run], [0, -rise, -run], [0, top - y, 0], side, { dens: 0.6 }); this.quad([b, y, 0], up, [0, top - y, 0], side, { dens: 0.6 })
+      this.quad([a, top, 0], up, [t, 0, 0], belt ? rail : side, { dens: 0.4 }); this.quad([a, y, 0], [t, 0, 0], [0, top - y, 0], side, { dens: 0.4, two: true })
+      if (!on) continue
+      const m0 = (a + b) / 2
+      if (belt) { for (const [y0, z0, y1, z1] of [[0, -0.45, 0, 0], [0, 0, rise, run], [rise, run, rise, run + 0.7]]) this.bar([m0, y0 + H, z0], [m0, y1 + H, z1], 0.045, m('rubber', 0x26262a), 6); this.box(a, 0, -0.45, b, H - 0.05, 0, side, { dens: 0.4 }); this.box(a, rise - 0.3, run, b, rise + H - 0.05, run + 0.7, side, { dens: 0.4 }) } else {
+        this.bar([m0, H, 0], [m0, rise + H, run], 0.028, rail, 6); this.bar([m0, H * 0.6, 0], [m0, rise + H * 0.6, run], 0.014, rail, 4)
+        for (let i = 0, k = Math.round(run / 1.1); i <= k; i++) this.bar([m0, rise * i / k + 0.15, run * i / k], [m0, rise * i / k + H, run * i / k], 0.018, rail, 5)
+      }
+      { const z0 = belt ? 0 : 0.55; this.ramp(m0, t, rise * z0 / run, z0, rise, run, 0.3, H) } if (belt) { this.col(a, 0, -0.45, b, H, 0); this.col(a, rise, run, b, rise + H, run + 0.7) }
+    }
+    this.links.push({ a: this.p(0, 0, -0.75), b: this.p(0, rise, run + (belt ? 1 : 0.6)), foot: 0.75, head: belt ? 1 : 0.6, w, ...(belt ? { belt: belt * speed } : {}) })
+  }
   // turned shape: profile [[radius, height], ...] from the bottom up
   lathe(x, y, z, prof, mat, { seg = 12, dens = 0.8, two = false } = {}) {
     let len = 0; const at = [0]
@@ -231,7 +267,7 @@ export class Cell {
     if (def.tip) { out.axis = this.d(1, 0, 0); out.angle = def.tip }
     if (def.slide) out.slide = this.d(...def.slide)
     if (def.at) out.at = this.p(...def.at)
-    for (const k of ['label', 'sound', 'auto', 'pair', 'loot', 'group', 'room', 'floor']) if (def[k] !== undefined) out[k] = def[k]
+    for (const k of ['label', 'sound', 'rate', 'auto', 'pair', 'loot', 'group', 'room', 'floor']) if (def[k] !== undefined) out[k] = def[k]
     this.parts.push(out)
     const was = this.part; this.part = id; fn(this); this.part = was
     return id

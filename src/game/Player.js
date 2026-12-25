@@ -106,7 +106,7 @@ export class LocalPlayer {
       this._pickups()
     }
     // the lens is inside the character: do not draw it
-    const hide = !cut && (cam.close && !a.vehicle || (a.vehicle && cam.carView === 'bonnet' && !input.lookBack))
+    const hide = !cut && !!(cam.close && !a.vehicle || (a.vehicle && cam.carView === 'bonnet' && !input.lookBack))
     if (a.vis.root.visible === hide) a.vis.root.visible = !hide
     this.overlay.update(cam.underwater)
     const hud = g._hudState

@@ -22,6 +22,8 @@ export const ARCHETYPES = {
   dealer: { speed: [1.1, 1.3], nerve: 0.75, sand: 0, mates: 0, habits: { stroll: 1.5, lean: 6, smoke: 3, corner: 4 } },
   guard: { speed: [1, 1.2], nerve: 0.8, sand: 0, mates: 0, habits: { stroll: 3, watchpost: 6, phone: 0.5 } },
   local: { speed: [1.1, 1.5], nerve: 0.4, sand: 0.1, mates: 0.22, habits: { stroll: 6, sit: 1.5, phonewalk: 1, phone: 1, smoke: 1, lean: 1, window: 1, busstop: 0.8, eat: 0.8, read: 0.6, sweep: 0.6, car: 1, cafe: 0.8, text: 0.8 } },
+  // street vendors; never drawn at random
+  vendor: { speed: [1.1, 1.3], nerve: 0.35, sand: 0.2, mates: 0, habits: { stroll: 6, smoke: 1, eat: 1 } },
   gang: { speed: [1.05, 1.35], nerve: 0.95, sand: 0, mates: 0, habits: { stroll: 2.5, corner: 4, lean: 3, smoke: 3, drink: 1.5, text: 1, phone: 0.8, dance: 0.4, tag: 1.6 } },
 }
 export const KIND_IDS = Object.keys(ARCHETYPES)
@@ -106,6 +108,9 @@ export function dress(kind, seed) {
       L.bottomColor = L.top === 'suit' ? L.topColor : pick([0x22242c, 0xffffff, 0x7a4dff])
       break
     }
+    case 'vendor':
+      Object.assign(L, { top: 'vest', topColor: pick([0xe8413a, 0x2f8f83, 0x2a6fdb, 0xffa62b, 0xff5c93]), topColor2: 0xffffff, bottom: 'trousers', bottomColor: pick([0x2f3a56, 0xf3ead8, 0x4a4f5c]), hat: pick(['straw', 'baseball', 'baseball']), hatColor: pick([0xffffff, 0xe8413a, 0xf0d79a]), glasses: 'none', shoeColor: 0x3a2f2a })
+      break
     case 'drunk':
       Object.assign(L, { top: pick(['shirt', 'tank', 'tee']), topColor: pick([0xcdb48c, 0x7a8a5a, 0xe9e2d0, 0x8a7a68]), bottomColor: pick([0x5a5448, 0x4a4f5c]), hat: chance(0.3) ? 'baseball' : 'none', hatColor: 0x5a5448, shoeColor: 0x4a3a2c })
       if (!f) L.facial = pick(['stubble', 'beard'])

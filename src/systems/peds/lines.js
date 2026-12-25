@@ -41,14 +41,26 @@ const LINES = {
   phone: [['Buy, buy, buy!', 'Kopen, kopen, kopen!'], ['I am five minutes away.', 'Ik ben er over vijf minuten.'], ['No, you hang up.', 'Nee, hang jij maar op.']],
   hail: [['Taxi!', 'Taxi!']],
   rain: [['Where did that come from?', 'Waar komt dat nou vandaan?'], ['My hair!', 'Mijn haar!']],
+  'cry.hotdog': [['Hot dogs! Get them hot!', 'Hotdogs! Lekker heet!'], ['Extra mustard, no questions!', 'Extra mosterd, geen vragen!'], ['Best dogs on the block!', 'De beste hotdogs van de buurt!']],
+  'cry.ice': [['Ice cream! Ice cold!', 'IJs! IJskoud!'], ['Two scoops, one price!', 'Twee bollen, één prijs!'], ['It melts faster than your wallet!', 'Smelt sneller dan je spaargeld!']],
+  'cry.coffee': [['Fresh coffee!', 'Verse koffie!'], ['Strong as a door!', 'Zo sterk als een deur!'], ['Cortado, cafecito, coffee!', 'Cortado, cafecito, koffie!']],
+  'cry.fruit': [['Mangoes! Sweet mangoes!', 'Mango! Zoete mango!'], ['Cold coconuts here!', 'Koude kokosnoten hier!'], ['Squeeze it, you bought it!', 'Erin knijpen is kopen!']],
+  'cry.news': [['Courier! Read all about it!', 'Courier! Lees alles!'], ['Fresh paper, old lies!', 'Verse krant, oude leugens!'], ['One dollar for the truth!', 'Eén dollar voor de waarheid!']],
+  'cry.gift': [['Take some sunshine home!', 'Neem wat zon mee naar huis!'], ['Flamingos! Real plastic!', 'Flamingo\'s! Echt plastic!'], ['Sunglasses for every sin!', 'Een zonnebril voor elke zonde!']],
+  'cry.flower': [['Roses for somebody special?', 'Rozen voor iemand speciaal?'], ['Flowers! Say sorry in style!', 'Bloemen! Sorry zeggen met stijl!'], ['Fresh this morning!', 'Vanochtend vers!']],
+  order: [['One of those, please.', 'Zo een, alstublieft.'], ['The usual.', 'Het gebruikelijke.'], ['How much is that one?', 'Hoeveel kost die?'], ['Make it two.', 'Doe er maar twee.'], ['Is it fresh?', 'Is het vers?']],
+  served: [['There you go.', 'Alsjeblieft.'], ['Keep the change.', 'Laat maar zitten.'], ['Enjoy!', 'Smakelijk!'], ['Thanks, have a good one.', 'Bedankt, fijne dag.']],
+  ruined: [['My cart! Look at my cart!', 'Mijn kraam! Kijk nou naar mijn kraam!'], ['Twenty years I had that cart!', 'Twintig jaar had ik die kraam!']],
+  refuse: [['Not to you.', 'Niet aan jou.'], ['I remember your face. Go.', 'Ik ken je gezicht nog. Weg.']],
   dog: [['Good boy.', 'Brave hond.'], ['Come on, Rex.', 'Kom, Rex.']],
 }
 // the sound to ask for, for each kind of line
 export const VOICE_KIND = {
-  greet: 'greet', thanks: 'greet', annoyed: 'annoyed', scared: 'scared', plead: 'scared', recognise: 'scared', angry: 'angry', argue: 'angry', pain: 'pain',
+  row: 'angry', shout: 'greet', again: 'greet', fond: 'greet', cold: 'annoyed', hurt: 'annoyed', back: 'angry', revenge: 'angry', noway: 'annoyed', thankyou: 'greet', flowers: 'greet', ganggift: 'greet',
+  cry: 'greet', order: 'chat', served: 'greet', ruined: 'angry', refuse: 'annoyed', greet: 'greet', thanks: 'greet', annoyed: 'annoyed', scared: 'scared', plead: 'scared', recognise: 'scared', angry: 'angry', argue: 'angry', pain: 'pain',
   thrown: 'annoyed', tidy: 'annoyed', gangwar: 'angry', gangwarn: 'annoyed', gangwarn0: 'annoyed', gangidle: 'chat', gangfriend: 'greet', insult: 'angry', payback: 'angry', heard: 'annoyed', helpme: 'scared', saved: 'greet', protest: 'cheer', camera: 'greet', stranded: 'annoyed', dodge: 'annoyed', cheer: 'cheer', gawk: 'scared', body: 'scared', police: 'chat', chat: 'chat', phone: 'chat', hail: 'annoyed', rain: 'annoyed', dog: 'chat',
 }
-const en = {}, nl = {}, count = {}
+const en = {}, nl = {}, count = {}, last = {}
 for (const k in LINES) { count[k] = LINES[k].length; LINES[k].forEach(([a, b], i) => { en[`ped.${k}.${i}`] = a; nl[`ped.${k}.${i}`] = b }) }
 addStrings('en', en)
 addStrings('nl', nl)
@@ -57,6 +69,18 @@ addStrings('nl', nl)
 export function lineFor(kind, arch) {
   const own = kind + '.' + arch
   const k = count[own] && Math.random() < 0.6 ? own : kind
-  return count[k] ? `ped.${k}.${Math.floor(Math.random() * count[k])}` : null
+  if (!count[k]) return null
+  // never the same one twice in a row
+  let i = Math.floor(Math.random() * count[k])
+  if (count[k] > 1 && last[k] === i) i = (i + 1 + Math.floor(Math.random() * (count[k] - 1))) % count[k]
+  last[k] = i
+  return `ped.${k}.${i}`
 }
-export const lineText = (key) => t(key)
+export function lineText(key, vars) {
+  if (!vars) return t(key)
+  const v = {}
+  for (const k in vars) v[k] = vars[k]
+  for (const k in v) if (typeof v[k] === 'string' && v[k][0] === '@') v[k] = t(v[k].slice(1), v)
+  const s = t(key, v)
+  return s[0].toUpperCase() + s.slice(1)
+}

@@ -1,6 +1,6 @@
 import { setCarLod } from '../vehicles/CarLOD.js'
 import * as THREE from 'three'
-import { setBender, carLooks, carShade, carProbe, createCarVisual, allVehiclesReady, getCarDef, listCars, disposeCarVisual } from '../vehicles/CarModels.js'
+import { setBender, carLooks, carShade, carProbe, createCarVisual, everyVehicleReady, getCarDef, listCars, disposeCarVisual } from '../vehicles/CarModels.js'
 import { resolveSphere } from '../world/Collision.js'
 import { SURF } from '../world/World.js'
 import { t } from '../ui/i18n.js'
@@ -634,7 +634,7 @@ export class Vehicles {
     v.mission = !!opts.mission
     this.list.push(v)
     this.byId.set(id, v)
-    if (want && !this.game.isHost) allVehiclesReady().then(() => { if (this.byId.get(id) === v && getCarDef(want)) this._swap(v, want) })
+    if (want && !this.game.isHost) everyVehicleReady().then(() => { if (this.byId.get(id) === v && getCarDef(want)) this._swap(v, want) })
     return v
   }
 

@@ -11,10 +11,10 @@ function boxes(room, list) {
   const pos = new Float32Array(list.length * 24), idx = new Uint32Array(list.length * 36)
   const F = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]
   let n = 0
-  list.forEach(([cx, cy, cz, hx, hy, hz, yaw], b) => {
-    const s = Math.sin(yaw), c = Math.cos(yaw)
+  list.forEach(([cx, cy, cz, hx, hy, hz, yaw, , pitch = 0], b) => {
+    const s = Math.sin(yaw), c = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch)
     for (let i = 0; i < 8; i++) {
-      const x = i & 4 ? hx : -hx, y = i & 2 ? hy : -hy, z = i & 1 ? hz : -hz
+      const x = i & 4 ? hx : -hx, v = i & 2 ? hy : -hy, w = i & 1 ? hz : -hz, y = v * cp + w * sp, z = w * cp - v * sp
       room.out([cx + x * c + z * s, cy + y, cz - x * s + z * c], _v).toArray(pos, n); n += 3
     }
     for (let i = 0; i < 36; i++) idx[b * 36 + i] = b * 8 + F[i]
@@ -81,6 +81,10 @@ export class Room {
     this.idle = 0
     const h = this.head
     this.grids = h.walk.map(w => new Grid(w))
+    // people walk round the engine in a fire station
+    if (place.type === 'fireStation') { const [bx, , bz] = h.anchors.garageBay[0], g = this.grids[0]; for (let z = bz - 4.8; z < bz + 4.8; z += g.cell / 2) for (let x = bx - 1.75; x < bx + 1.75; x += g.cell / 2) { const i = g.at(x, z); if (i >= 0) g.g[i] = 0 } }
+    // stairs and escalators: from a to b in cell space, with the direction and length of their floor plan
+    this.links = (h.links || []).map(l => { const dx = l.b[0] - l.a[0], dz = l.b[2] - l.a[2], len = Math.hypot(dx, dz), rise = l.b[1] - l.a[1], run = len - l.foot - l.head; return { ...l, len, rise, run, dx: dx / len, dz: dz / len, ga: this.grid(l.a[1]), gb: this.grid(l.b[1]), cos: run / Math.hypot(run, rise) } })
     this.k = new Float32Array(h.parts.length + 1)
     this.shut = []
     this.solid = game.world.addCollider(boxes(this, h.boxes.filter(b => !b[7])), { surf: 0 })
@@ -94,18 +98,31 @@ export class Room {
     for (const d of this.shut) this._latch(d)
   }
 
-  // the part of the ground floor that visitors reach without opening a door
+  // what visitors reach without opening a door, one map for every storey; stairs count, lifts do not
   _public() {
-    const g = this.grids[0], ok = new Uint8Array(g.g.length), wall = new Uint8Array(g.g.length), q = [g.near(0, 1.5)]
-    for (const b of this.head.boxes) if (b[7] && b[1] < 4 && this.part(b[7]).kind !== 'drawer') {
+    const all = this.grids.map(g => ({ g, ok: new Uint8Array(g.g.length), wall: null }))
+    const go = (g, x, z) => { const m = all[this.grids.indexOf(g)], i = g.near(x, z); if (i < 0 || m.ok[i]) return; m.wall ||= this._walls(g); this._flood(g, m.ok, m.wall, i) }
+    go(this.grids[0], 0, 1.5)
+    for (let k = 0; k <= this.links.length; k++) for (const l of this.links) {
+      const a = all[this.grids.indexOf(l.ga)].ok[l.ga.near(l.a[0], l.a[2])], b = all[this.grids.indexOf(l.gb)].ok[l.gb.near(l.b[0], l.b[2])]
+      if (a && !b) go(l.gb, l.b[0], l.b[2]); if (b && !a) go(l.ga, l.a[0], l.a[2])
+    }
+    return all.map(m => m.ok)
+  }
+  _walls(g) {
+    const wall = new Uint8Array(g.g.length)
+    for (const b of this.head.boxes) if (b[7] && b[1] > g.y - 1 && b[1] < g.y + 3.2 && this.part(b[7]).kind !== 'drawer') {
       const s = Math.abs(Math.sin(b[6])), c = Math.abs(Math.cos(b[6])), hx = b[3] * c + b[5] * s + 0.2, hz = b[3] * s + b[5] * c + 0.2
       for (let x = b[0] - hx; x <= b[0] + hx; x += 0.12) for (let z = b[2] - hz; z <= b[2] + hz; z += 0.12) { const i = g.at(x, z); if (i >= 0) wall[i] = 1 }
     }
-    ok[q[0]] = 1
-    while (q.length) { const i = q.pop(); for (const j of [i + 1, i - 1, i + g.nx, i - g.nx]) if (g.g[j] && !wall[j] && !ok[j]) { ok[j] = 1; q.push(j) } }
-    return ok
+    return wall
   }
-  visit(x, z) { const i = this.grids[0].near(x, z, 0.8); return i >= 0 && !!this.open[i] }
+  _flood(g, ok, wall, from) {
+    const q = [from]
+    ok[from] = 1
+    while (q.length) { const i = q.pop(); for (const j of [i + 1, i - 1, i + g.nx, i - g.nx]) if (g.g[j] && !wall[j] && !ok[j]) { ok[j] = 1; q.push(j) } }
+  }
+  visit(x, z, y = 0) { const g = this.grid(y), i = g.near(x, z, 0.8); return i >= 0 && !!this.open[this.grids.indexOf(g)][i] }
 
   // cell space to world and back; the entrance is the origin and +z leads in
   out(p, v = new THREE.Vector3()) { return v.set(this.x + p[0] * this.c + p[2] * this.s, this.y + p[1], this.z - p[0] * this.s + p[2] * this.c) }
@@ -113,6 +130,48 @@ export class Room {
   dir(yaw) { return yaw + this.yaw }
   holds(p) { const l = this.local(p, _v); return l.y > -4 && l.y < 16 && Math.abs(l.x) < 26 && l.z > -6 && l.z < 30 }
   grid(y) { let g = this.grids[0]; for (const q of this.grids) if (Math.abs(q.y - y) < Math.abs(g.y - y)) g = q; return g }
+
+  // the stairs a point (cell space) stands on, or null
+  link(x, y, z) {
+    for (const l of this.links) {
+      const px = x - l.a[0], pz = z - l.a[2], s = px * l.dx + pz * l.dz - l.foot
+      if (s < -0.1 || s > l.run + 0.1 || Math.abs(px * l.dz - pz * l.dx) > l.w / 2 + 0.05) continue
+      if (Math.abs(y - l.a[1] - l.rise * Math.min(1, Math.max(0, s / l.run))) < 0.7) return l
+    }
+    return null
+  }
+  // corners of a way between two points of the cell, over stairs where that is needed: [x, z, x, z, ...] or null
+  route(x0, y0, z0, x1, y1, z1) {
+    const to = this.grid(y1), on = this.link(x0, y0, z0)
+    let from = this.grid(y0), x = x0, z = z0, out = null
+    if (on) { // already on the stairs: finish them, the right way round
+      const up = on.belt ? on.belt > 0 : Math.abs(y1 - on.b[1]) < Math.abs(y1 - on.a[1]), e = up ? on.b : on.a
+      out = [e[0], e[2]]; x = e[0]; z = e[2]; from = up ? on.gb : on.ga
+    }
+    if (from === to) { const p = from.path(x, z, x1, z1); return p && out ? out.concat(p) : p }
+    let best = null, bd = 1e9
+    const seek = (g, px, pz, cost, chain) => {
+      if (g === to) { const c = cost + Math.hypot(x1 - px, z1 - pz); if (c < bd) { bd = c; best = chain } return }
+      if (chain.length < 6) for (const l of this.links) for (const up of [true, false]) {
+        const s = up ? l.a : l.b, e = up ? l.b : l.a
+        if ((up ? l.ga : l.gb) !== g || (l.belt && l.belt > 0 !== up) || chain.includes(l)) continue
+        const c = cost + Math.hypot(s[0] - px, s[2] - pz) + l.len * (l.belt ? 0.7 : 1.5)
+        if (c < bd) seek(up ? l.gb : l.ga, e[0], e[2], c, [...chain, l, up])
+      }
+    }
+    seek(from, x, z, 0, [])
+    if (!best) return null
+    out ||= []
+    for (let i = 0; i < best.length; i += 2) {
+      const l = best[i], s = best[i + 1] ? l.a : l.b, e = best[i + 1] ? l.b : l.a, p = (best[i + 1] ? l.ga : l.gb).path(x, z, s[0], s[2])
+      if (!p) return null
+      out.push(...p, s[0], s[2], e[0], e[2]); x = e[0]; z = e[2]
+    }
+    const p = to.path(x, z, x1, z1)
+    return p && out.concat(p)
+  }
+  // what an escalator adds to somebody standing on it: metres per second in the world, or null
+  belt(l, out) { return l?.belt ? out.set(l.dx * this.c + l.dz * this.s, 0, -l.dx * this.s + l.dz * this.c).multiplyScalar(l.belt * l.cos).setY(l.belt * l.rise / l.run * l.cos) : null }
 
   isOpen(id) { return !!this.state.open[id] }
   part(id) { return this.head.parts[id - 1] }

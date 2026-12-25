@@ -3,6 +3,7 @@
 import { Build } from '../streetlife/build.js'
 import { TYPES } from '../streetlife/models.js'
 import { BALL, BOX, CYL } from './solver.js'
+import { CARTS } from '../vendors/models.js'
 
 const WOOD = 0xa9793f, DARKWOOD = 0x7d5730, STEEL = 0x9aa3ab, DARK = 0x23262d, WHITE = 0xffffff, CARD = 0xc79a63, CARD2 = 0xb58752
 
@@ -61,12 +62,16 @@ export const KINDS = {
   // sheets of glass set in the furniture
   pane: { h: [1, 1, 0.02], mass: 14, mat: 'glass', fix: 99, tough: 2.2, max: 60, glass: true, solid: true, make: null },
 }
+// carts of street vendors: vendors/models.js. New kinds go at the end, the number travels over the network
+Object.assign(KINDS, CARTS)
 export const NAMES = Object.keys(KINDS)
 NAMES.forEach((k, i) => { KINDS[k].id = k; KINDS[k].n = i; KINDS[k].shape ??= BOX })
 
 // the model with the centre of its body at the origin
 export function geometryOf(k) {
   const K = KINDS[k]
+  // carts are built behind the loading screen (vendors.warm)
+  if (K.ready) { const r = K.ready; K.ready = null; return r }
   const at = K.at || [0, K.h[1], 0]
   let g
   if (K.from) g = TYPES[K.from].make()

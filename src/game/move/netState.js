@@ -1,7 +1,7 @@
 // Movement state of a player on the wire: three numbers at the end of the 'ps' message.
 // [flags, climb speed, limp or drive-by angle, one-shot]; one-shot = seq * 16 + type, with its argument in a fourth number.
 // flags: 1-2 swim, 4 ladder, 8 fence, 16 hang, 32 slide, 64 ragdoll, 128 guard up, 256-512 shape of the weapon held
-// (combat/skins.js), 1024 shooting out of a vehicle
+// (combat/skins.js), 1024 shooting out of a vehicle, 2048 the gun is put away
 import * as THREE from 'three'
 import { SHOTS } from './Mover.js'
 import { SKINS } from '../../systems/combat/skins.js'
@@ -11,7 +11,7 @@ const _v = new THREE.Vector3(), _hit = {}
 
 export function packMove(local) {
   const m = local.mover, p = m.pose, a = local.actor
-  const f = a.vehicle ? (a.driveBy ? 1024 : 0) : (p.swim || 0) | (p.climb === 'ladder' ? 4 : p.climb === 'fence' ? 8 : 0) | (p.hang ? 16 : 0) | (p.slide ? 32 : 0) | (m.state === 'ragdoll' ? 64 : 0) | (a.guard ? 128 : 0) | Math.max(0, SKINS.indexOf(a.skin || null)) * 256
+  const f = a.vehicle ? (a.driveBy ? 1024 : 0) : (p.swim || 0) | (p.climb === 'ladder' ? 4 : p.climb === 'fence' ? 8 : 0) | (p.hang ? 16 : 0) | (p.slide ? 32 : 0) | (m.state === 'ragdoll' ? 64 : 0) | (a.guard ? 128 : 0) | Math.max(0, SKINS.indexOf(a.skin || null)) * 256 | (local.gun?.away && !a.weapon ? 2048 : 0)
   return [f, r2(a.vehicle ? a.driveYaw || 0 : p.climb ? p.climbSpeed : p.limp || 0), m.shot.seq * 16 + m.shot.type, r2(m.shot.arg)]
 }
 
@@ -19,6 +19,7 @@ export function packMove(local) {
 export function applyMove(game, actor, f, k, shot, arg) {
   if (f === undefined) return
   const v = actor.vis
+  if (f & 2048) actor.weapon = null
   if (f !== actor._mvF || k !== actor._mvK) {
     actor._mvK = k
     actor.driveBy = !!(f & 1024)

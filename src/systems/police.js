@@ -16,6 +16,7 @@ import { Custody } from './police/custody.js'
 import { Places } from './police/places.js'
 import { PoliceHud } from './police/hud.js'
 import { Voice } from './police/voice.js'
+import { Indoors } from './police/indoors.js'
 import { G, walkGrid } from './peds/grid.js'
 
 const _out = new THREE.Vector3()
@@ -41,6 +42,7 @@ export default class Police {
     this.blocks = new Blocks(this)
     this.beams = new Beams(game)
     this.bribes = new Bribes(this)
+    this.indoors = new Indoors(this)
     this.brain = brain(this)
     this.ms = 0
     game.wanted.judge = (c) => this._judge(c)
@@ -80,7 +82,7 @@ export default class Police {
     this.on = false
     this.game.blipSources.delete(this.places.blips)
     this.units.length = 0; this.helis.length = 0; this.pending.length = 0; this.jobs.length = 0
-    this.blocks.clear(); this.beams.clear(); this.bribes.stop(); this.custody.stop(); this.hud.stop()
+    this.blocks.clear(); this.beams.clear(); this.bribes.stop(); this.custody.stop(); this.hud.stop(); this.indoors.stop()
     this.game.wanted.reset()
   }
 
@@ -195,7 +197,7 @@ export default class Police {
     let far = 72 - 26 * (g.sky?.night ?? 0)
     if (p.crouch && !p.vehicle) far *= 0.6
     if (k?.disguise) far *= 0.4
-    if (d > far || !p.alive) return false
+    if (d > far || !p.alive || Math.abs(p.pos.y - n.pos.y) > 40) return false   // interiors: rooms hang above the city
     const dx = p.pos.x - n.pos.x, dz = p.pos.z - n.pos.z
     // the back of the head sees nothing, but steps are heard close by
     if (d > 9 && !n.vehicle && (dx * Math.sin(n.yaw) + dz * Math.cos(n.yaw)) / d < -0.15) return false
@@ -361,7 +363,8 @@ export default class Police {
     let s = this.plan.get(p.id)
     if (!s) this.plan.set(p.id, s = { carAt: 0, blockAt: 0, footAt: 0, heliAt: 0, since: now, stars: 0 })
     if (s.stars < p.wanted) { s.stars = p.wanted; s.blockAt = Math.max(s.blockAt, now + 6); s.heliAt = Math.max(s.heliAt, now + 4) }
-    if (now - k.seenT > 25) return   // lost: nobody new
+    const door = this.indoors.door(p)   // interiors
+    if (now - k.seenT > 25 && !door) return   // lost: nobody new
     const cars = this.units.filter(u => u.target === p && u.mode !== 'leave' && u.mode !== 'block')
     cars.forEach((u, i) => { u.role = i })
     const want = Math.max(1, Math.round(L.cars * Math.min(1.25, sc)))
@@ -380,7 +383,7 @@ export default class Police {
     if (!p.vehicle && now > s.footAt && foot < Math.round(L.foot * Math.min(1, sc)) && (now - s.since > 14 || !g.roads?.nearestLane(p.pos.x, p.pos.z, null, null, 60))) {
       s.footAt = now + 3.5
       const q = g.nav.findNear(k.known.x, k.known.z, 45, 75, MASK.pave | MASK.walk, R, 14)
-      if (q && Math.abs(q.y - p.pos.y) < 9 && !this.traffic?.seen(q.x, q.y + 1.4, q.z) && this.maySpawn()) this.hunt(this.officer(p.wanted > 5 ? 'soldier' : p.wanted > 3 && R() < 0.5 ? 'swat' : 'cop', q.x, q.y, q.z, { guns: L.guns, hp: L.hp, armor: L.armor, target: p }), p)
+      if (q && Math.abs(q.y - (door ? door.y : p.pos.y)) < 9 && !this.traffic?.seen(q.x, q.y + 1.4, q.z) && this.maySpawn()) this.hunt(this.officer(p.wanted > 5 ? 'soldier' : p.wanted > 3 && R() < 0.5 ? 'swat' : 'cop', q.x, q.y, q.z, { guns: L.guns, hp: L.hp, armor: L.armor, target: p }), p)
     }
     if (L.block && p.vehicle && now > s.blockAt && this.ready && this.blocks.list.filter(b => b.target === p).length < (sc < 0.8 ? 1 : L.block)) s.blockAt = now + (this.blocks.place(p) ? 26 - p.wanted * 2 : 1.2)
     if (L.heli && now > s.heliAt && this.ready && !this.helis.some(h => h.target === p) && this.helis.length < 2) { s.heliAt = now + 60; this.helis.push(new Heli(this, p)) }
@@ -465,6 +468,7 @@ export default class Police {
 
   _host(dt) {
     const g = this.game
+    this.indoors.update(dt)
     for (const u of [...this.units]) u.update(dt)
     for (let i = this.helis.length - 1; i >= 0; i--) { const h = this.helis[i]; h.update(dt); if (h.done) this.helis.splice(i, 1) }
     if ((this.t -= dt) <= 0) {

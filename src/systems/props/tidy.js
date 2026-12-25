@@ -27,7 +27,7 @@ export class Tidy {
       if (crowd.incidents.some(i => i.kind !== 'show' && Math.hypot(i.x - home.x, i.z - home.z) < 25)) continue
       // the one who lives closest by, and has nothing on their mind
       let who = null, bd = 22
-      for (const a of crowd.walkers) { const p = a.ped; if (!p || p.mode !== 'calm' || a.sit || p.mates || p.task?.slot || p.task?.talk || a.downT) continue; const d = Math.hypot(a.pos.x - home.x, a.pos.z - home.z); if (d < bd) { bd = d; who = a } }
+      for (const a of crowd.walkers) { const p = a.ped; if (!p || a.stand || p.task?.id === 'queue' || p.mode !== 'calm' || a.sit || p.mates || p.task?.slot || p.task?.talk || a.downT) continue; const d = Math.hypot(a.pos.x - home.x, a.pos.z - home.z); if (d < bd) { bd = d; who = a } }
       if (!who) continue
       const from = Math.atan2(who.pos.x - home.x, who.pos.z - home.z), x = home.x + Math.sin(from) * 1.35, z = home.z + Math.cos(from) * 1.35, path = crowd.path(who, who.ped, x, z)
       if (!path) { m.t = now - 12; continue }

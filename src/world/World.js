@@ -67,6 +67,7 @@ const tex1 = (data, format) => { const t = new THREE.DataTexture(data, 1, 1, for
 export const WORLD_FX = {
   uNvTime: { value: 0 },
   uNvNight: { value: 0 }, // 0 to 1: lamps, signs and windows are on
+  uNvDark: { value: new THREE.Vector4(0, 0, 1, 0) }, // a block without power: x, z, radius, how dark (weatherEvents.js)
   uNvFx: { value: new THREE.Vector4(0, 0, 1, 1) }, // wetness, rain, share of windows still lit, detail (0 low, 1 full)
   uNvWind: { value: new THREE.Vector2(1.5, 0) }, // m/s along x and z
   uNvHorizon: { value: new THREE.Color(0.6, 0.7, 0.8) },
@@ -123,7 +124,7 @@ uniform highp sampler2D uNvCover, uNvMasks;
 uniform sampler2D uNvLamps;
 uniform float uNvTime, uNvNight;
 uniform vec2 uNvWind;
-uniform vec4 uNvRect, uNvFx;
+uniform vec4 uNvRect, uNvFx, uNvDark;
 uniform vec3 uNvHorizon, uNvZenith, uNvSunDir, uNvSunCol;
 varying float vLayer;
 varying vec3 vNvP, vNvN;
@@ -141,6 +142,7 @@ vec2 nvRing( vec2 p, float k ) {
 }`
 
 const FX_MAP = `
+float nvOn = uNvNight * ( 1.0 - uNvDark.w * smoothstep( uNvDark.z, uNvDark.z * 0.86, distance( vNvP.xz, uNvDark.xy ) ) );
 vec4 texel = texture( uArr, vec3( vMapUv, floor( vLayer + 0.5 ) ) );
 float lum = dot( texel.rgb, vec3( 0.299, 0.587, 0.114 ) );
 texel.rgb = max( mix( vec3( lum ), texel.rgb, 1.22 ), 0.0 );
@@ -156,14 +158,14 @@ if ( nvKind > 0 && nvKind < 7 ) {
       float lumS = sqrt( lum );
       float id = floor( texelFetch( uNvMasks, ivec2( m & 31, m >> 5 ) * 32 + ivec2( fract( vMapUv ) * 32.0 ), 0 ).r * 255.0 + 0.5 );
       nvGlass = step( 0.5, id ) * ( 1.0 - 0.8 * smoothstep( vNvB.y - 0.01, vNvB.y + 0.12, lumS ) );
-      if ( uNvNight > 0.001 ) {
+      if ( nvOn > 0.001 ) {
         // each pane decides for itself, seeded by the wall it sits in, so no two fronts match
         vec3 nn = floor( vNvN * 4.0 + 0.5 );
         float face = floor( dot( vNvN, vNvP ) * 0.25 + 0.37 ) + nn.x * 7.0 + nn.z * 13.0;
         vec2 t = floor( vMapUv );
         vec2 seed = vec2( id * 3.17 + t.x * 17.3 + face * 1.71, t.y * 9.7 + vLayer * 0.73 + id * 0.31 );
         float h = nvH( seed ), h2 = nvH( seed + 31.7 ), h3 = nvH( seed + 77.1 );
-        float on = smoothstep( h2 * 0.7, h2 * 0.7 + 0.3, uNvNight );
+        float on = smoothstep( h2 * 0.7, h2 * 0.7 + 0.3, nvOn );
         vec3 warm = h3 < 0.55 ? vec3( 1.0, 0.66, 0.3 ) : h3 < 0.75 ? vec3( 1.0, 0.8, 0.5 ) : h3 < 0.9 ? vec3( 0.75, 0.9, 1.0 ) : vec3( 1.0, 0.45, 0.4 );
         if ( nvKind == 1 ) {
           float chance = vNvA.y * uNvFx.z;
@@ -176,8 +178,8 @@ if ( nvKind > 0 && nvKind < 7 ) {
         }
       }
     }
-  } else if ( nvKind == 3 ) nvE = texel.rgb * ( 0.25 + 0.35 * uNvNight );
-  else if ( uNvNight > 0.001 ) {
+  } else if ( nvKind == 3 ) nvE = texel.rgb * ( 0.25 + 0.35 * nvOn );
+  else if ( nvOn > 0.001 ) {
     if ( nvKind < 6 ) {
       vec2 spot = floor( vNvP.xz / 9.0 );
       float h = nvH( spot ), mode = floor( vNvA.w * 255.0 + 0.5 ), k = 1.0;
@@ -185,9 +187,9 @@ if ( nvKind > 0 && nvKind < 7 ) {
       else if ( mode == 2.0 ) k = 0.12 + 0.88 * smoothstep( -0.15, 0.15, sin( uNvTime * 2.6 + h * 6.0 ) );
       else if ( mode == 3.0 ) k = 0.35 + 0.65 * step( 0.5, fract( vMapUv.x * 2.0 - uNvTime * 0.8 ) );
       float hi = max( texel.r, max( texel.g, texel.b ) );
-      nvE = ( nvKind == 4 ? pow( texel.rgb / max( hi, 0.02 ), vec3( 1.7 ) ) * hi * 2.7 : texel.rgb * texel.rgb * vNvA.y * 2.4 ) * k * uNvNight;
+      nvE = ( nvKind == 4 ? pow( texel.rgb / max( hi, 0.02 ), vec3( 1.7 ) ) * hi * 2.7 : texel.rgb * texel.rgb * vNvA.y * 2.4 ) * k * nvOn;
     }
-    else nvE = ( texel.rgb * 0.5 + 0.5 ) * vec3( 1.0, 0.86, 0.62 ) * smoothstep( 0.1, 0.5, lum ) * 2.6 * uNvNight;
+    else nvE = ( texel.rgb * 0.5 + 0.5 ) * vec3( 1.0, 0.86, 0.62 ) * smoothstep( 0.1, 0.5, lum ) * 2.6 * nvOn;
   }
   totalEmissiveRadiance += nvE;
 }
@@ -207,13 +209,13 @@ diffuseColor *= texel;`
 
 const FX_LIGHT = `
 vec4 nvL = vec4( 0.0 );
-if ( uNvNight > 0.001 ) {
+if ( nvOn > 0.001 ) {
   // lamplight baked from lamps.json: a pool on the ground that climbs the walls next to it
   nvL = texture( uNvLamps, nvUv );
   float up = vNvP.y - nvL.g * 64.0 + 8.0;
   float reach = smoothstep( -3.5, -1.5, up ) * ( 1.0 - smoothstep( 3.0, 10.0, up ) );
   vec3 tint = mix( vec3( 1.0, 0.58, 0.24 ), vec3( 0.86, 0.92, 1.0 ), nvL.b );
-  outgoingLight += diffuseColor.rgb * tint * nvL.r * reach * ( 0.3 + 0.7 * max( vNvN.y, 0.0 ) ) * 3.2 * uNvNight * ( 1.0 - 0.55 * nvWet );
+  outgoingLight += diffuseColor.rgb * tint * nvL.r * reach * ( 0.3 + 0.7 * max( vNvN.y, 0.0 ) ) * 3.2 * nvOn * ( 1.0 - 0.55 * nvWet );
 }
 if ( nvWet * nvRise > 0.01 || nvGlass > 0.0 ) {
   vec3 v = normalize( cameraPosition - vNvP );
@@ -229,12 +231,12 @@ if ( nvWet * nvRise > 0.01 || nvGlass > 0.0 ) {
   vec3 sky = mix( uNvHorizon, uNvZenith, clamp( r.y * 1.3, 0.0, 1.0 ) );
   float gloss = max( nvWet * nvRise * 0.8 * smoothstep( 0.45, 0.8, vNvA.z ), nvPud );
   vec3 sheen = sky * ( 0.05 + 0.75 * f ) + uNvSunCol * pow( max( dot( r, uNvSunDir ), 0.0 ), mix( 40.0, 400.0, nvPud ) ) * mix( 0.5, 3.0, nvPud );
-  if ( uNvNight > 0.001 && nvRise > 0.0 ) {
+  if ( nvOn > 0.001 && nvRise > 0.0 ) {
     // look the lamps up where the mirrored ray passes lamp height: long streaks on wet asphalt
     vec2 off = r.xz / max( r.y, 0.05 ) * uNvRect.zw;
     vec4 a = texture( uNvLamps, nvUv + off * 6.6 ), b = texture( uNvLamps, nvUv + off * 4.4 );
     float hot = smoothstep( 0.42, 0.74, a.r ) + 0.45 * smoothstep( 0.42, 0.74, b.r ) + 0.12 * a.r;
-    sheen += mix( vec3( 1.0, 0.6, 0.27 ), vec3( 0.86, 0.92, 1.0 ), a.b ) * hot * ( 0.3 + 1.5 * f ) * uNvNight / ( 1.0 + 5.0 * uNvHorizon.g );
+    sheen += mix( vec3( 1.0, 0.6, 0.27 ), vec3( 0.86, 0.92, 1.0 ), a.b ) * hot * ( 0.3 + 1.5 * f ) * nvOn / ( 1.0 + 5.0 * uNvHorizon.g );
   }
   outgoingLight = mix( outgoingLight, outgoingLight * ( 1.0 - 0.5 * f * nvPud ) + sheen, gloss );
   outgoingLight += sky * nvGlass * ( 0.04 + 0.5 * f ) * 0.5;

@@ -212,3 +212,5 @@ export function firetruck(cfg) {
   const W = wheels(cfg, spec, [K.roadWheel({ r: 0.5, w: 0.3, tone: 'chrome', hub: 'silver', dish: 0.02 }), K.roadWheel({ r: 0.5, w: 0.54, tone: 'chrome', hub: 'silver', dish: 0.15 })])
   return { tris, parts: info, nodes: W.nodes, def: { ...lists(G.bounds(tris)), ...base(spec, 0.5), wheels: W.pos, seats: [[0.55, 1.44, 3.0], [-0.55, 1.44, 3.0], [0.6, 1.44, 1.8], [-0.6, 1.44, 1.8]], doorSide: [1.7, 3.15], engine: [0, 1.1, 3.4], ladder: [[0, 2.86, -4.0], [0, 2.86, 2.9]] } }
 }
+// what the building machines in site.mjs share with the lorries
+export const site = { lorryCab, chassis, axle, flaps, wheels, rear, front, markers, plate, cockpit, base, lists, seal, door }

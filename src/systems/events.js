@@ -11,18 +11,21 @@ addStrings('en', {
   'city.ev.settle': 'Calm them down', 'city.ev.lead': 'Lead them to safety', 'city.ev.aid': 'Give first aid', 'city.ev.tip': 'Give $5', 'city.ev.engine': 'Look at the engine', 'city.ev.photo': 'Take their picture',
   'city.ev.thanks': 'A grateful citizen gives you ${n}', 'city.ev.bounty': 'The police thank you: ${n}', 'city.ev.race': 'Street race! Beat them to the flag', 'city.ev.won': 'You won the race: ${n}', 'city.ev.lost': 'They got there first',
   'city.ev.march': 'You marched along. The neighbourhood likes that',
+  'city.ev.chasehelp': 'You are in the way of a fugitive. Hold them for the police', 'city.ev.chasehinder': 'You are holding up the police. The fugitive is getting away', 'city.ev.getaway': 'The fugitive got away and does not forget you: ${n}', 'city.near.chase': 'Police chase coming your way',
   'city.near.mugging': 'Somebody is being robbed nearby', 'city.near.fire': 'A building is on fire nearby', 'city.near.ambulance': 'Somebody has collapsed nearby', 'city.near.protest': 'A protest march is closing the street', 'city.near.driveby': 'Shots from a passing car',
 })
 addStrings('nl', {
   'city.ev.settle': 'Sus de ruzie', 'city.ev.lead': 'Breng in veiligheid', 'city.ev.aid': 'Verleen eerste hulp', 'city.ev.tip': 'Geef $5', 'city.ev.engine': 'Kijk naar de motor', 'city.ev.photo': 'Maak hun foto',
   'city.ev.thanks': 'Een dankbare burger geeft je ${n}', 'city.ev.bounty': 'De politie bedankt je: ${n}', 'city.ev.race': 'Straatrace! Wees als eerste bij de vlag', 'city.ev.won': 'Je won de race: ${n}', 'city.ev.lost': 'Zij waren er eerder',
   'city.ev.march': 'Je liep mee. De buurt waardeert dat',
+  'city.ev.chasehelp': 'Je zit een vluchter in de weg. Houd die vast voor de politie', 'city.ev.chasehinder': 'Je houdt de politie op. De vluchter ontkomt', 'city.ev.getaway': 'De vluchter is ontkomen en vergeet je niet: ${n}', 'city.near.chase': 'Een politieachtervolging komt jouw kant op',
   'city.near.mugging': 'Er wordt vlakbij iemand beroofd', 'city.near.fire': 'Er staat vlakbij een gebouw in brand', 'city.near.ambulance': 'Er is vlakbij iemand onwel geworden', 'city.near.protest': 'Een protestmars sluit de straat af', 'city.near.driveby': 'Er wordt geschoten uit een auto',
 })
 
 const R = Math.random, MAX = 2
 const within = (h, a, b) => (a < b ? h >= a && h < b : h >= a || h < b)
 const SIGNS = [['SAVE OUR', 'BEACH'], ['NO MORE', 'TOWERS'], ['PEOPLE', 'FIRST'], ['KEEP IT', 'PINK']]
+const MOVES = new Set(['protest', 'race', 'chase'])
 const _p = new THREE.Vector3()
 
 export default class WorldEvents {
@@ -83,7 +86,8 @@ export default class WorldEvents {
     if (!p && !at) return null
     const near = at ? { x: at.x, y: at.y ?? g.nav.heightAt(at.x, at.z) ?? 2, z: at.z } : p.pos
     const s = new K.C(this, kind, 'we' + (++this.seq))
-    const c = K.place === 'any' ? near : s.spot(near, at ? 0 : 26, at ? 12 : 72, K.place === 'wide' ? 2.6 : 0)
+    let c = K.place === 'any' ? near : null
+    for (let i = 0; i < 3 && !c; i++) c = s.spot(near, at ? 0 : 26, at ? 12 + i * 6 : 72 + i * 14, K.place === 'wide' ? 2.6 : 0)
     if (!c || !this._safe(s, () => s.begin(c, near))) { this._undo(s); return null }
     this.scenes.push(s)
     this.told(s)
@@ -96,7 +100,7 @@ export default class WorldEvents {
   finish(s, phase, by = null, linger = 5) { if (s.done) return; s.done = true; s.use = null; s.phase = phase; s.by = by?.id ?? null; s.life = s.t + linger; this.told(s) }
 
   told(s) { const m = this._state(s); this._heard(m); this.game.sysSend('worldEvents', { e: m }) }
-  _state(s) { const u = s.use; return { id: s.id, kind: s.kind, x: +s.pos.x.toFixed(1), y: +(s.pos.y ?? 0).toFixed(1), z: +s.pos.z.toFixed(1), phase: s.phase, by: s.by ?? null, use: u ? { k: u.k, hold: u.hold || 0, n: u.n, cost: u.cost || 0 } : null, to: s.to?.map(v => +v.toFixed(1)) || null, fx: s.fx, signs: s.signs } }
+  _state(s) { const u = s.use; return { id: s.id, kind: s.kind, x: +s.pos.x.toFixed(1), y: +(s.pos.y ?? 0).toFixed(1), z: +s.pos.z.toFixed(1), phase: s.phase, by: s.by ?? null, use: u ? { k: u.k, hold: u.hold || 0, n: u.n, cost: u.cost || 0 } : null, to: s.to?.map(v => +v.toFixed(1)) || null, fx: s.fx, signs: s.signs, r: s.result || null } }
 
   toast(p, key) { this.game.city?.pay(p, 0, key) }
   shout(a, kind) {
@@ -134,9 +138,9 @@ export default class WorldEvents {
     if (!old || old.was !== m.phase || m.phase === 'end') {
       if (old) old.was = m.phase; else if (m.phase !== 'end') this.list[this.list.length - 1].was = m.phase
       const near = g.player && flat(g.player.pos, m) < 110 && g.player.pos.y < 500, key = 'city.near.' + m.kind
-      const tell = { mugging: 'start', fire: 'start', ambulance: 'down', protest: 'start', driveby: 'shooting' }[m.kind]
+      const tell = { mugging: 'start', fire: 'start', ambulance: 'down', protest: 'start', driveby: 'shooting', chase: 'running' }[m.kind]
       if (near && tell === m.phase) g.ui.hud.notify(t(key), 'info')
-      g.events.emit('worldEvent', { id: m.id, kind: m.kind, at: { x: m.x, y: m.y, z: m.z }, phase: m.phase, by: m.by ? g.actorById(m.by) : null })
+      g.events.emit('worldEvent', { id: m.id, kind: m.kind, at: { x: m.x, y: m.y, z: m.z }, phase: m.phase, by: m.by ? g.actorById(m.by) : null, result: m.r || null })
     }
   }
 
@@ -220,7 +224,7 @@ export default class WorldEvents {
       for (const s of [...this.scenes]) {
         s.t += dt
         // everybody has left: no need to finish the scene
-        if ((s.farT = (s.farT || 0) + dt) > 1) { s.farT = 0; if (s.kind !== 'race' && s.who()[1] > 170) s.over = true; if (s.kind === 'protest' || s.kind === 'race') this.told(s) }
+        if ((s.farT = (s.farT || 0) + dt) > 1) { s.farT = 0; if (s.kind !== 'race' && s.mode !== 'car' && s.who()[1] > 170) s.over = true; if (MOVES.has(s.kind)) this.told(s) }
         if (!s.over && !s.done) this._safe(s, () => s.tick(dt))
         if (s.over || s.t > s.life) this._end(s)
       }

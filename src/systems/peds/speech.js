@@ -4,16 +4,20 @@ import { VOICE_KIND, lineFor, lineText } from './lines.js'
 
 const _v = new THREE.Vector3()
 
+// seconds a line stays up
+export const readTime = (text) => 1.5 + Math.min(3.2, text.length * 0.045)
+
 export class Speech {
   constructor(game) { this.game = game; this.el = null; this.who = null; this.until = 0; this.last = new Map() }
 
   // host and guests alike: sound at the speaker, words if they are the nearest
-  show(a, key, voice, loud) {
+  show(a, key, voice, loud, vars = null) {
     const g = this.game, kind = key.split('.')[1], now = g.time
     const d = a.pos.distanceTo(g.player.pos)
     if (d > 32) return
     g.audio?.play('bark', { pos: a.pos, kind: VOICE_KIND[kind] || 'chat', voice, volume: loud ? 1 : 0.7 })
-    if (d > (loud ? 16 : 9) || g.ui.settings?.get?.('subtitles') === false) return
+    const talk = key.startsWith('talk.')
+    if (d > (loud ? 16 : talk ? 16.5 : 9) || g.ui.settings?.get?.('subtitles') === false) return
     if (this.who && now < this.until - 0.9 && !loud && a !== this.who) return
     if (!this.el) {
       this.el = document.createElement('div')
@@ -22,8 +26,9 @@ export class Speech {
       ;(document.getElementById('ui') || g.ui.root || document.body).appendChild(this.el)
     }
     this.who = a
-    this.until = now + 1.5 + Math.min(2, lineText(key).length * 0.045)
-    this.el.textContent = lineText(key)
+    const text = lineText(key, vars)
+    this.until = now + readTime(text)
+    this.el.textContent = text
   }
 
   update() {

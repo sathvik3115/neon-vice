@@ -36,7 +36,7 @@ class Crew {
     const g = this.game, v = this.v, S = this.S
     this.t += dt
     if (v.wrecked || v.sunk || v.driver?.isPlayer || !g.vehicles.byId.has(v.id)) { S.abandon(this); return }
-    this.drive.update(dt)
+    if (this.track) this._rolls(dt); else this.drive.update(dt)   // interiors: out of the fire station, or back in
     // people only where somebody can see them
     if (this.men.length < 2 && this.drive.dist < 125 && g.time > S.spawnAt) {
       S.spawnAt = g.time + 0.15
@@ -52,7 +52,22 @@ class Crew {
     if ((this.thinkT -= dt) <= 0) { this.thinkT = 0.2; this['at_' + this.step]?.() }
   }
 
+  // interiors: along the apron of the fire station (src/systems/interiors/stations.js)
+  _rolls(dt) {
+    const g = this.game, T = g.interiors?.stations, D = this.drive
+    D.dist = Math.min(...g.playerList().map(p => dist(p.pos, this.v.pos)))
+    T?.hold(this.home, this.v)
+    // the call is right outside and in the way: they get out here
+    this.heldT = this.track.free ? 0 : (this.heldT || 0) + dt
+    const here = this.heldT > 3 && this.step === 'drive' && this.S.valid(this.job) && dist(this.v.pos, this.S.place(this.job)) < 24
+    if (!this.track.update(dt) && this.track.t < 60 && !here) return
+    this.track = null
+    if (this.step === 'home') { T?.parkedIn(this.home); this.S.remove(this); return }
+    this.t = 0; D.far = true; D.nearT = 0; D.pts = null; D.planT = 0
+  }
+
   at_drive() {
+    if (this.track) return
     const j = this.job, D = this.drive, v = this.v
     if (!this.S.valid(j) || this.t > 95 || D.jams > 5) { this.leave(); return }
     const at = this.S.place(j), d = dist(v.pos, at), near = j.kind === 'fire' ? 18 : 12
@@ -90,6 +105,15 @@ class Crew {
 
   at_leave() {
     const D = this.drive, v = this.v, T = this.game.traffic
+    // interiors: home to the fire station, as long as somebody could see it arrive
+    const st = this.home, I = this.game.interiors?.stations
+    if (st && I && this.t < 150 && D.jams <= 6) {
+      const d = Math.hypot(st.road.x - v.pos.x, st.road.z - v.pos.z)
+      if (d < 16 || (D.arrived && D.mode === 'route' && d < 40)) { this.go('home'); this.track = I.back(st, v); return }
+      if (D.goal.x !== st.road.x || D.mode !== 'route') D.go(st.road.x, st.road.z)
+      if (this.t > 4 && D.dist > 90 && !I._near(st.x, st.z, 170) && !T?.seen(v.pos.x, v.pos.y + 1, v.pos.z)) { I.parkedIn(st); this.S.remove(this) }
+      return
+    }
     if (D.arrived || D.mode !== 'route') { const q = this.game.roads?.randomLanePoint(v.pos.x, v.pos.z, 130, 260); if (q) D.go(q.x, q.z) }
     if (this.t > 4 && D.dist > 55 && !T?.seen(v.pos.x, v.pos.y + 1, v.pos.z)) this.S.remove(this)
     else if (D.jams > 6) this.S.abandon(this)
@@ -237,11 +261,15 @@ export default class Emergency {
   }
 
   _send(kind, car, j) {
-    const g = this.game, at = this.place(j), c = g.roads && startPoint(g, at.x, at.z, 90, 200, 12)
+    const g = this.game, at = this.place(j)
+    // interiors: fire engines come from the nearest fire station
+    const I = kind === 'fire' ? g.interiors?.stations : null, st = I?.nearest(at.x, at.z), from = st && g.roads ? I.start(st, at) : null
+    const c = from || (g.roads && startPoint(g, at.x, at.z, 90, 200, 12))
     if (!c) return false
     const v = g.vehicles.spawn(car, c.x, c.y, c.z, c.yaw)
     v.speed = 10
     const u = new Crew(this, kind, v, j)
+    if (st) { u.home = st; if (from?.bay) u.track = I.leave(st, v) }
     j.crew = u
     this.crews.push(u)
     g.net?.sendVehicleSpawn(v)

@@ -4,12 +4,13 @@
 import { addStrings, t } from '../ui/i18n.js'
 import { Vector3 } from 'three'
 import { hashSeed } from '../chars/looks.js'
+import { prime } from './peds/brain.js'
 import { HOURS, STAFF, openAt, originsFor, plansFor } from './routines/places.js'
 
 addStrings('en', { 'city.closed': 'Closed. Open from {h}', 'city.closing': '{n} is closing', 'city.opening': '{n} is open' })
 addStrings('nl', { 'city.closed': 'Gesloten. Open vanaf {h}', 'city.closing': '{n} gaat dicht', 'city.opening': '{n} is open' })
 
-const R = Math.random, _h = {}
+const R = Math.random, _h = {}, _o = new Vector3(), _v = new Vector3()
 const clock = (h) => String(h).padStart(2, '0') + ':00'
 const pick = (l) => l[Math.floor(R() * l.length)]
 const one = (l) => { let s = 0; for (const e of l) s += e[1]; let r = R() * s; for (const e of l) if ((r -= e[1]) <= 0) return e[0]; return l[0]?.[0] }
@@ -100,6 +101,7 @@ export default class Routines {
 
   // a task that ends inside; null when there is nothing for them here
   errand(a, p) {
+    if (a.res && this.on) return this.game.residents.errand(a, p)
     if (!this.on || a.gang || p.lead || p.mates || this.game.time < (p.errT || 0)) return null
     p.errT = this.game.time + 14 + R() * 20
     const hour = this.game.sky.hour, plans = a.goal === 'home' ? [[['home', 'hotel'], 1]] : plansFor(p.kind, hour)
@@ -113,18 +115,40 @@ export default class Routines {
   }
 
   _to(a, p, d) {
-    const c = this.game.npcs.crowd, s = Math.sin(d.yaw), k = Math.cos(d.yaw)
-    if (Math.abs(d.y - a.pos.y) > 7) return null
-    const path = c.path(a, p, d.x + s * 1.5, d.z + k * 1.5)
+    const c = this.game.npcs.crowd, w = Math.abs(d.y - a.pos.y) > 7 ? null : this._way(d)
+    if (!w) return null
+    const path = c.path(a, p, w.x, w.z)
     if (!path) return null
     const e = path[path.length - 1]
-    if (Math.hypot(e.x - d.x, e.z - d.z) > 3) return null
+    if (Math.hypot(e.x - w.x, e.z - w.z) > 2) return null
     return { path, x: e.x, z: e.z, yaw: Math.atan2(d.x - e.x, d.z - e.z), pace: 1.1, acts: [[null, 4]], enter: () => this._walkIn(a, d) }
+  }
+
+  // the walking grid stops some metres short of many doors: the nearest place on it with a clear walk to this one, or null.
+  // Worked out once for every door, when its street is there
+  _way(d) {
+    if (d.way !== undefined) return d.way
+    const g = this.game, grid = g.npcs.crowd.grid, W = g.world
+    if (!W.ready(d.x, d.z, 16)) return null
+    const x0 = d.x + Math.sin(d.yaw) * 0.6, z0 = d.z + Math.cos(d.yaw) * 0.6
+    let best = null, bl = 16
+    for (const o of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]) {
+      const s = Math.sin(d.yaw + o), k = Math.cos(d.yaw + o)
+      for (let r = 0.6; r < bl; r += 0.8) {
+        const x = x0 + s * r, z = z0 + k * r, c = grid.at(x, z)
+        if (!c || grid.isRoad(c) || !grid.roomy(x, z)) continue
+        let y = d.y, ok = !W.raycast(_o.set(x0, d.y + 1.1, z0), _v.set(s, 0, k), r, _h) && !W.raycast(_o.set(x0, d.y + 0.65, z0), _v, r, _h)
+        for (let q = 0; q <= r && ok; q += 0.6) { const f = W.ground(x0 + s * q, z0 + k * q, y + 0.9, 2, _h); if (!f || Math.abs(f.y - y) > 0.5) ok = false; else y = f.y }
+        if (ok) { bl = r; best = { x, z } }
+        break
+      }
+    }
+    return d.way = best
   }
 
   // the last steps lead up to the wall, where the walking grid ends: only the floor counts
   _walkIn(a, d) {
-    const g = this.game, x = d.x + Math.sin(d.yaw) * 0.45, z = d.z + Math.cos(d.yaw) * 0.45, end = g.time + 5
+    const g = this.game, x = d.x + Math.sin(d.yaw) * 0.45, z = d.z + Math.cos(d.yaw) * 0.45, end = g.time + 5 + Math.hypot(d.x - a.pos.x, d.z - a.pos.z)
     a.brain = (n, dt) => {
       const dx = x - a.pos.x, dz = z - a.pos.z, l = Math.hypot(dx, dz)
       if (l < 0.3) { a.brain = null; a.vel.set(0, 0, 0); g.npcs.crowd.later(0, () => this._inside(a, d)); return }
@@ -139,6 +163,7 @@ export default class Routines {
     const g = this.game
     if (!g.npcs.byId.has(a.id) || !a.alive) return
     this.count.in++
+    g.residents?.entered(a, d)
     if (d.place) g.interiors.rooms.get(d.place.id)?.people?.welcome()
     g.audio?.play('doorBuilding', { pos: a.pos, volume: 0.3 })
     g.npcs.remove(a)
@@ -151,22 +176,26 @@ export default class Routines {
     const l = originsFor(kind, g.sky.hour), p = pick(c.players)
     if (!l.length || !p || p.pos.y > 500) return null
     const ok = l.map(([types, w]) => [this.near(types, p.pos.x, p.pos.z, 6, 90).filter(d => Math.abs(d.y - p.pos.y) < 12 && !(d.busy > g.time)), w]).filter(o => o[0].length)
-    return ok.length ? this.emerge(pick(one(ok)), kind) : null
+    if (!ok.length) return null
+    // the one who went in is the one who comes out
+    const d = pick(one(ok)), v = g.residents?.visitor(d)
+    return this.emerge(d, v?.kind || kind, false, null, v?.seed)
   }
 
-  emerge(d, kind, lock = false) {
-    const g = this.game, s = Math.sin(d.yaw), k = Math.cos(d.yaw), x = d.x + s * 0.6, z = d.z + k * 0.6
+  emerge(d, kind, lock = false, res = null, seed = res?.seed) {
+    const g = this.game, x = d.x + Math.sin(d.yaw) * 0.6, z = d.z + Math.cos(d.yaw) * 0.6
     if (g.playerList().some(q => Math.hypot(q.pos.x - x, q.pos.z - z) < 1.8)) return null
     const f = g.world.ready(x, z, 6) ? g.world.ground(x, z, d.y + 1, 2.4, _h) : null
     if (!f) return null
-    const a = g.npcs.crowd._person(kind, x, f.y, z)
+    const a = g.npcs.crowd._person(kind, x, f.y, z, seed, res)
     d.busy = g.time + 6
     this.count.out++
     a.yaw = d.yaw; a.ped = null
-    let left = 2.2 + R() * 1.4, turnT = lock ? 2.4 : 0
+    let left = 2.2 + R() * 1.4, turnT = lock ? 2.4 : 0, s = Math.sin(d.yaw), k = Math.cos(d.yaw), yaw = d.yaw
+    const w = this._way(d)
     g.audio?.play('doorBuilding', { pos: a.pos, volume: 0.3 })
     a.brain = (n, dt) => {
-      if (a.ai.fleeT > 0) { a.brain = null; return }
+      if (a.ai.fleeT > 0) { this._ready(a); return }
       if (turnT > 0 && left < 1.7) {
         // the last one out locks up
         if (turnT > 2.3) a.vis.reach?.()
@@ -174,13 +203,18 @@ export default class Routines {
         return
       }
       left -= dt * 1.3
+      // and on to where the pavement begins
+      if (w && left < 1.6 && yaw === d.yaw) { const dx = w.x - a.pos.x, dz = w.z - a.pos.z, l = Math.hypot(dx, dz); if (l > 2) { yaw = Math.atan2(dx, dz); s = dx / l; k = dz / l; left = l } }
       const nx = a.pos.x + s * 1.3 * dt, nz = a.pos.z + k * 1.3 * dt, q = g.world.ground(nx, nz, a.pos.y + 0.9, 2, _h)
-      if (left <= 0 || !q || Math.abs(q.y - a.pos.y) > 0.5) { a.brain = null; a.vel.set(0, 0, 0); return }
-      a.yaw += Math.atan2(Math.sin(d.yaw - a.yaw), Math.cos(d.yaw - a.yaw)) * Math.min(1, dt * 8)
+      if (left <= 0 || !q || Math.abs(q.y - a.pos.y) > 0.5) { a.vel.set(0, 0, 0); this._ready(a); return }
+      a.yaw += Math.atan2(Math.sin(yaw - a.yaw), Math.cos(yaw - a.yaw)) * Math.min(1, dt * 8)
       a.pos.x = nx; a.pos.z = nz; a.pos.y += (q.y - a.pos.y) * Math.min(1, dt * 14); a.vel.set(s * 1.3, 0, k * 1.3)
     }
     return a
   }
+
+  // out of the doorway: from here on they think for themselves, and remember what they knew
+  _ready(a) { const g = this.game; a.brain = null; if (g.npcs.crowd) { prime(g.npcs.crowd, a); g.city?.memory.meet(a) } }
 
   // a steady coming and going at the doors in sight
   _pulse() {

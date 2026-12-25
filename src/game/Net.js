@@ -15,6 +15,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3
 const r2 = (n) => Math.round(n * 100) / 100
 
 // Peer-to-peer star: every guest connects to the host's browser, which relays and owns NPCs, pickups and missions.
+const PART = 4000 // characters; quotes double and accents take more bytes
 export class Net {
   constructor({ name, character = null, onLobby, onStart, onClosed }) {
     this.name = name
@@ -120,8 +121,22 @@ export class Net {
     if (this.isHost) { m.from = this.id; for (const c of this.conns.values()) c.send(m) } else { m.r = 1; this.host_?.send(m) }
   }
 
+  // nv-peds: PeerJS refuses a JSON message over 16 kB and the host then drops the guest, so the welcome travels in parts
+  _sendParts(conn, m) {
+    const s = JSON.stringify(m), n = Math.ceil(s.length / PART)
+    for (let i = 0; i < n; i++) conn?.send({ t: 'part', i, n, d: s.slice(i * PART, (i + 1) * PART) })
+  }
+  _part(from, m) {
+    if (this.isHost || !(m.n <= 200) || typeof m.d !== 'string') return
+    if (m.i === 0) this._parts = []
+    if (!this._parts || this._parts.length !== m.i) { this._parts = null; return }
+    this._parts.push(m.d)
+    if (m.i === m.n - 1) { const s = this._parts.join(''); this._parts = null; this._recv(from, JSON.parse(s)) }
+  }
+
   _recv(from, m) {
     if (!m || typeof m !== 'object') return
+    if (m.t === 'part') { this._part(from, m); return }
     if (this.isHost) {
       m.from = from
       if (m.to && m.to !== this.id) { this.conns.get(m.to)?.send(m); return }
@@ -319,7 +334,7 @@ export class Net {
     if (!g || !g.player) return
     switch (m.t) {
       case 'sys': g.systems.get(m.s)?.onNet?.(from, m.m); return
-      case 'ready': if (this.isHost) this.conns.get(from)?.send(this._snapshot()); return
+      case 'ready': if (this.isHost) this._sendParts(this.conns.get(from), this._snapshot()); return // parts: nv-peds
       case 'snap': {
         for (const s of m.v) { const v = g.vehicles.byId.get(s.id) || g.vehicles.spawn(s.c, s.p[0], s.p[1], s.p[2], 0, { id: s.id, color: s.col }); v.applyState(s); v.pos.fromArray(s.p); v.quat.fromArray(s.q); v.settled = true }
         for (const s of m.n) g.npcs.spawnRemote(s)

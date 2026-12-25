@@ -65,11 +65,11 @@ export default class CityLights {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     geo.setAttribute('tone', new THREE.BufferAttribute(col, 3))
     geo.setAttribute('info', new THREE.BufferAttribute(info, 4))
-    this.glowU = { uOn: { value: 0 }, uTime: WORLD_FX.uNvTime, uScale: { value: 600 }, uHaze: { value: 0 }, uFar: { value: 500 }, uSpin: { value: 0 } }
+    this.glowU = { uOn: { value: 0 }, uTime: WORLD_FX.uNvTime, uDark: WORLD_FX.uNvDark, uScale: { value: 600 }, uHaze: { value: 0 }, uFar: { value: 500 }, uSpin: { value: 0 } }
     this.glow = new THREE.Points(geo, new THREE.ShaderMaterial({
       uniforms: this.glowU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       vertexShader: `
-        attribute vec3 tone; attribute vec4 info; uniform float uOn, uTime, uScale, uHaze, uFar, uSpin;
+        attribute vec3 tone; attribute vec4 info; uniform float uOn, uTime, uScale, uHaze, uFar, uSpin; uniform vec4 uDark;
         varying vec3 vC; varying float vCore;
         void main() {
           vec4 mv = viewMatrix * vec4( position, 1.0 );
@@ -77,6 +77,7 @@ export default class CityLights {
           float on = smoothstep( info.y * 0.8, info.y * 0.8 + 0.2, uOn );
           if ( info.z == 1.0 ) on *= step( 0.3, fract( sin( floor( uTime * 9.0 ) * 12.9 + info.y * 78.0 ) * 43758.5 ) ) * 0.8 + 0.2 * step( 0.4, fract( uTime * 0.13 + info.y ) );
           if ( info.z == 2.0 ) on *= 0.35 + 2.5 * pow( max( dot( normalize( cameraPosition.xz - position.xz ), vec2( cos( uSpin ), sin( uSpin ) ) ), 0.0 ), 60.0 );
+          on *= 1.0 - uDark.w * step( distance( position.xz, uDark.xy ), uDark.z * 0.93 );
           // the lighthouse carries through the haze, street lamps fade with the fog
           float far = info.z == 2.0 ? 1900.0 : uFar;
           on *= 1.0 - smoothstep( far * 0.55, far, d );

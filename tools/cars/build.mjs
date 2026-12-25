@@ -55,7 +55,7 @@ async function save(cfg, tris, parts, nodes, def, stats) {
 
 const common = cfg => ({
   id: cfg.id, name: cfg.name, kind: cfg.kind || 'car', class: cfg.class, file: cfg.id + '.glb',
-  ...(cfg.variant && !cfg.service ? { variant: cfg.variant } : {}), ...(cfg.service ? { service: cfg.service } : {}),
+  ...(cfg.variant && !cfg.service ? { variant: cfg.variant } : {}), ...(cfg.service ? { service: cfg.service } : {}), ...(cfg.group ? { group: cfg.group } : {}),
 })
 const handling = cfg => ({ mass: cfg.mass, topSpeed: cfg.topSpeed, accel: cfg.accel, grip: cfg.grip, colors: cfg.colors })
 

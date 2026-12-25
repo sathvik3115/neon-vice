@@ -102,7 +102,7 @@ export class Unit {
     const d = dist(v.pos, p.pos)
     // eyes in the car
     if (d < 75 && this.crew.some(n => n.alive && n.vehicle === v) && S.sees(this.crew[0], p, d)) g.wanted.spotted(p)
-    const known = g.time - k.seenT < 2.5
+    const known = g.time - k.seenT < 2.5 || !!S.indoors.door(p)   // interiors: surrounded in a building
     // left far behind: someone nearer takes over
     if (d > 260 && this.t > 8 && !S.traffic?.near(v.pos, 180)) { S.remove(this); return }
     // the car is done for
@@ -168,6 +168,7 @@ export class Unit {
     if (this.spent) { this.S.disband(this); return }
     const stars = p?.wanted || 0
     if (!stars || !p.alive) { if (this.crew.every(n => !n.alive || n.cop.mode !== 'hunt')) this.goHome(); return }
+    if (this.S.indoors.door(p)) return   // interiors: the crew is at the door or inside
     const known = g.time - g.wanted.info(p.id).seenT < 2.5, d = dist(v.pos, p.pos)
     if (this.t > 3 && known && ((p.vehicle && Math.abs(p.vehicle.speed) > 5 && d > 14) || d > 65)) {
       // those too far away stay behind on foot

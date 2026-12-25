@@ -22,7 +22,7 @@ export class Uses {
     const h = room.head, add = (d) => this.list.push(this.game.interact.add(d)), free = () => !this.seat && !sys.busy && this.game.time > this.busyT
     const door = h.anchors.door?.[0] || [0, 0, 0.55, 0]
     add({ pos: room.out(door), radius: 1.35, label: () => t('in.leave'), canUse: free, onUse: () => sys.exit(), priority: 0.02 })
-    if (h.anchors.garageBay) add({ pos: room.out(h.anchors.garageBay[0]), radius: 7, inVehicle: true, label: () => t('in.driveout'), canUse: (a) => a.seat === 0 && !sys.busy, onUse: () => sys.exit() })
+    if (h.anchors.garageBay) add({ pos: room.out(h.anchors.garageBay[0]), radius: 7, inVehicle: true, priority: 0.1, label: () => t('in.driveout'), canUse: (a) => a.seat === 0 && !sys.busy, onUse: () => sys.exit() })
     for (const p of h.parts) {
       if (p.kind === 'lift' || !p.at) continue
       const name = () => t('in.part.' + thing(p)), pos = room.out(p.at)
@@ -43,6 +43,7 @@ export class Uses {
   part(p, pos) {
     const g = this.game, room = this.room, open = !room.isOpen(p.id)
     if (this.sys.taken('part.' + p.kind, { part: p })) return
+    if (p.kind === 'shutter') { this.busyT = g.time + 3; return this.sys.throughBay(p.id) }
     if (LOCKED[p.kind] && open && !room.state.unlocked?.[p.id]) { g.audio?.play('wood', { pos, volume: 0.5 }); g.ui.hud.notify(t('in.locked'), 'warn'); return }
     g.player.vis.reach?.()
     this.sys.setPart(room.place.id, p.id, open)
@@ -92,6 +93,8 @@ export class Uses {
       case 'lift': return this.sys.lift(id, u.floor, u.floor ? 0 : 1)
       case 'liftcall': g.audio?.play('click', { pos }); return this.sys.lift(id, null, u.floor)
       case 'knock': return this.sys.knock(pos)
+      case 'pole': return this.pole(u)
+      case 'firebell': { const w = g.audio?.play('alarmBell', { loop: true, pos, volume: 0.9 }); this.busyT = g.time + 4; this.sys.later(3.5, () => { w?.stop?.(); if (this.list.length) hud.notify(t('in.drill'), 'info') }); return this.sys.drill() }
       case 'bell': g.audio?.play('phoneRing', { pos, volume: 0.35 }); { const a = this.staff(); if (a) this.sys.call(a) } return
       case 'phone': return this.phone()
       case 'atm': g.audio?.play('atm', { pos }); return this.panel('in.atm.title', [t('in.atm.cash', { n: g.local.cash }), t('in.atm.down')])
@@ -158,6 +161,25 @@ export class Uses {
       g.vehicles.repair(v); hud.notify(t('in.repaired'), 'ok')
     })
     this.panel('in.shop.' + u.shop, [look], done)
+  }
+
+  // down the pole: hands on, a second of falling, a soft landing
+  pole(u) {
+    const g = this.game, l = g.local, a = g.player, top = this.room.out(u.top, new THREE.Vector3()), foot = this.room.out(u.foot, new THREE.Vector3()), T = 1.15
+    const yaw = Math.atan2(foot.x - top.x, foot.z - top.z) + Math.PI
+    let k = 0
+    top.addScaledVector(_w.set(foot.x - top.x, 0, foot.z - top.z).normalize(), 0.34)
+    this.busyT = g.time + T + 0.6; a.emote = 'handsup'; this.sys.tell({ em: 'handsup', s: T })
+    g.audio?.play('whoosh', { pos: a.pos, volume: 0.5 })
+    l.mover.update = (dt) => {
+      k += dt
+      const q = Math.min(1, k / T), y = top.y + (foot.y - top.y) * q * q * (1.6 - 0.6 * q)
+      l.body.pos.set(top.x, y, top.z); l.body.vel.set(0, 0, 0); a.pos.copy(l.body.pos); a.vel.set(0, 0, 0); a.yaw = yaw; a.grounded = true
+      if (q < 1 && !this.sys.moved && a.alive) return
+      delete l.mover.update
+      a.emote = null
+      if (a.alive && !this.sys.moved) { l.body.pos.copy(foot); a.pos.copy(foot); l.mover.settle?.(); g.audio?.play('step', { surf: 0, pos: foot, volume: 0.8 }) }
+    }
   }
 
   phone() {

@@ -159,7 +159,7 @@ im, d = draw((22, 26, 44)); d.arc([80, 80, 430, 430], 200, 20, fill=(255, 90, 14
 im, d = draw((60, 90, 160)); d.rectangle([0, 300, 512, 512], fill=(180, 130, 80)); d.ellipse([190, 110, 320, 270], fill=(226, 178, 140)); d.rectangle([150, 260, 360, 512], fill=(40, 40, 70)); d.polygon([(230, 262), (282, 262), (256, 380)], fill=(240, 240, 240)); d.polygon([(248, 280), (264, 280), (258, 360)], fill=(200, 40, 50)); d.pieslice([184, 90, 326, 220], 180, 360, fill=(50, 34, 26)); d.rectangle([0, 420, 512, 480], fill=(200, 30, 60)); text(d, (256, 450), 'CHANNEL 6 NEWS', font('b', 44), (255, 255, 255))
 t = np.asarray(im.resize((S, S))).astype(float) / 255; add('tv', t * (0.86 + 0.14 * ((yy % 4) < 2))[..., None])
 im, d = draw((4, 16, 10))
-for k, l in enumerate(['VCMAIN 3.1  READY', '', '> OPEN RECORDS', '  4418 FILES', '> SEARCH NAME', '  _', '', 'F1 HELP   F9 MAIL', '640K OK']): text(d, (30, 48 + k * 50), l, font('m', 34), (90, 255, 140), 'lm')
+for k, l in enumerate(['NVMAIN 3.1  READY', '', '> OPEN RECORDS', '  4418 FILES', '> SEARCH NAME', '  _', '', 'F1 HELP   F9 MAIL', '640K OK']): text(d, (30, 48 + k * 50), l, font('m', 34), (90, 255, 140), 'lm')
 add('screen', im)
 im, d = draw((26, 30, 34)); text(d, (256, 50), 'M E N U', font('i', 60), (250, 220, 120))
 for k, (n_, p_) in enumerate([('Cuban sandwich', '3.50'), ('Burger & fries', '2.95'), ('Eggs any style', '1.90'), ('Key lime pie', '1.50'), ('Milkshake', '1.25'), ('Coffee', '.50')]): text(d, (40, 124 + k * 62), n_, font('b', 36), (244, 240, 230), 'lm'); text(d, (472, 124 + k * 62), p_, font('b', 36), (250, 160, 170), 'rm')
@@ -236,7 +236,7 @@ im, d = draw((250, 246, 236)); d.ellipse([10, 10, 502, 502], outline=(40, 40, 46
 for k in range(12): q = math.radians(k * 30); d.line([(256 + math.sin(q) * 190, 256 - math.cos(q) * 190), (256 + math.sin(q) * 222, 256 - math.cos(q) * 222)], fill=(30, 30, 34), width=12)
 d.line([(256, 256), (160, 200)], fill=(20, 20, 24), width=16); d.line([(256, 256), (330, 100)], fill=(20, 20, 24), width=10); al = Image.new('L', (512, 512), 0); ImageDraw.Draw(al).ellipse([10, 10, 502, 502], fill=255); add('clock', im, 1, 0.3, al)
 im, d = draw((244, 248, 248)); d.rectangle([196, 70, 316, 442], fill=(206, 40, 48)); d.rectangle([70, 196, 442, 316], fill=(206, 40, 48)); add('cross', im)
-im, d = draw((20, 34, 78)); d.polygon([(256, 40), (430, 100), (410, 330), (256, 480), (102, 330), (82, 100)], fill=(212, 170, 70)); d.polygon([(256, 80), (392, 126), (376, 312), (256, 432), (136, 312), (120, 126)], fill=(28, 46, 104)); text(d, (256, 200), 'VICE CITY', font('b', 48), (250, 240, 210)); text(d, (256, 262), 'POLICE', font('b', 56), (250, 240, 210)); add('shield', im)
+im, d = draw((20, 34, 78)); d.polygon([(256, 40), (430, 100), (410, 330), (256, 480), (102, 330), (82, 100)], fill=(212, 170, 70)); d.polygon([(256, 80), (392, 126), (376, 312), (256, 432), (136, 312), (120, 126)], fill=(28, 46, 104)); text(d, (256, 200), 'NEONPORT', font('b', 48), (250, 240, 210)); text(d, (256, 262), 'POLICE', font('b', 56), (250, 240, 210)); add('shield', im)
 a = np.zeros((S, S, 3)); m = grid(4, 5); cc = [(1, .35, .7), (.3, .85, 1), (1, .8, .3), (.6, .4, 1)]
 for i in range(4):
     for j in range(4): q = (xx // 64 == i) & (yy // 64 == j); a[q] = cc[(i * 3 + j) % 4]
@@ -268,6 +268,22 @@ for r_ in range(4):
     for k in range(13): d.rounded_rectangle([20 + k * 37, 40 + r_ * 66, 50 + k * 37, 92 + r_ * 66], 5, fill=(170, 168, 160) if (k + r_) % 5 else (120, 124, 130))
 add('keyboard', im)
 add('white', grey(np.full((S, S), 1.0)), 1.0)
+# ---- added for the malls and the fire stations; new tiles go at the end so that the others keep their number ----
+add('sign5', boards([('VOLT & WIRE', (18, 20, 34), (90, 230, 255)), ('THE GIFT CRAB', (255, 120, 90), (255, 250, 225)), ('FOOD COURT', (250, 200, 60), (120, 30, 40)), ('SOLE MATES', (44, 30, 80), (255, 170, 210))]))
+add('sign6', boards([('PASTEL & CO', (255, 214, 226), (40, 120, 124)), ('PAGE ONE', (38, 70, 60), (250, 230, 180)), ('GLITTER BAY', (30, 28, 40), (240, 210, 130)), ('TOY LAGOON', (40, 170, 190), (255, 240, 90))]))
+add('sign7', boards([('FIRE STATION', (190, 28, 34), (255, 250, 235)), ('WATCH ROOM', (190, 28, 34), (255, 250, 235)), ('KIT ROOM', (240, 180, 40), (20, 20, 24)), ('ESCALATORS', (30, 32, 40), (120, 240, 220))]))
+im, d = draw((36, 34, 46))
+for r_ in range(3):
+    y = 14 + r_ * 168; d.rectangle([0, y + 142, 512, y + 154], fill=(190, 184, 172)); x = 10
+    while x < 480:
+        k = int(R.integers(0, 3))
+        if k == 0:
+            d.rounded_rectangle([x, y + 34, x + 128, y + 142], 8, fill=(44, 44, 50)); c_ = [(90, 200, 255), (255, 120, 170), (120, 255, 190)][int(R.integers(0, 3))]; d.rounded_rectangle([x + 10, y + 44, x + 96, y + 130], 14, fill=c_); d.polygon([(x + 14, y + 126), (x + 50, y + 80), (x + 92, y + 126)], fill=tuple(int(v * .5) for v in c_)); [d.ellipse([x + 104, y + 50 + q * 20, x + 118, y + 64 + q * 20], fill=(180, 180, 176)) for q in range(3)]; x += 142
+        elif k == 1:
+            d.rectangle([x, y + 62, x + 150, y + 142], fill=[(170, 172, 178), (200, 60, 80), (60, 120, 180)][int(R.integers(0, 3))]); [(d.ellipse([x + q, y + 78, x + q + 48, y + 126], fill=(24, 24, 28)), d.ellipse([x + q + 14, y + 92, x + q + 34, y + 112], fill=(120, 120, 124))) for q in (8, 94)]; d.rectangle([x + 60, y + 72, x + 90, y + 86], fill=(120, 240, 160)); d.rectangle([x + 20, y + 48, x + 130, y + 56], fill=(110, 110, 116)); x += 162
+        else:
+            [d.rectangle([x, y + 142 - (q + 1) * 26, x + 74, y + 142 - q * 26 - 3], fill=[(222, 214, 196), (70, 70, 80), (240, 170, 60), (90, 190, 200)][int(R.integers(0, 4))]) for q in range(4)]; x += 86
+add('gadgets', im)
 
 W = 8; H = math.ceil(len(tiles) / W); sheet = Image.new('RGBA', (W * S, H * S)); meta = {}
 for i, (n, im, size, gloss) in enumerate(tiles):

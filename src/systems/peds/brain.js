@@ -244,7 +244,7 @@ function sense(crowd, a, p, dt) {
     if (d > 30 || Math.abs(o.pos.y - a.pos.y) > 4) continue
     const mem = p.mem?.get(o.id), now = g.time
     if (mem && mem.fear > now && d < 17 && !o.vehicle && (calm(p) || p.mode === 'pant') && Math.abs(angDiff(Math.atan2(dx, dz), a.yaw)) < 1.7) {
-      if (now > (mem.next || 0) && recall(crowd, a, p, o, mem, d, now)) return
+      if (!a.stand && !(p.talkT > now) && now > (mem.next || 0) && recall(crowd, a, p, o, mem, d, now)) return
     }
     if (o.vehicle) continue
     const gun = armed(o)
@@ -286,7 +286,7 @@ function sense(crowd, a, p, dt) {
     }
     // a drawn weapon held in their face
     const facing = Math.abs(angDiff(Math.atan2(-dx, -dz), o.yaw)) < 0.6
-    if (gun && !a.gang && d < 3.6 && facing && sp < 2.5) {
+    if (gun && !a.gang && !a.stand && !(p.talkT > now) && d < 3.6 && facing && sp < 2.5) {
       if ((p.drawnT += dt) > 0.9 && p.traits.nerve < 0.85) { p.drawnT = 0; drop(a, p); p.foe = o; crowd.say(a, R() < 0.5 ? 'scared' : 'plead'); setMode(a, p, 'back', 2.2); return }
     } else if (p.drawnT > 0) p.drawnT -= dt * 0.5
     if (d < 7 && now > p.glanceT) glance(crowd, a, p, o, now, mem)

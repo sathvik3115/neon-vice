@@ -118,6 +118,17 @@ export class WalkGrid {
   height(i) { return this.nav.h[i] / this.nav.def.yScale - this.nav.def.yBias }
 
   // way points [{ x, z, road }] from a to b, or null. sand: how happy this walker is to leave the paving (0 to 1)
+  // part of the street, or a doorstep with nothing round it? counts what can be reached, up to n cells
+  roomy(x, z, n = 3000) {
+    const s = this.idx(x, z), H = this.nav.h, seen = new Set([s]), l = [s]
+    if (s < 0 || !this.c[s]) return false
+    while (l.length && seen.size < n) {
+      const i = l.pop()
+      for (const j of [i + 1, i - 1, i + this.w, i - this.w]) if (this.c[j] && !seen.has(j) && Math.abs(H[j] - H[i]) <= STEP) { seen.add(j); l.push(j) }
+    }
+    return seen.size >= n
+  }
+
   path(xa, za, xb, zb, opt = {}) {
     const w = this.w, s = this.nearest(xa, za), g = this.nearest(xb, zb)
     if (s < 0 || g < 0) return null

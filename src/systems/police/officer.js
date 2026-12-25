@@ -84,6 +84,9 @@ const MODES = {
     look(S, n, c, dt, p, d)
     const known = c.vis || g.time - k.seenT < 2.5
     n.gaze = c.vis ? p : null
+    // interiors: the player is in a building
+    if (Math.abs(p.pos.y - n.pos.y) > 40) { if (!S.indoors.outside(n, c, dt, npcs, p)) search(S, n, c, dt, npcs, k); return }
+    c.go = c.ring = null
     if (!known) { search(S, n, c, dt, npcs, k); return }
     c.spot = null
     const armed = !!p.weapon && p.weapon !== 'bat' && !p.vehicle, shooting = g.time - k.shotT < 7
@@ -137,6 +140,7 @@ export function brain(S) {
     const c = n.cop
     if (n.vehicle) { const v = n.vehicle; n.pos.copy(v.pos); n.vel.copy(v.vel); n.yaw = v.yaw; if (c.seat && c.target?.wanted > 1 && v.kind !== 'heli') fromCar(S, n, c, dt); return }
     if (c.sayT > 0) c.sayT -= dt
+    if (c.in) { S.indoors.think(n, c, dt, npcs); return }   // interiors
     ;(MODES[c.mode] || MODES.home)(S, n, c, dt, npcs)
   }
 }

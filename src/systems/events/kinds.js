@@ -8,6 +8,7 @@ import { startPoint } from '../police/units.js'
 import { getOut } from '../traffic/drivers.js'
 import { WEAPONS } from '../../game/Weapons.js'
 import { R, Scene, flat, pick, wrap } from './kit.js'
+import { Chase } from './pursuit.js'
 
 const cash = (a, b) => 5 * Math.round((a + R() * (b - a)) / 5)
 
@@ -104,31 +105,6 @@ class Crash extends Scene {
   _go() { this.use = null; this.men.forEach((a, i) => { if (this.calm(a)) { this.free(a); this.goDrive(a, this.cars[i]) } }) }
   used(by) { for (const a of this.men) if (this.calm(a)) { this.game.city?.memory.note(a, 'thanked', by); this.crowd.say(a, 'thanks', true) } this.pay(by, cash(10, 20), 'city.ev.thanks'); this.word(by, 0.04); this._go(); this.sys.finish(this, 'done', by, 14) }
   tick() { if (this.t > 60 && this.phase === 'start') { this._go(); this.sys.finish(this, 'done', null, 14) } else if (this.men.some(a => !this.calm(a) && a.ped?.mode !== 'fight')) this.over = true }
-}
-
-// officers after somebody who is not the player
-class Chase extends Scene {
-  begin(at) {
-    const g = this.game
-    let cop = g.npcs.list.find(n => n.cop?.mode === 'beat' && n.alive && this.who(n.pos)[1] < 75)
-    if (!cop) { if (!g.police?.officer) return false; const h = R() * 6.28, x = at.x + Math.sin(h) * 9, z = at.z + Math.cos(h) * 9; if (!this.crowd.grid.at(x, z) || this.crowd.seen(x, at.y, z)) return false; cop = g.police.officer('cop', x, at.y, z, {}); cop.cop.mode = 'beat' }
-    this.pos = { x: cop.pos.x, y: cop.pos.y, z: cop.pos.z }
-    let a = this.passer(cop.pos.x, cop.pos.z, 24, (n) => flat(n.pos, cop.pos) > 6)
-    if (!a) { if (this.crowd.seen(at.x, at.y, at.z) || flat(at, cop.pos) > 45) return false; a = this.person('drunk', at.x, at.z) }
-    this.thief = a; this.cop = cop; this.runT = 0
-    if (a.ped) drop(a, a.ped)
-    a.sceneBrain = true
-    a.brain = (n, dt, npcs) => {
-      n.emote = null
-      if ((this.runT -= dt) <= 0) { this.runT = 3; const h = Math.atan2(n.pos.x - cop.pos.x, n.pos.z - cop.pos.z) + (R() - 0.5), q = g.nav.findNear(n.pos.x + Math.sin(h) * 45, n.pos.z + Math.cos(h) * 45, 0, 22, MASK.pave | MASK.walk, R, 12); if (q) this.goal = q }
-      if (this.goal) npcs.face(n, npcs.approach(n, this.goal.x, this.goal.z, 4.7, dt), dt, 9)
-    }
-    g.police.chase(cop, a)
-    this.life = 80
-    return true
-  }
-  tick() { const a = this.thief; if (a.cuffed || !a.alive) this.sys.finish(this, 'done'); else if (this.who(a.pos)[1] > 130) this.sys.finish(this, 'failed') }
-  hurt({ npc, by }) { if (npc === this.thief && by?.isPlayer && !this.took) { this.took = by; this.pay(by, 50, 'city.ev.bounty'); this.word(by, 0.08) } }
 }
 
 // something small changes hands in a quiet corner

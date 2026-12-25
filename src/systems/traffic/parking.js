@@ -12,7 +12,7 @@ export class Parking {
 
   // is there really nothing standing in this bay?
   free(b, except = null) {
-    if (this.held.has(b.id)) return false
+    if (this.held.has(b.id) || (this.t.closures.size && this.t.closures.covers(b.x, b.z, 4))) return false
     for (const v of this.game.vehicles.list) if (v !== except && Math.abs(v.pos.x - b.x) < 5 && Math.abs(v.pos.z - b.z) < 5 && Math.abs(v.pos.y - b.y) < 3 && Math.hypot(v.pos.x - b.x, v.pos.z - b.z) < (b.kind === 2 ? 2.4 : 4.9)) return false
     return true
   }

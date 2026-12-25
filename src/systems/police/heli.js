@@ -97,7 +97,7 @@ export class Heli {
       _a.copy(v.pos).y -= 0.4
       p.chestPos(_b)
       if (p.vehicle) _b.y += 0.6
-      this.vis = far < mask && !this.S.blocked(_a.x, _a.y, _a.z, _b.x, _b.y, _b.z)
+      this.vis = far < mask && !door && !this.S.blocked(_a.x, _a.y, _a.z, _b.x, _b.y, _b.z)
       if (this.vis) g.wanted.spotted(p)
     }
     if (this.vis && (this.sayT -= dt) <= 0) { this.sayT = 14 + R() * 10; this.S.voice.say('sky', v.pos, 0, 2) }

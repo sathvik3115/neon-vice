@@ -416,7 +416,7 @@ function flatWheel(t, mesh) {
 
 // ---------------------------------------------------------------- public API
 
-let rest = null
+let rest, last = null
 
 // Resolves once the ordinary cars are in; every other vehicle follows in the background (see allVehiclesReady).
 export function loadCarCatalog(baseUrl = '/cars/', { restart = false, scale = 1 } = {}) {
@@ -429,9 +429,14 @@ export function loadCarCatalog(baseUrl = '/cars/', { restart = false, scale = 1 
     const first = defs.filter(isPlainCar)
     await Promise.all(first.map(get))
     rest = (async () => {
-      for (const d of defs) if (!isPlainCar(d)) try { await get(d) } catch (err) { console.warn('[vehicle]', d.id, err.message) }
+      for (const d of defs) if (!isPlainCar(d) && d.group !== 'works') try { await get(d) } catch (err) { console.warn('[vehicle]', d.id, err.message) }
       return catalog
     })()
+    // building machines and maintenance vehicles come last: nobody waits for them but the road works
+    last = rest.then(async () => {
+      for (const d of defs) if (d.group === 'works') try { await get(d) } catch (err) { console.warn('[vehicle]', d.id, err.message) }
+      return catalog
+    })
     return catalog
   })().catch(err => { loading = null; throw err })
   return loading
@@ -441,6 +446,8 @@ const isPlainCar = d => d.kind === 'car' && !d.service
 
 // Resolves with every definition once bikes, trucks, boats, helicopters and service vehicles are loaded too.
 export async function allVehiclesReady() { await loading; return rest }
+// The same, with the machines of the building sites and the city maintenance (def.group 'works') as well.
+export async function everyVehicleReady() { await loading; return last }
 
 // Without a filter: ordinary cars only (the original twelve). listCars({ kind, service }) or listCars('all') for the rest.
 export function listCars(filter) {

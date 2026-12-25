@@ -7,9 +7,11 @@ import { CHAR_SCALE } from '../../game/Scale.js'
 import { SEAT_H } from '../../game/NPCs.js'
 import { hashSeed, rng } from '../../chars/looks.js'
 import { WEAPONS } from '../../game/Weapons.js'
+import { uniform } from '../police/uniforms.js'
 
 const R = Math.random
 const pick = (a) => a[Math.floor(R() * a.length)]
+const MALL = { mall: 1, mallSmall: 1 }
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const _l = new THREE.Vector3(), _w = new THREE.Vector3(), _d = new THREE.Vector3(), _h = {}
 
@@ -29,10 +31,11 @@ const LOOKS = {
 }
 const VIVID = [0xff3d7f, 0x12b5b0, 0xff7a2f, 0x7a4dff, 0xffc21f, 0x1f8fff, 0xe8344a]
 const ROLE = { barman: 'barman', waitress: 'waitress', cook: 'chef', prisoner: 'prisoner', patient: 'patient', boxer: 'athlete', user: 'athlete', mechanic: 'mechanic', nurse: 'medic', doctor: 'medic', receptionist: 'receptionist', guard: 'guard', bouncer: 'guard', dj: 'clubber', dancer: 'clubber', boss: 'office', manager: 'office', worker: 'office', teller: 'office' }
-const KIND = { shopkeeper: 'shopkeeper', receptionist: 'receptionist', medic: 'medic', mechanic: 'mechanic', gym: 'athlete', security: 'guard', office: 'office' }
-const CROWD = { diner: ['local', 'tourist', 'labourer', 'pensioner'], cafe: ['office', 'shopper', 'pensioner', 'tourist'], bar: ['labourer', 'local', 'drunk', 'clubber'], nightclub: ['clubber', 'clubber', 'dancer'], supermarket: ['shopper', 'local', 'pensioner'], hotel: ['tourist', 'tourist', 'office'], bank: ['office', 'shopper', 'pensioner'], hospital: ['local', 'pensioner', 'labourer'], policeStation: ['local', 'drunk'], clothes: ['shopper', 'clubber'], gunshop: ['labourer', 'local'] }
+const KIND = { shopkeeper: 'shopkeeper', receptionist: 'receptionist', medic: 'medic', mechanic: 'mechanic', gym: 'athlete', security: 'guard', office: 'office', firefighter: 'firefighter' }
+const CROWD = { mall: ['shopper', 'shopper', 'tourist', 'local', 'pensioner', 'clubber'], mallSmall: ['shopper', 'tourist', 'beachgoer', 'local'], diner: ['local', 'tourist', 'labourer', 'pensioner'], cafe: ['office', 'shopper', 'pensioner', 'tourist'], bar: ['labourer', 'local', 'drunk', 'clubber'], nightclub: ['clubber', 'clubber', 'dancer'], supermarket: ['shopper', 'local', 'pensioner'], hotel: ['tourist', 'tourist', 'office'], bank: ['office', 'shopper', 'pensioner'], hospital: ['local', 'pensioner', 'labourer'], policeStation: ['local', 'drunk'], clothes: ['shopper', 'clubber'], gunshop: ['labourer', 'local'] }
 
 function lookOf(kind, seed) {
+  if (kind === 'firefighter') return uniform(kind, seed)
   const s = LOOKS[kind]
   if (!s) return ARCHETYPES[kind] ? dress(kind, seed) : randomLook(seed, kind)
   const r = rng(hashSeed(`in:${kind}:${seed}`)), look = { ...randomLook(seed, 'civilian'), ...s }
@@ -56,6 +59,30 @@ export function dressGuest(game, n) {
 
 const turn = (a, yaw, dt, rate = 6) => { a.yaw += wrap(yaw - a.yaw) * Math.min(1, dt * rate) }
 
+// Walks somebody through a room along its floors and stairs; true when there (or when there is no way). s keeps the way:
+// { path, at, gx, gy, gz, stuck }. x, y, z in cell space. Guards, guests and police indoors all use this.
+export function stroll(sys, room, a, s, x, y, z, dt, speed) {
+  const g = sys.game, l = room.local(a.pos, _l), lx = l.x, ly = l.y, lz = l.z
+  if (!s.path || s.gx !== x || s.gz !== z || s.gy !== y) { s.path = room.route(lx, ly, lz, x, y, z); s.gx = x; s.gy = y; s.gz = z; s.at = 0; s.stuck = 0; s.lost = !s.path; if (!s.path) { a.vel.set(0, 0, 0); return true } }
+  if (s.at * 2 >= s.path.length) { a.vel.set(0, 0, 0); return true }
+  const tx = s.path[s.at * 2], tz = s.path[s.at * 2 + 1], dx = tx - lx, dz = tz - lz, d = Math.hypot(dx, dz)
+  if (d < 0.14) { s.at++; return s.at * 2 >= s.path.length }
+  const yaw = room.dir(Math.atan2(dx, dz)), off = wrap(yaw - a.yaw), on = room.links.length ? room.link(lx, ly, lz) : null
+  turn(a, yaw, dt, 9)
+  let v = speed * Math.max(0.15, Math.cos(Math.min(1.5, Math.abs(off)))) * (on ? (on.belt ? (speed > 2 ? 0.8 : 0) : 0.72) : 1)
+  // wait for somebody in the way
+  for (const p of around(g, a)) { const ex = p.pos.x - a.pos.x, ez = p.pos.z - a.pos.z, e = Math.hypot(ex, ez); if (e < 0.75 && (ex * Math.sin(yaw) + ez * Math.cos(yaw)) / (e || 1) > 0.5) { v = 0; if (!on?.belt) s.stuck += dt; break } }
+  if (s.stuck > 2.5) { s.stuck = 0; s.path = null; return true }
+  sys.nudge(room, l, tx, tz)
+  const step = Math.min(v * dt, d)
+  a.pos.x += Math.sin(yaw) * step; a.pos.z += Math.cos(yaw) * step
+  a.vel.set(Math.sin(yaw) * v, 0, Math.cos(yaw) * v)
+  if (on?.belt) { room.belt(on, _d); a.pos.addScaledVector(_d, dt) }
+  const f = g.world.ground(a.pos.x, a.pos.z, a.pos.y + 0.7, 1.6, _h)
+  if (f) a.pos.y += (f.y - a.pos.y) * Math.min(1, dt * 14)
+  return false
+}
+
 export class People {
   constructor(sys, room) {
     this.sys = sys; this.room = room; this.game = sys.game
@@ -73,9 +100,9 @@ export class People {
 
   _add(d, i, n) {
     const g = this.game, room = this.room, T = room.place.type
-    const cop = d.cop, kind = cop ? 'cop' : ROLE[d.role] || KIND[d.look] || (d.role === 'patron' ? pick(CROWD[T] || ['local']) : 'shopkeeper')
+    const cop = d.cop, kind = cop ? 'cop' : KIND[d.look] === 'firefighter' ? 'firefighter' : ROLE[d.role] || KIND[d.look] || (d.role === 'patron' ? pick(CROWD[T] || ['local']) : 'shopkeeper')
     const seed = hashSeed(room.place.id + d.role + n + (d.role === 'patron' ? Math.floor(g.time / 60) : '')) % 1e6
-    const s = { d, i, stay: 0, mode: d.does, t: 0, wait: R() * 3, path: null, at: 0, seat: null, speed: 1.05 + R() * 0.35, said: -99, phase: R() * 6, y: d.y || 0, home: null, out: false }
+    const s = { d, i, stay: 0, mode: d.does, t: 0, wait: R() * 3, path: null, at: 0, seat: null, speed: 1.05 + R() * 0.35, said: -99, phase: R() * 6, y: d.at[1] || 0, home: null, out: false }
     if (d.does === 'serve' && d.route) s.stop = 0
     let at = [d.at[0], d.at[1], d.at[2]], yaw = d.yaw || 0
     const seatFor = { sit: 1, eat: 1, drink: 1, desk: 1, bike: 1, press: 1 }
@@ -110,14 +137,13 @@ export class People {
       if (own) { const e = (s.at[0] - own[0]) ** 2 + (s.at[2] - own[1]) ** 2; if (e < bd && e < 4) { bd = e; best = i } continue }
       const tag = s.tag || ''
       if (d.does === 'bike' ? tag !== 'bike' : d.does === 'press' ? tag !== 'press' : tag === 'bike' || tag === 'press' || tag === 'desk' || s.cell || !this._guest(s.exit || s.at) || this._staffed(s.at)) continue
-      if (s.at[1] > this.room.y + 4 && this.room.grids.length > 1) continue
       const e = R() * 10; if (e < bd) { bd = e; best = i }
     }
     if (best >= 0) this.taken.add(best)
     return best
   }
 
-  _guest(at) { return at[1] < 4 && this.room.visit(at[0], at[2]) }
+  _guest(at) { return this.room.visit(at[0], at[2], at[1]) }
   // chairs of the staff: by a counter's inside or at a computer
   _staffed(at) {
     const h = this.room.head, near = (x, z, r) => (at[0] - x) ** 2 + (at[2] - z) ** 2 < r * r
@@ -154,27 +180,7 @@ export class People {
     this.sys.say(a, `in.say.${key}.${Math.floor(R() * count)}`)
   }
 
-  // walk along the storey's grid; true when there
-  _go(a, s, x, z, dt, speed = s.speed) {
-    const room = this.room, l = room.local(a.pos, _l), lx = l.x, lz = l.z, grid = room.grid(l.y)
-    if (!s.path || s.gx !== x || s.gz !== z) { s.path = grid.path(lx, lz, x, z); s.gx = x; s.gz = z; s.at = 0; s.stuck = 0; if (!s.path) { a.vel.set(0, 0, 0); return true } }
-    if (s.at * 2 >= s.path.length) { a.vel.set(0, 0, 0); return true }
-    const tx = s.path[s.at * 2], tz = s.path[s.at * 2 + 1], dx = tx - lx, dz = tz - lz, d = Math.hypot(dx, dz)
-    if (d < 0.14) { s.at++; return s.at * 2 >= s.path.length }
-    const yaw = room.dir(Math.atan2(dx, dz)), off = wrap(yaw - a.yaw)
-    turn(a, yaw, dt, 9)
-    let v = speed * Math.max(0.15, Math.cos(Math.min(1.5, Math.abs(off))))
-    // wait for somebody in the way
-    for (const p of around(this.game, a)) { const ex = p.pos.x - a.pos.x, ez = p.pos.z - a.pos.z, e = Math.hypot(ex, ez); if (e < 0.75 && (ex * Math.sin(yaw) + ez * Math.cos(yaw)) / (e || 1) > 0.5) { v = 0; s.stuck += dt; break } }
-    if (s.stuck > 2.5) { s.stuck = 0; s.path = null; return true }
-    this.sys.nudge(this.room, l, tx, tz)
-    const step = Math.min(v * dt, d)
-    a.pos.x += Math.sin(yaw) * step; a.pos.z += Math.cos(yaw) * step
-    const f = this.game.world.ground(a.pos.x, a.pos.z, a.pos.y + 0.7, 1.6, _h)
-    if (f) a.pos.y += (f.y - a.pos.y) * Math.min(1, dt * 14)
-    a.vel.set(Math.sin(yaw) * v, 0, Math.cos(yaw) * v)
-    return false
-  }
+  _go(a, s, x, z, dt, speed = s.speed, y = s.y) { return stroll(this.sys, this.room, a, s, x, y, z, dt, speed) }
 
   // shots, blows or a drawn gun
   alarm(by) { if (this.game.time - this.shotAt > 1) for (const a of this.list) if (a.alive && a.inn) { a.inn.fear = 9 + R() * 8; a.inn.by = by; a.inn.path = null; a.inn.wait = R() * 0.5 } this.shotAt = this.game.time }
@@ -191,7 +197,7 @@ export class People {
     a.fixed = false
     if (d.role === 'patron' || d.role === 'dancer' || d.role === 'user' || d.role === 'boxer') {
       s.out = true; a.emote = null
-      if (this._go(a, s, 0, 1.2, dt, 3.4)) this.drop(a)
+      if (this._go(a, s, 0, 1.2, dt, 3.4, 0)) this.drop(a)
     } else { a.vel.set(0, 0, 0); a.emote = 'cower'; if (!s.cried) { s.cried = true; this.say(a, 'fear', 3) } }
   }
 
@@ -231,7 +237,9 @@ export class People {
   _greet(a, s) {
     const d = s.d, T = this.room.place.type
     if (d.does === 'serve') this.say(a, { bar: 'bar', nightclub: 'bar', diner: 'diner', cafe: 'diner', gunshop: 'gun', policeStation: 'police', hospital: 'hospital', bank: 'bank', hotel: 'hotel', office: 'office' }[T] || 'shop', 3)
+    else if (T === 'fireStation') this.say(a, 'fire', 3)
     else if (d.role === 'prisoner') this.say(a, 'prisoner', 3)
+    else if (MALL[T]) { if (d.role === 'guard') this.say(a, 'mallguard', 3); else if (R() < 0.3) this.say(a, 'mall', 4) }
     else if (d.role === 'bouncer') this.say(a, 'bouncer', 2)
     else if (d.role === 'mechanic' || (T === 'garage' && d.does === 'desk')) this.say(a, 'garage', 2)
     else if (R() < 0.25) this.say(a, 'guest', 4)
@@ -276,10 +284,11 @@ export class People {
 
   on_browse(a, s, dt) { this.on_wander(a, s, dt) }
   on_wander(a, s, dt) {
-    if (s.stay && s.t > s.stay) { a.emote = null; if (this._go(a, s, 0, 0.9, dt)) this.drop(a); return }
+    if (s.stay && s.t > s.stay) { a.emote = null; if (this._go(a, s, 0, 0.9, dt, s.speed, 0)) this.drop(a); return }
     if ((s.wait -= dt) > 0) { if (s.face !== undefined) turn(a, this.room.dir(s.face), dt, 5); return }
-    if (!s.goal) { s.goal = this._spot(s); a.emote = null; if (!s.goal) { s.wait = 5; return } if (s.goal.at[1] > 4 !== a.pos.y - this.room.y > 4) { s.goal = null; s.wait = 1; return } }
-    if (this._go(a, s, s.goal.at[0], s.goal.at[2], dt)) {
+    if (!s.goal) { s.goal = this._spot(s); a.emote = null; if (!s.goal) { s.wait = 5; return } }
+    if (this._go(a, s, s.goal.at[0], s.goal.at[2], dt, s.speed, s.goal.at[1])) {
+      if (s.lost) { s.lost = false; s.goal = null; s.path = null; s.wait = 1; return }
       s.face = s.goal.at[3] ?? s.goal.yaw; s.goal = null; s.path = null; s.wait = 4 + R() * 9
       a.emote = s.mode === 'browse' ? pick([null, 'read', 'point', null]) : pick([null, 'talk', 'text', null, 'read'])
       if (a.emote === 'talk' && !a.gaze) a.emote = null
@@ -307,10 +316,34 @@ export class People {
     a.vel.set(Math.sin(yaw) * Math.abs(v), 0, Math.cos(yaw) * Math.abs(v))
   }
 
+  // closing time and opening time in a building with floors: everybody finds the stairs, the staff comes back
+  hours(open) {
+    const g = this.game
+    if (open) { let n = 0; for (const d of this.room.head.npcs) { const c = d.n || d.seats || 1; if (d.role !== 'patron' && !g.npcs.byId.has(`in:${this.room.place.id}:${n}`)) this._add(d, 0, n); n += c } return }
+    this.list.filter(a => a.inn && a.inn.d.role !== 'guard').forEach((a, i) => this.sys.later(1 + i * 0.7, () => {
+      const s = a.inn
+      if (!a.alive || !g.npcs.byId.has(a.id) || s.fear > 0) return
+      if (s.sat) this._stand(a, s)
+      a.fixed = false; a.emote = null; s.path = null; s.goal = null; s.mode = 'wander'; s.stay = 0.1
+    }))
+  }
+
+  // the bell of the fire station: the crew runs to the engine and stands there for a moment
+  drill() {
+    const b = this.room.head.anchors.garageBay?.[0]
+    if (!b) return
+    this.list.forEach((a, i) => { const s = a.inn; if (s.sat) this._stand(a, s); a.fixed = false; a.emote = null; s.mode = 'drill'; s.t = 0; s.path = null; s.post = [b[0] - 2.3, b[2] + 3 - i * 1.4] })
+  }
+  on_drill(a, s, dt) {
+    if (s.t > 26) { s.mode = s.d.does === 'eat' || s.d.does === 'desk' ? 'wander' : s.d.does; s.path = null; s.goal = null; a.emote = null; return }
+    if (this._go(a, s, s.post[0], s.post[1], dt, 3.6, 0)) { turn(a, this.room.dir(Math.PI / 2), dt, 6); a.emote = s.t > 14 ? 'shrug' : null }
+  }
+
   // a newcomer from the street
   welcome() {
     const T = this.room.place.type
-    if (!CROWD[T] || this.list.length > 15 || this.list.filter(a => a.inn.stay).length > 2) return
+    if (MALL[T] && this.game.routines?.isOpen?.(this.room.place) === false) return
+    if (!CROWD[T] || this.list.length > (MALL[T] ? 30 : 15) || this.list.filter(a => a.inn.stay).length > (MALL[T] ? 6 : 2)) return
     for (const p of this.game.playerList()) { const l = this.room.local(p.pos, _l); if (Math.abs(l.x) < 1.8 && l.z < 3.4) return }
     const d = this.room.head.npcs.find(q => q.role === 'patron' && (q.does === 'browse' || q.does === 'wander' || q.does === 'eat' || q.does === 'drink')) || { role: 'patron', at: [0, 0, 1.4], yaw: 0, does: 'wander' }
     const n = this.list.length
@@ -326,7 +359,7 @@ const _near = []
 function around(g, a) {
   _near.length = 0
   for (const p of g.playerList()) if (Math.abs(p.pos.y - a.pos.y) < 1.5 && (p.pos.x - a.pos.x) ** 2 + (p.pos.z - a.pos.z) ** 2 < 1) _near.push(p)
-  for (const p of g.npcs.list) if (p !== a && !p.fixed && p.inn && Math.abs(p.pos.y - a.pos.y) < 1.5 && (p.pos.x - a.pos.x) ** 2 + (p.pos.z - a.pos.z) ** 2 < 1) _near.push(p)
+  for (const p of g.npcs.list) if (p !== a && !p.fixed && (p.inn || p.cop?.in) && Math.abs(p.pos.y - a.pos.y) < 1.5 && (p.pos.x - a.pos.x) ** 2 + (p.pos.z - a.pos.z) ** 2 < 1) _near.push(p)
   return _near
 }
 

@@ -8,6 +8,8 @@ const LINES = {
   stop: [['Stop the car!', 'Stop de auto!'], ['Pull over, you!', 'Aan de kant, jij!']],
   out: [['Out of the car!', 'Uitstappen!'], ['Step out of the vehicle!', 'Uit de auto komen!']],
   lost: [['Where did they go?', 'Waar zijn ze gebleven?'], ['Check the alley.', 'Kijk in de steeg.'], ['They were right here.', 'Ze waren net nog hier.']],
+  inside: [['Police! Nobody move!', 'Politie! Niemand beweegt!'], ['Search the building!', 'Doorzoek het gebouw!'], ['We know you are in here!', 'We weten dat je hier bent!']],
+  room: [['Clear!', 'Veilig!'], ['Check behind the counter.', 'Kijk achter de balie.'], ['Nobody here. Next one.', 'Niemand hier. De volgende.']],
   cuffed: [['You are under arrest.', 'U bent aangehouden.'], ['Got you. Do not move.', 'Hebbes. Niet bewegen.']],
   away: [['Put that away, friend.', 'Stop dat weg, vriend.'], ['That gun stays in your pocket.', 'Dat wapen blijft in je zak.']],
   hello: [['Good day. Everything all right?', 'Goedendag. Alles in orde?'], ['Keep your doors locked tonight.', 'Doe vanavond de deur op slot.'], ['Nice day for it.', 'Mooi weertje, hè?']],

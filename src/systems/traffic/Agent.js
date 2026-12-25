@@ -17,6 +17,7 @@ const near = (px, pz, ox, oz, balls, r2) => { for (let i = 0; i < balls.length; 
 export class Agent {
   constructor(traffic, v, lane, s) {
     this.t = traffic
+    this.born = traffic.game.time
     this.game = traffic.game
     this.roads = traffic.roads
     this.v = v
@@ -74,7 +75,7 @@ export class Agent {
 
   // buses and trucks keep to the main roads and do not turn round in the street
   _taste(n) {
-    const w = n.turn === 'S' ? 3 : n.turn === 'R' ? 1.4 : n.turn === 'L' ? 1.1 : 0.05
+    const w = (n.turn === 'S' ? 3 : n.turn === 'R' ? 1.4 : n.turn === 'L' ? 1.1 : 0.05) * this.t.jams.taste(n.next?.[0])
     return this.big && (n.turn === 'U' || (this.roads.lanes[n.next?.[0]]?.limit ?? 99) < 12) ? w * 0.004 : w
   }
 
@@ -117,14 +118,16 @@ export class Agent {
   }
 
   // move over to a neighbouring lane if there is room
-  changeLane(urgent = false, side = 0) {
+  changeLane(urgent = false, side = 0, zip = false) {
     const l = this.lane
+    if (this.fixed && !urgent) return false
     if (l.turn || this.pass || this.res || this.state === 'man' || (!urgent && l.length - this.s < 34) || Math.abs(this.off) > 0.4) return false
     const L = this.roads.lanes, v = this.v
     for (const id of side === 1 ? [l.left] : side === 2 ? [l.right] : Math.random() < 0.5 ? [l.left, l.right] : [l.right, l.left]) {
       if (id < 0 || L[id].dead || (!L[id].next.some(n => !L[n].dead) && urgent)) continue
       const p = this.roads.project(L[id], v.pos.x, v.pos.z, _c)
-      if (Math.abs(p.d) > 6 || !this.t.laneFree(L[id], p.s, 9 + this.speed * 0.9, 9 + this.speed * 0.5, v)) continue
+      if (Math.abs(p.d) > 6 || !(zip ? this.t.laneFree(L[id], p.s, v.halfLen + 1 + this.speed * 0.4, v.halfLen + 0.9 + this.speed * 0.3, v) : this.t.laneFree(L[id], p.s, 9 + this.speed * 0.9, 9 + this.speed * 0.5, v))) continue
+      if (this.t.closures.size && this.t.closures.shut(id, p.s - 4, p.s + 70)) continue
       // beside the end of a shorter lane the nearest point is not beside us: that would show as a leap
       const q = this.roads.pointAt(L[id], p.s, _b)
       if (Math.hypot(q.x - Math.cos(q.yaw) * p.d - v.pos.x, q.z + Math.sin(q.yaw) * p.d - v.pos.z) > 0.6 && this.t.near(v.pos, 150)) continue
@@ -207,11 +210,16 @@ export class Agent {
         vm = Math.min(vm, Math.sqrt(q * q + 2 * this.dec * Math.max(0, d)))
       }
     }
-    if (this.pass) vm = Math.min(vm, panic ? 11 : 6)
+    if (this.pass) vm = Math.min(vm, panic ? 11 : this.fast ? 10 : 6)
+    if (this.slow) vm = Math.min(vm, this.slow)
     const n = this._sample(reach, this.off, this.offT, this.pass ? 6.5 : 14)
     this._look(n, reach)
     if (!panic) this._junction()
     else { this.stop = 1e9; this.why = ''; this.slowTo = 1e9; this._release() }
+    if (this.t.closures.size) this._works(panic)
+    if (this.give && this._letIn()) this.slowTo = Math.min(this.slowTo, 4)
+    // a stop somebody planned for us: a bin, a gate
+    if (this.halt && this.lane.id === this.halt.lane) { const d = Math.max(0, this.halt.s - this.s); if (d < this.stop) { this.stop = d; this.why = 'halt' } }
     if (this.slowTo < vm) vm = this.slowTo
     this.vmax = Math.max(1.5, vm)
   }
@@ -254,6 +262,59 @@ export class Agent {
     if (line < brake + 5 || light === 'green') this._reserve(T)
   }
 
+  // Road works ahead. On a wide road the car moves over in time, and fits in one by one where the lane ends; where one
+  // lane is left for both directions it waits its turn and drives round on the other side.
+  _works(panic) {
+    const C = this.t.closures, L = this.roads.lanes, v = this.v
+    let l = this.lane, base = -this.s
+    for (let i = -1; base < 75; i++) {
+      if (i >= 0) { if (i >= this.path.length) return; base += l.length; l = L[this.path[i]]; if (base >= 75) return }
+      const list = C.map.get(l.id)
+      if (!list) continue
+      for (const c of list) {
+        const d0 = base + c.s0 - v.halfLen, d1 = base + c.s1 + v.halfLen
+        if (d1 < 0 || d0 > 75) continue
+        const slow = (k) => { if (k < this.slowTo) this.slowTo = k }
+        if (c.kind === 'slow') { if (d0 < 20) slow(panic ? 14 : 7); continue }
+        if (c.kind === 'merge') {
+          if (l !== this.lane) { slow(9 + Math.max(0, d0) * 0.1); continue }
+          if (d0 < 60 && !this.blink) { this.blink = 1; this.blinkT = 0.6 }
+          if (d0 < 48 && this.changeLane(true, 1, d0 < 30)) return
+          if (panic) continue
+          slow(3.2 + Math.max(0, d0) * 0.26)
+          const room = Math.max(0, d0 - 5)
+          if (room < this.stop) { this.stop = room; this.why = 'works' }
+          if (d0 < 16 && this.speed < 2) this._askIn(L[l.left])
+          continue
+        }
+        if (l !== this.lane && c.kind === 'shut' && base + c.hold < 8) continue
+        const line = base + c.hold - v.halfLen
+        slow(5.5 + Math.max(0, line) * 0.3)
+        if (this.worksId === c.id && this.pass > 0) continue
+        const go = panic || c.W.phase === c.dir || line < -2.5
+        if (!go) { const room = Math.max(0, line); if (room < this.stop) { this.stop = room; this.why = 'works' } continue }
+        if (c.kind === 'shut' && l === this.lane && line < 2 + this.speed * 0.4) { this.offT = -c.sep; this.pass = d1 + 2.5; this.worksId = c.id; this.back = 0; this.blockT = 0 }
+      }
+    }
+  }
+
+  // ask the next one in the other lane to leave a gap; everybody does that once for each row of cones
+  _askIn(o) {
+    const g = this.game, me = this.roads.project(o, this.v.pos.x, this.v.pos.z, _c).s
+    if (this.asked && this.asked.give?.to === this) return
+    let best = null, bd = 24
+    for (const a of this.t.agents) { if (a.lane !== o || a.state !== 'drive' || g.time - (a.gaveT ?? -99) < 14) continue; const d = me - a.s; if (d > 1 && d < bd) { bd = d; best = a } }
+    if (best) { best.give = { to: this, until: g.time + 7 }; best.gaveT = g.time; this.asked = best }
+  }
+  _letIn() {
+    const G = this.give, a = G.to
+    if (this.game.time > G.until || a.lane === this.lane || a.v.ai !== a) { this.give = null; return false }
+    const at = this.roads.project(this.lane, a.v.pos.x, a.v.pos.z, _c).s, room = at - a.v.halfLen - 1.6 - this.s - this.v.halfLen
+    if (room < -1) return false
+    if (room < this.stop) { this.stop = Math.max(0, room); this.why = 'letin' }
+    return true
+  }
+
   _reserve(T) { if (!this.res) { this.res = { agent: this, turn: T.id, junction: T.junction, at: this.game.time }; this.t.places(T.junction).push(this.res) } }
   _release() { if (!this.res) return; const l = this.t.places(this.res.junction), i = l.indexOf(this.res); if (i >= 0) l.splice(i, 1); this.res = null }
 
@@ -280,7 +341,7 @@ export class Agent {
     let a = sp > this.vmax ? Math.max(-4.5, (this.vmax - sp) * 2.2) : amax * (1 - Math.pow(sp / this.vmax, 4))
     if (this.gap < 1e8) {
       this.gap -= (sp - this.leadV) * dt
-      const s0 = this.who?.ai || this.person ? 1.9 : 3.6
+      const s0 = this.way > this.game.time ? 0.8 : this.who?.ai || this.person ? 1.9 : 3.6
       const want = s0 + Math.max(0, sp * (panic ? 0.5 : 1 + 0.4 * this.t.wet) + sp * (sp - this.leadV) / (2 * Math.sqrt(this.acc * this.dec)))
       const q = want / Math.max(0.4, this.gap)
       a = Math.min(a, amax * (1 - q * q))
@@ -307,7 +368,7 @@ export class Agent {
     }
     const ds = this.speed * dt
     this.s += ds
-    if (this.pass > 0 && (this.pass -= ds) <= 0) { this.pass = 0; this.offT = 0 }
+    if (this.pass > 0 && (this.pass -= ds) <= 0) { this.pass = 0; this.offT = 0; this.way = 0; this.worksId = null }
     while (this.s > this.lane.length) {
       if (!this.path.length) { this.s = this.lane.length; this.speed = 0; break }
       this.s -= this.lane.length
@@ -317,7 +378,7 @@ export class Agent {
     }
     if (this.s < 0) { if (this.prev >= 0) { this.path.unshift(this.lane.id); this.lane = this.roads.lanes[this.prev]; this.s += this.lane.length; this.prev = -1 } else this.s = 0 }
     // sideways: ease towards the wanted offset, no faster than the wheels would allow
-    const diff = this.offT - this.off, lim = Math.min(2.2, Math.abs(this.speed) * (this.pass || this.speed < 4 ? 0.55 : 0.2))
+    const diff = this.offT - this.off, lim = Math.min(2.2, Math.abs(this.speed) * (this.pass || this.speed < 4 ? 0.55 : 0.2) + (this.way > this.game.time ? 0.3 : 0))
     this.lat += (clamp(diff * 1.5, -lim, lim) - this.lat) * Math.min(1, dt * 5)
     this.off += this.lat * dt
     this.yawOff *= Math.exp(-dt * Math.min(3, 0.4 + Math.abs(this.speed)))
@@ -370,16 +431,19 @@ export class Agent {
     this.wait = sp < 0.6 ? this.wait + dt : 0
     this.hornT -= dt
     const who = this.who, stopped = who && this.gap < 7 && sp < 0.8 && this.leadV < 0.5
-    const queue = stopped && who.ai && (who.ai.state === 'drive' || who.ai.state === 'panic') && !who.ai._broken && who.ai.who !== v
+    const queue = stopped && who.ai && (who.ai.state === 'drive' || who.ai.state === 'panic') && !who.ai._broken && !who.ai.standing && who.ai.who !== v
     if (stopped && !queue) this.blockT += dt; else this.blockT = Math.max(0, this.blockT - dt * 2)
-    if (stopped && this.hornT <= 0 && (this.blockT > 1.4 || (queue && this.wait > 22))) { this.hornT = 3.5 + Math.random() * 6; this.t.horn(v) }
+    if (stopped && this.hornT <= 0 && this.blockT > 1.4) { this.hornT = 3.5 + Math.random() * 6; this.t.horn(v) }
     if (stopped && !this.pass && !this.back && this.blockT > (this.state === 'panic' ? 0.4 : this.person ? 6.5 : who.ai?.who === v && who.id < v.id ? 7 : 2.6)) this._goRound()
-    this.stuck = sp < 0.3 && this.why !== 'light' && this.state !== 'out' ? this.stuck + dt : 0
+    this.stuck = sp < 0.3 && this.why !== 'light' && this.why !== 'works' && this.why !== 'halt' && this.state !== 'out' ? this.stuck + dt : 0
     // two cars nose to nose, or a place on a junction that is never used
     this._broken = this.stuck > 14
     if (this.res && this.wait > 7 && !this.lane.turn) this._release()
     if (this.state === 'panic' && v.rail && this.wait > 1.6) this.abandon()
-    if (this.state === 'drive' && v.rail && (this.changeT -= dt) <= 0) {
+    // nobody stays behind a sweeper for ever
+    if (who?.ai?.slow && !this.pass && !this.lane.turn && this.gap < 14 && this.speed < 7 && (this.slowT = (this.slowT || 0) + dt) > 3) { this.slowT = 0; this._goRound(2.4) }
+    if (!this.pass) this.fast = false
+    if (this.state === 'drive' && v.rail && !this.fixed && (this.changeT -= dt) <= 0) {
       this.changeT = 8 + Math.random() * 22
       // show it first, move a moment later
       const l = this.lane, side = l.left >= 0 && (l.right < 0 || Math.random() < 0.5) ? 1 : l.right >= 0 ? 2 : 0
@@ -393,7 +457,7 @@ export class Agent {
   _signal() {
     const v = this.v, l = this.lane, go = this.offT - this.off
     let s = 0
-    if (this._broken || v.hp < 300) s = 3
+    if (this._broken || v.hp < 300 || this.standing || this.slow) s = 3
     else if (this.state === 'drive' && !this.careless) {
       const T = l.turn ? l : this.path.length ? this.roads.lanes[this.path[0]] : null
       if (this.goal) s = 2
@@ -404,10 +468,10 @@ export class Agent {
     v.signal = s
   }
 
-  _goRound() {
+  _goRound(moving = 1) {
     const o = this.who, v = this.v, r = this.roads
     if (!this.person && this.changeLane()) { this.blockT = 0; return }
-    if (this.gap < 2.6 && this.t.behindFree(v)) { this.back = 3.4 - Math.max(0, this.gap) * 0.6; return }
+    if (moving === 1 && this.gap < 2.6 && this.t.behindFree(v)) { this.back = 3.4 - Math.max(0, this.gap) * 0.6; return }
     const l = this.lane, at = r.project(l, o.pos.x, o.pos.z, _c)
     // how much of the road it takes up, seen from our lane
     const half = this.person ? 0.5 : (() => { const p = r.pointAt(l, at.s, _b), a = wrap(o.yaw - p.yaw); return Math.abs(Math.cos(a)) * o.def.width / 2 + Math.abs(Math.sin(a)) * o.halfLen })()
@@ -422,7 +486,8 @@ export class Agent {
       this._look(n, reach)
       if (this.gap < reach - 8) continue
       this.offT = off
-      this.pass = gap + len + v.def.length + 2
+      this.pass = (gap + len + v.def.length + 2) * moving
+      this.fast = moving > 1
       ok = true
       break
     }
@@ -559,12 +624,18 @@ export class Agent {
 
   _manoeuvre(dt) {
     const M = this.man, m = M.legs[M.i], v = this.v
+    if (M.wait) { this.speed = 0; this._show(dt, 0, false); v.signal = 3; return }
     M.t += dt
-    if (M.clear && !M.clear()) { this.speed = 0; this._show(dt, 0, false); if (M.t > 45) { this.man = null; M.done(false) } return }
+    if (M.clear && !M.clear()) { this.speed = 0; this._show(dt, 0, false); if (M.t > (M.most || 45)) { this.man = null; M.done(false) } return }
     M.clear = null
     // somebody in the way: wait
-    if ((this.scanT -= dt) <= 0) { this.scanT = 0.15; M.hold = this.t.blocked(v, m.rev, 2.6) }
-    const left = (1 - M.u) * m.len, top = M.hold ? 0 : Math.min(3.6, 0.7 + left * 0.9, 0.9 + M.u * m.len * 1.4)
+    if ((this.scanT -= dt) <= 0) { this.scanT = 0.15; const who = this.t.blocked(v, m.rev, 2.6)
+      // people who have stopped in front of a lorry are asked, then nudged aside
+      M.held = who ? (M.held || 0) + 0.15 : 0
+      if (who && this.hornT < 0 && M.held > 1.5) { this.hornT = 4; this.t.horn(v) }
+      M.hold = !!who && !(who.id && !who.isPlayer && !who.def && M.held > 3.5); M.soft = !!who && !M.hold }
+    this.hornT -= dt
+    const left = (1 - M.u) * m.len, top = M.hold ? 0 : M.soft ? 0.7 : Math.min(3.6, 0.7 + left * 0.9, 0.9 + M.u * m.len * 1.4)
     const sp = Math.abs(this.speed) + clamp(top - Math.abs(this.speed), -6 * dt, 2.4 * dt)
     M.u = Math.min(1, M.u + sp * dt / m.len)
     const e = 0.02

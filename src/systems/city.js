@@ -2,11 +2,14 @@
 // of somebody with their hands up, and giving a few dollars to somebody who asks. game.city
 import { addStrings, t } from '../ui/i18n.js'
 import { Memory } from './city/memory.js'
+import { Talk } from './city/talk.js'
+import { Deeds } from './city/deeds.js'
+import { Guests } from './city/guests.js'
 
 addStrings('en', { 'city.rob': 'Take the wallet', 'city.robbed': 'You took ${n}', 'city.empty': 'The wallet is empty', 'city.give': 'Give $5' })
 addStrings('nl', { 'city.rob': 'Portemonnee afpakken', 'city.robbed': 'Je pakte ${n} af', 'city.empty': 'De portemonnee is leeg', 'city.give': 'Geef $5' })
 
-const PURSE = { tourist: 90, office: 80, clubber: 60, shopper: 70, pensioner: 40, drunk: 6, labourer: 35 }
+const PURSE = { tourist: 90, office: 80, clubber: 60, shopper: 70, pensioner: 40, drunk: 6, labourer: 35, vendor: 160 }
 const _p = { x: 0, y: 0, z: 0 }
 
 export default class City {
@@ -17,8 +20,10 @@ export default class City {
     this.game = game
     game.city = this
     this.memory = new Memory(game)
+    this.talk = new Talk(this); this.deeds = new Deeds(this); this.guests = new Guests(this)
     this.saved = null
     this.parts = new Map()
+    this.parts.set('deeds', { pack: () => this.deeds.pack(), unpack: (d) => this.deeds.unpack(d), reset: () => this.deeds.clear() })
     game.save.register('city', { get: () => this._get(), set: (d) => { this.saved = d; this._put(d) } })
   }
 
@@ -40,6 +45,7 @@ export default class City {
     this.reset()
     this.robbed = new WeakSet(); this.given = new WeakSet()
     this.lookT = 0; this.victim = null; this.asker = null
+    this.talk.start(); this.deeds.start(); this.guests.start()
     const at = (get) => () => { const a = get(); if (!a) return null; _p.x = a.pos.x; _p.y = a.pos.y; _p.z = a.pos.z; return _p }
     this.items = [
       g.interact.add({ pos: at(() => this.victim), radius: 2.3, priority: 1, label: () => t('city.rob'), onUse: () => this._ask('rob', this.victim) }),
@@ -47,7 +53,7 @@ export default class City {
     ]
   }
 
-  stop() { for (const i of this.items || []) i.remove(); this.items = null; this.victim = this.asker = null }
+  stop() { this.guests.stop(); this.deeds.stop(); this.talk.stop(); for (const i of this.items || []) i.remove(); this.items = null; this.victim = this.asker = null }
 
   _ask(what, a) {
     if (!a?.alive) return
@@ -74,21 +80,23 @@ export default class City {
   // money for a player anywhere: { n } dollars with a line of text
   pay(actor, n, key, vars = {}) {
     const g = this.game
-    if (actor === g.player) { if (n > 0) { g.addCash(n, true); g.audio?.play('cash') } if (key) g.ui.hud.notify(t(key, { n, ...vars }), n >= 0 ? 'ok' : 'warn') } else g.sysSend('city', { pay: n, k: key, v: vars }, actor.id)
+    if (actor === g.player) { if (n > 0) { g.addCash(n, true); g.audio?.play('cash') } if (key) g.ui.hud.notify(t(key, { n, ...vars, ...(vars.f ? { f: t('city.f.' + vars.f) } : {}) }), n >= 0 ? 'ok' : 'warn') } else g.sysSend('city', { pay: n, k: key, v: vars }, actor.id)
   }
 
   onNet(from, m) {
     const g = this.game
-    if (m.q) { if (g.isHost) this._do(m.q, g.npcs.byId.get(m.i), g.actorById(from)) } else if (m.pay !== undefined && !g.isHost) this.pay(g.player, Math.min(2000, +m.pay || 0), m.k, m.v)
+    if (m.q === 'me') { if (g.isHost) this.guests.hello(from, m) } else if (m.q === 'talk') { if (g.isHost) this.talk.answer(g.npcs.byId.get(m.i), g.actorById(from), m.w, m.to) } else if (m.rec) { if (!g.isHost) this.guests.told(m.rec) } else if (m.way) { if (!g.isHost) this.talk.mark(m.way) } else if (m.q) { if (g.isHost) this._do(m.q, g.npcs.byId.get(m.i), g.actorById(from)) } else if (m.pay !== undefined && !g.isHost) this.pay(g.player, Math.min(2000, +m.pay || 0), m.k, m.v)
   }
 
   update(dt) {
     const g = this.game, me = g.player
     if (!me) return
-    if (g.isHost) this.memory.update(dt)
+    if (g.isHost) { this.memory.update(dt); this.talk.update(dt); this.deeds.update(dt) }
+    this.guests.update(dt)
     if ((this.lookT -= dt) > 0) return
     this.lookT = 0.25
     this.victim = this.asker = null
+    this.talk.look()
     if (me.vehicle || !me.alive || me.pos.y > 500) return
     let bd = 9
     for (const a of g.npcs.list) {

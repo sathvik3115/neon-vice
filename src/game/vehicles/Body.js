@@ -76,6 +76,8 @@ export class Body {
     if (beat && side & LEFT) k |= 8
     if (beat && side & RIGHT) k |= 16
     if (v.beacon && v.sirenOn && !v.wrecked) k |= (1 + Math.floor(now / 180) % 2) << 5
+    // amber lamps of machines at work
+    else if (v.def.group === 'works' && (v.signal === 3 || v.amber) && !v.wrecked && Math.floor(now / 170) % 4 < 2) k |= 1 << 5
     if (k === this.lightKey) return
     this.lightKey = k
     setCarLights(v.vis, { head: !!(k & 1), brake: !!(k & 2), reverse: !!(k & 4), left: !!(k & 8), right: !!(k & 16), beacon: k >> 5 })

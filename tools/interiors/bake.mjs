@@ -118,9 +118,16 @@ export async function bake(cell, dir, { rays = 40, preview = false } = {}) {
   // ---- where people can walk: 0.25 m cells free of every fixed box
   const walk = [], CELL = 0.25, R = 0.3
   const solid = cell.boxes.filter(b => !b.part)
+  // stairs are no floor of a storey: they are crossed by their link, and block where a head or a foot would touch them
+  const slanted = (b, x, z, y) => {
+    const dx = x - b.c[0], dz = z - b.c[2], s = Math.sin(b.yaw), c = Math.cos(b.yaw), lx = Math.abs(dx * c - dz * s) - b.h[0], lz = dx * s + dz * c, len = b.h[2] * Math.cos(b.pitch)
+    if (lx > R || Math.abs(lz) > len + R) return false
+    const mid = b.c[1] + Math.max(-len, Math.min(len, lz)) * Math.tan(b.pitch), t = b.h[1] / Math.cos(b.pitch)
+    return mid + t > y + 0.25 && mid - t < y + 1.75
+  }
   for (const lv of cell.levels) {
     const nx = Math.ceil((lv.x1 - lv.x0) / CELL), nz = Math.ceil((lv.z1 - lv.z0) / CELL), g = new Uint8Array(nx * nz)
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = lv.x0 + (i + 0.5) * CELL, z = lv.z0 + (j + 0.5) * CELL; let floor = false, bad = false; for (const b of solid) { const dx = x - b.c[0], dz = z - b.c[2], s = Math.sin(b.yaw), c = Math.cos(b.yaw), lx = Math.abs(dx * c - dz * s) - b.h[0], lz = Math.abs(dx * s + dz * c) - b.h[2], top = b.c[1] + b.h[1], bot = b.c[1] - b.h[1]; if (top > lv.y - 0.12 && top < lv.y + 0.34) { if (lx < 0 && lz < 0) floor = true; continue } if (top < lv.y + 0.2 || bot > lv.y + 1.7) continue; if (Math.hypot(Math.max(0, lx), Math.max(0, lz)) < R) { bad = true; break } } g[j * nx + i] = floor && !bad ? 1 : 0 }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = lv.x0 + (i + 0.5) * CELL, z = lv.z0 + (j + 0.5) * CELL; let floor = false, bad = false; for (const b of solid) { if (b.pitch) { if (slanted(b, x, z, lv.y)) { bad = true; break } continue } const dx = x - b.c[0], dz = z - b.c[2], s = Math.sin(b.yaw), c = Math.cos(b.yaw), lx = Math.abs(dx * c - dz * s) - b.h[0], lz = Math.abs(dx * s + dz * c) - b.h[2], top = b.c[1] + b.h[1], bot = b.c[1] - b.h[1]; if (top > lv.y - 0.12 && top < lv.y + 0.34) { if (lx < 0 && lz < 0) floor = true; continue } if (top < lv.y + 0.2 || bot > lv.y + 1.7) continue; if (Math.hypot(Math.max(0, lx), Math.max(0, lz)) < R) { bad = true; break } } g[j * nx + i] = floor && !bad ? 1 : 0 }
     walk.push({ y: lv.y, x0: lv.x0, z0: lv.z0, nx, nz, cell: CELL, g })
   }
   // ---- can every point of interest be reached from the door?
@@ -128,6 +135,8 @@ export async function bake(cell, dir, { rays = 40, preview = false } = {}) {
   const from = (li, x, z) => { const w = walk[li], f = flood[li], st = []; for (let r = 0; r < 4 && !st.length; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const k = idx(w, x + a * CELL, z + b * CELL); if (k >= 0 && w.g[k] && !f[k]) { f[k] = 1; st.push(k) } } while (st.length) { const k = st.pop(), i = k % w.nx, j = (k - i) / w.nx; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= w.nx || J >= w.nz) continue; const m = J * w.nx + I; if (w.g[m] && !f[m]) { f[m] = 1; st.push(m) } } } }
   const lvl = (y) => { let b = 0; walk.forEach((w, i) => { if (Math.abs(w.y - y) < Math.abs(walk[b].y - y)) b = i }); return b }
   from(0, 0, 1.5); for (const u of cell.uses) if (u.kind === 'lift') from(lvl(u.at[1]), u.cabin[0], u.cabin[2])
+  const wet = (q) => { const l = lvl(q[1]), k = idx(walk[l], q[0], q[2]); return k >= 0 && flood[l][k] }
+  for (let pass = 0; pass <= cell.links.length; pass++) for (const l of cell.links) for (const [a, b] of [[l.a, l.b], [l.b, l.a]]) if (wet(a) && !wet(b)) from(lvl(b[1]), b[0], b[2])
   const miss = [], near2 = (p, r) => { const l = lvl(p[1]), w = walk[l]; for (let a = -r; a <= r; a += CELL) for (let b = -r; b <= r; b += CELL) { if (a * a + b * b > r * r + 0.01) continue; const k = idx(w, p[0] + a, p[2] + b); if (k >= 0 && flood[l][k]) return true } return false }
   for (const u of cell.uses) if (!near2(u.at, 0.75)) miss.push('use ' + u.kind + ' ' + u.at.map(v => v.toFixed(1)))
   for (const s of cell.seats) { // where to stand up: the nearest free floor to the wanted spot that joins the way out
@@ -135,6 +144,7 @@ export async function bake(cell, dir, { rays = 40, preview = false } = {}) {
     for (let k = 0; k < w.g.length; k++) if (flood[l][k]) { const x = w.x0 + (k % w.nx + 0.5) * CELL, z = w.z0 + (Math.floor(k / w.nx) + 0.5) * CELL, d = Math.hypot(x - e[0], z - e[2]) + Math.hypot(x - s.at[0], z - s.at[2]); if (d < best) { best = d; to = [x, s.at[1] > 0.25 && Math.abs(s.at[1] - w.y) < 1 ? s.at[1] : w.y, z] } }
     if (!to || Math.hypot(to[0] - s.at[0], to[2] - s.at[2]) > 1.7) miss.push('seat ' + s.kind + ' ' + s.at.map(v => v.toFixed(1))); else s.exit = to
   }
+  for (const l of cell.links) for (const q of [l.a, l.b]) if (!wet(q)) miss.push('stairs ' + q.map(v => v.toFixed(1)))
   for (const p of cell.parts) if (p.at && !near2(p.at, 0.75)) miss.push('part ' + p.label + ' ' + p.at.map(v => v.toFixed(1)))
   for (const k in cell.anchors) for (const a of cell.anchors[k]) if (!near2(a, 0.75)) miss.push('anchor ' + k + ' ' + a.slice(0, 3).map(v => v.toFixed(1)))
   // ---- mesh
@@ -156,7 +166,7 @@ export async function bake(cell, dir, { rays = 40, preview = false } = {}) {
   }
   ib.set(solidI); ib.set(cut, solidI.length)
   const r3 = (o) => JSON.parse(JSON.stringify(o, (k, x) => typeof x === 'number' ? Math.round(x * 1000) / 1000 : x))
-  const head = { v: 1, type: cell.type, verts: nv, solid: solidI.length, cut: cut.length, floor: floorI.length, ...r3({ env: cell.env, spawn: cell.spawn || [0, 0, 1.5, 0], groups: cell.groups || {}, gleam: cell.lights.filter(l => l.group !== 1 && l.power >= 1.5).map(l => [...l.p, ...l.color.map(c => c * Math.min(8, l.power) / 8), l.group]), boxes: cell.boxes.map(b => [...b.c, ...b.h, b.yaw, b.part]), parts: cell.parts, uses: cell.uses, seats: cell.seats, npcs: cell.npcs, anchors: cell.anchors, spots: cell.spots, levels: cell.levels }), probes, walk: walk.map(({ g, ...w }) => ({ ...w, g: Buffer.from(g).toString('base64') })) }
+  const head = { v: 1, type: cell.type, verts: nv, solid: solidI.length, cut: cut.length, floor: floorI.length, ...r3({ env: cell.env, spawn: cell.spawn || [0, 0, 1.5, 0], groups: cell.groups || {}, gleam: cell.lights.filter(l => l.group !== 1 && l.power >= 1.5).map(l => [...l.p, ...l.color.map(c => c * Math.min(8, l.power) / 8), l.group]), boxes: cell.boxes.map(b => [...b.c, ...b.h, b.yaw, b.part, ...(b.pitch ? [b.pitch] : [])]), links: cell.links, parts: cell.parts, uses: cell.uses, seats: cell.seats, npcs: cell.npcs, anchors: cell.anchors, spots: cell.spots, levels: cell.levels }), probes, walk: walk.map(({ g, ...w }) => ({ ...w, g: Buffer.from(g).toString('base64') })) }
   const js = Buffer.from(JSON.stringify(head)), pad = Buffer.alloc((4 - (js.length + 4) % 4) % 4, 32), len = Buffer.alloc(4); len.writeUInt32LE(js.length + pad.length)
   const bin = zlib.deflateRawSync(Buffer.concat([len, js, pad, vb, Buffer.from(ib.buffer), Buffer.from(new Uint32Array(floorI).buffer)]), { level: 9 })
   fs.writeFileSync(`${dir}${cell.type}.bin`, bin)

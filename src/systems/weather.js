@@ -12,6 +12,7 @@ const STATES = {
   overcast: { cloud: 1, dark: 0.8, storm: 0.08, mist: 0.02, vis: 0.9, rain: 0, wind: 5.5 },
   rain: { cloud: 1, dark: 0.95, storm: 0.28, mist: 0.12, vis: 0.68, rain: 0.6, wind: 7.5 },
   storm: { cloud: 1, dark: 1, storm: 1, mist: 0.1, vis: 0.58, rain: 1, wind: 15 },
+  hurricane: { cloud: 1, dark: 1, storm: 1, mist: 0.22, vis: 0.5, rain: 1, wind: 26 },   // only on the calendar's order
   fog: { cloud: 0.7, dark: 0.45, storm: 0, mist: 1, vis: 0.24, rain: 0, wind: 0.8 },
 }
 const KEYS = Object.keys(STATES.clear)
@@ -23,9 +24,10 @@ const NEXT = {
   overcast: { cloudy: 4, rain: 3, storm: 1, fog: 0.5 },
   rain: { cloudy: 4, overcast: 2, storm: 1.6, clear: 1 },
   storm: { rain: 4, cloudy: 2, overcast: 2 },
+  hurricane: { rain: 1 },
   fog: { clear: 4, cloudy: 3, overcast: 1 },
 }
-const LASTS = { clear: [240, 480], cloudy: [150, 330], overcast: [100, 200], rain: [110, 220], storm: [100, 190], fog: [120, 220] }
+const LASTS = { clear: [240, 480], cloudy: [150, 330], overcast: [100, 200], rain: [110, 220], storm: [100, 190], hurricane: [100, 200], fog: [120, 220] }
 
 export default class Weather {
   static id = 'weather'
@@ -34,13 +36,14 @@ export default class Weather {
   constructor(game) {
     this.game = game
     game.weather = this
-    this.state = 'clear'
+    this._state = 'clear'
     this.rain = 0
     this.wetness = 0
     this.wind = new THREE.Vector3(2, 0, 1) // m/s, gusts included
     this.visibility = 500 // metres until the fog closes
     this.covered = false // a roof over the camera
     this.locked = false
+    this.heat = 0 // 0..1 on the days of a heat wave (weatherEvents.js)
     this.now = { ...STATES.clear }
     this._from = { ...STATES.clear }
     this._t = 1
@@ -54,6 +57,8 @@ export default class Weather {
 
   async init() { buildFields(this.game.nav, this.game.water) }
 
+  // a hurricane is a storm to everybody who asks
+  get state() { return this._state === 'hurricane' ? 'storm' : this._state }
   get raining() { return this.rain > 0.15 }
 
   start() {
@@ -101,25 +106,25 @@ export default class Weather {
 
   _apply(name, seconds) {
     if (!STATES[name]) name = 'clear'
-    const from = this.state
+    const from = this._state
     Object.assign(this._from, this.now)
-    this.state = name
+    this._state = name
     this._len = Math.max(0.001, seconds)
     this._t = seconds > 0 ? 0 : 1
     if (seconds <= 0) { Object.assign(this.now, STATES[name]); this.wetness = this.now.rain > 0 ? Math.min(1, 0.45 + this.now.rain) : 0 }
-    if (from !== name) this.game.events.emit('weatherChanged', { state: name, from, seconds })
+    if (from !== name) this.game.events.emit('weatherChanged', { state: this.state, from, seconds })
   }
 
   // cur: the blend as it stands, so a late joiner starts from the same sky
-  _pack() { return { s: this.state, l: this._len, t: this._t, f: KEYS.map(k => +this._from[k].toFixed(3)), w: +this.wetness.toFixed(2), a: +this._ang.toFixed(2) } }
+  _pack() { return { s: this._state, l: this._len, t: this._t, f: KEYS.map(k => +this._from[k].toFixed(3)), w: +this.wetness.toFixed(2), a: +this._ang.toFixed(2) } }
 
   _unpack(m) {
-    const from = this.state
-    this.state = STATES[m.s] ? m.s : 'clear'
+    const from = this._state
+    this._state = STATES[m.s] ? m.s : 'clear'
     this._len = m.l; this._t = m.t; this._ang = m.a
     KEYS.forEach((k, i) => { this._from[k] = m.f[i] })
     this.wetness = m.w
-    if (from !== this.state) this.game.events.emit('weatherChanged', { state: this.state, from, seconds: m.l * (1 - m.t) })
+    if (from !== this._state) this.game.events.emit('weatherChanged', { state: this.state, from, seconds: m.l * (1 - m.t) })
   }
 
   _send() { this.game.sysSend('weather', this._pack()) }
@@ -133,7 +138,7 @@ export default class Weather {
   }
 
   update(dt) {
-    const g = this.game, now = this.now, to = STATES[this.state]
+    const g = this.game, now = this.now, to = STATES[this._state]
     this.time += dt
     if (g.isHost) this._decide(dt)
     if (this._t < 1) {
@@ -171,7 +176,7 @@ export default class Weather {
     if (this.locked) return
     this._left -= dt
     if (this._left > 0) return
-    const odds = NEXT[this.state], h = this.game.sky.hour
+    const odds = NEXT[this._state], h = this.game.sky.hour
     let sum = 0, pick = 'clear'
     // fog belongs to the small hours, thunder to the late afternoon and evening
     const weight = (k) => odds[k] * (k === 'fog' ? (h > 2 && h < 9 ? 5 : 0.3) : k === 'storm' ? (h > 14 && h < 23 ? 1.6 : 0.7) : 1)

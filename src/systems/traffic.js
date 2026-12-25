@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import { Agent } from './traffic/Agent.js'
 import { Parking } from './traffic/parking.js'
 import { Places } from './traffic/places.js'
+import { Closures } from './traffic/closures.js'
+import { Jams, rush } from './traffic/jam.js'
 import { HEAVY, MOVING, SETTING, busy, pickCar } from './traffic/mix.js'
 import { buildWardrobe } from './traffic/wardrobe.js'
 import { addDriver, angry, flee, getOut, seat } from './traffic/drivers.js'
@@ -24,6 +26,8 @@ export default class Traffic {
     this.res = new Map()
     this.parking = new Parking(this)
     this.spots = new Places(this)
+    this.closures = new Closures(this)
+    this.jams = new Jams(this)
     this.setting = 1
     this.wet = 0
     this.rain = 0
@@ -63,6 +67,7 @@ export default class Traffic {
     this.spots.stop()
     this.agents.length = 0
     this.people.length = 0
+    this.closures.clear(); this.jams.reset()
     this.res.clear()
   }
 
@@ -180,12 +185,12 @@ export default class Traffic {
 
   behindFree(v) { return !this.blocked(v, true, 6.5) }
 
-  // anything within `room` metres of the front (or back) bumper
+  // the first thing within `room` metres of the front (or back) bumper, or false
   blocked(v, back, room) {
     const s = back ? -1 : 1, fx = Math.sin(v.yaw) * s, fz = Math.cos(v.yaw) * s
     const hit = (x, z, r) => { const dx = x - v.pos.x, dz = z - v.pos.z, f = dx * fx + dz * fz; return f > 0 && f < v.halfLen + room + r && Math.abs(dx * fz - dz * fx) < v.def.width / 2 + r * 0.8 }
-    for (const o of this.game.vehicles.list) if (o !== v && Math.abs(o.pos.y - v.pos.y) < 3 && Math.abs(o.pos.x - v.pos.x) + Math.abs(o.pos.z - v.pos.z) < 24) { const sx = Math.sin(o.yaw), sz = Math.cos(o.yaw); for (const b of o.def.balls) if (hit(o.pos.x + sx * b, o.pos.z + sz * b, o.radius)) return true }
-    for (const p of this.people) if (!p.vehicle && p.alive && hit(p.pos.x, p.pos.z, 0.4)) return true
+    for (const o of this.game.vehicles.list) if (o !== v && Math.abs(o.pos.y - v.pos.y) < 3 && Math.abs(o.pos.x - v.pos.x) + Math.abs(o.pos.z - v.pos.z) < 24) { const sx = Math.sin(o.yaw), sz = Math.cos(o.yaw); for (const b of o.def.balls) if (hit(o.pos.x + sx * b, o.pos.z + sz * b, o.radius)) return o }
+    for (const p of this.people) if (!p.vehicle && p.alive && hit(p.pos.x, p.pos.z, 0.4)) return p
     return false
   }
 
@@ -294,7 +299,7 @@ export default class Traffic {
 
   target(p) {
     const g = this.game, q = g.quality, full = { low: 5, medium: 7, high: 9 }[q.name] || q.cars
-    return Math.round((MOVING[q.name] ?? 14) * Math.min(1, q.cars / full) * this.setting * busy(g.nav.zoneAt(p.pos.x, p.pos.z), g.sky.hour) * (g.mission?.def?.traffic ?? 1))
+    return Math.round((MOVING[q.name] ?? 14) * Math.min(1, q.cars / full) * this.setting * busy(g.nav.zoneAt(p.pos.x, p.pos.z), g.sky.hour) * rush(g.sky.hour) * (g.mission?.def?.traffic ?? 1))
   }
 
   _populate(dt) {
@@ -308,7 +313,7 @@ export default class Traffic {
       let d = 1e9, over = true
       for (const p of players) { const e = Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z); if (e < d) d = e }
       for (const p of players) if (p._cars === undefined || p._cars <= this.target(p) + 2) over = false
-      if (d > FAR || v.sunk || (((d > 120 && over) || a.stuck > 25 || (v.wrecked && d > 60)) && !this.seen(v.pos.x, v.pos.y + 1, v.pos.z)) || a.stuck > 90) { if (a.state === 'out' && d < FAR) continue; this.remove(a) }
+      if (d > FAR || v.sunk || (((d > 120 && over && !a.fleet) || a.stuck > 25 || (v.wrecked && d > 60)) && !this.seen(v.pos.x, v.pos.y + 1, v.pos.z)) || a.stuck > 90) { if (a.state === 'out' && d < FAR) continue; this.remove(a) }
     }
     for (const p of players) { p._cars = 0; for (const a of this.agents) if (Math.hypot(a.v.pos.x - p.pos.x, a.v.pos.z - p.pos.z) < 205) p._cars++ }
     const cap = this.target(players[0]) * Math.min(2.5, Math.max(1, players.length * 0.8))
@@ -317,8 +322,8 @@ export default class Traffic {
     for (const q of players) if (q._cars < this.target(q) && (!p || q._cars < p._cars)) p = q
     if (!p) return
     const lead = p.vehicle ? 2.6 : 0
-    const c = this.roads.randomLanePoint(p.pos.x + p.vel.x * lead, p.pos.z + p.vel.z * lead, this.fill > 0 ? 22 : 45, 200)
-    if (!c || c.s < 7 || c.s > c.lane.length - 9 || !this.laneFree(c.lane, c.s, 15, 15)) return
+    const c = (this.fill <= 0 && this.jams.feed(p)) || this.roads.randomLanePoint(p.pos.x + p.vel.x * lead, p.pos.z + p.vel.z * lead, this.fill > 0 ? 22 : 45, 200)
+    if (!c || c.s < 7 || c.s > c.lane.length - 9 || !this.laneFree(c.lane, c.s, 15, 15) || this.closures.shut(c.lane.id, c.s - 6, c.s + 14)) return
     if (players.some(q => Math.hypot(q.pos.x - c.x, q.pos.z - c.z) < 20)) return
     if (this.fill <= 0 && this.seen(c.x, c.y + 1, c.z)) return
     this.spawnAt(c.lane, c.s)
@@ -366,7 +371,7 @@ export default class Traffic {
   _park(dt) {
     if ((this.parkT -= dt) <= 0) {
       this.parkT = 14 + Math.random() * 22
-      const l = this.agents.filter(a => a.state === 'drive' && a.npc && !a.goal && !a.lane.turn && a.v.carId !== 'police' && a.v.kind === 'car' && !a.v.def.service && this.near(a.v.pos, 80))
+      const l = this.agents.filter(a => a.state === 'drive' && a.npc && !a.goal && !a.lane.turn && a.v.carId !== 'police' && a.v.kind === 'car' && !a.v.def.service && !a.fleet && this.near(a.v.pos, 80))
       for (let k = 0; k < 6 && l.length; k++) { const a = l.splice(Math.floor(Math.random() * l.length), 1)[0]; if (this.release(a.v) || a.goal) break }
     }
     for (const a of this.agents) {
@@ -424,6 +429,7 @@ export default class Traffic {
       if (v.wrecked || v.sunk || (a.npc && !a.npc.alive)) { if (v.wrecked || v.sunk || a.state !== 'out') { this.drop(a); continue } }
       a.update(dt)
     }
+    this.jams.update(dt)
     this._park(dt)
     this._crew(dt)
     this._populate(dt)
@@ -437,7 +443,7 @@ export default class Traffic {
   stats() {
     const c = {}
     for (const a of this.agents) c[a.state + (a.why ? ':' + a.why : '')] = (c[a.state + (a.why ? ':' + a.why : '')] || 0) + 1
-    return { cars: this.agents.length, crew: this.agents.filter(a => a.npc).length, moving: this.agents.filter(a => a.speed > 1).length, parked: this.parking.held.size, states: c, stuck: this.agents.filter(a => a.stuck > 8).length, ms: +this.ms.toFixed(3), horns: this.horns || 0 }
+    return { cars: this.agents.length, crew: this.agents.filter(a => a.npc).length, moving: this.agents.filter(a => a.speed > 1).length, parked: this.parking.held.size, states: c, stuck: this.agents.filter(a => a.stuck > 8).length, ms: +this.ms.toFixed(3), horns: this.horns || 0, jams: this.jams.stats() }
   }
 }
 

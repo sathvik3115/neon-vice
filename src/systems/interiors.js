@@ -9,12 +9,20 @@ import { Room } from './interiors/room.js'
 import { People, dressGuest, exercise } from './interiors/people.js'
 import { Uses } from './interiors/uses.js'
 import { Doors } from './interiors/doors.js'
+import { Fronts } from './interiors/fronts.js'
+import { Stations } from './interiors/stations.js'
+import { Homes } from './interiors/homes.js'
+import { Goods } from './interiors/goods.js'
+import { HOURS } from './routines/places.js'
 import { COUNT } from './interiors/strings.js'
+import { Gaits } from '../game/move/gait.js'
 
 const SKY = 560, STEP = 26, LAYERS = 12
-const BLIP = { safehouse: 'safehouse', gunshop: 'ammo', clothes: 'clothes', diner: 'food', cafe: 'food', bar: 'food', supermarket: 'shop', bank: 'shop', gym: 'shop', nightclub: 'shop', garage: 'garage', hospital: 'hospital', policeStation: 'policeStation', hotel: 'property', office: 'property' }
+// shops in a mall keep the hours of the mall
+HOURS.mall = HOURS.mallSmall = [9, 22]
+const BLIP = { mall: 'shop', mallSmall: 'shop', fireStation: 'property', safehouse: 'safehouse', gunshop: 'ammo', clothes: 'clothes', diner: 'food', cafe: 'food', bar: 'food', supermarket: 'shop', bank: 'shop', gym: 'shop', nightclub: 'shop', garage: 'garage', hospital: 'hospital', policeStation: 'policeStation', hotel: 'property', office: 'property' }
 const ENV = { club: 'club', hall: 'hall' }
-const _v = new THREE.Vector3(), _flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), _h = {}
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), _h = {}
 
 export default class Interiors {
   static id = 'interiors'
@@ -26,6 +34,7 @@ export default class Interiors {
     this.list = []; this.homes = []; this.byId = new Map()
     this.rooms = new Map(); this.states = new Map(); this.handlers = new Map()
     this.looted = new Set(); this.soon = new Map(); this.poses = new Map(); this.timers = []; this.used = new Map()
+    this.houses = new Homes(this); this.goods = new Goods(this); this.gaits = new Gaits(game)
     this.current = null; this.busy = false; this.run = 0; this.on = false; this.serving = null
   }
 
@@ -48,6 +57,8 @@ export default class Interiors {
       g.events.on('noise', ({ by, loudness }) => { if (by?.pos && by.isPlayer && loudness === undefined) this.roomAt(by.pos)?.people?.alarm(by) }),
       g.events.on('npcHurt', ({ npc, by }) => { if (npc.inn && by) this.roomAt(npc.pos)?.people?.alarm(by) }),
     ]
+    this.offs.push(g.events.on('shopHours', ({ id, open }) => { const r = this.rooms.get(id); if (g.isHost && r?.links.length) r.people?.hours(open) }))
+    this.goods.start()
     this.blips = (l) => { for (const p of this.shown || []) l.push(p) }
     g.blipSources.add(this.blips)
     if (this.list.length) this._open()
@@ -56,7 +67,7 @@ export default class Interiors {
   // doors in the street, once both the list and the match are there
   _open() {
     if (this.doors) return
-    this.doors = new Doors(this)
+    this.doors = new Doors(this); this.stations = new Stations(this); this.fronts = new Fronts(this)
     const P = this.game.places || {}, signs = [...(P.stations || []), ...(P.hospitals || [])]
     this.shown = this.list.filter(p => !signs.some(s => (p.type === 'hospital' || p.type === 'policeStation') && Math.hypot(s.x - p.at[0], s.z - p.at[2]) < 70)).map(p => ({ x: p.at[0], z: p.at[2], kind: BLIP[p.type] || 'property', label: p.name }))
   }
@@ -65,7 +76,7 @@ export default class Interiors {
     if (!this.on) return
     this.run++; this.on = false
     this._outside()
-    this.doors?.stop(); this.doors = null
+    this.doors?.stop(); this.doors = null; this.fronts?.stop(); this.fronts = null; this.stations = null; this.houses.stop(); this.goods.stop()
     for (const r of [...this.rooms.values()]) this._drop(r)
     for (const f of this.offs) f()
     this.game.blipSources.delete(this.blips)
@@ -130,7 +141,7 @@ export default class Interiors {
   _drop(r) {
     r.people?.clear(); r.people = null
     // cars left in the bay wait outside
-    if (this.on) for (const v of this.game.vehicles.list) if (r.holds(v.pos) && (v.owner === this.game.player?.id || (v.owner === null && this.game.isHost))) this._carOut(v, r.place)
+    if (this.on) for (const v of this.game.vehicles.list) if (r.holds(v.pos) && (v.owner === this.game.player?.id || (v.owner === null && this.game.isHost))) if (v.station && this.stations?._mine(v)) this.stations._remove(v); else this._carOut(v, r.place)
     r.dispose(); this.rooms.delete(r.place.id)
   }
 
@@ -140,9 +151,11 @@ export default class Interiors {
     if (!place || this.busy || !this.on || !g.player?.alive) return false
     if (this.current) { if (this.current.id === id) return true; await this.exit(); if (this.current) return false }
     const run = this.run, car = g.player.vehicle, l = g.local, hud = g.ui.hud
-    if (car && (place.type !== 'garage' || g.player.seat !== 0)) return false
+    if (car && (!(place.type === 'garage' || (place.type === 'fireStation' && car.carId === 'firetruck')) || g.player.seat !== 0)) return false
     this.busy = true; l.frozen = true
     this.tell({ go: id })
+    // the door goes up before the car goes in
+    if (car && this.fronts?.byId.has(id) && this.fronts.k(id) < 0.7) { this.fronts.open(id, 4.5); await new Promise(r => setTimeout(r, 1300)); if (run !== this.run) return false }
     g.audio?.play('doorBuilding', { volume: 0.8 })
     const [room, kit] = await Promise.all([this._room(place).catch(() => null), loadKit().catch(() => null), hud.fade(true, fade)])
     if (run !== this.run) return false
@@ -161,6 +174,7 @@ export default class Interiors {
       while (z < 3 && gr.clear(s[0], z, s[0], z + 0.25) && flat(z + 0.45) && !(room.people?.list || []).some(a => { const q = room.local(a.pos, _v); return Math.hypot(q.x - s[0], q.z - z - 0.25) < 0.9 })) z += 0.25
       room.out([s[0], s[1] + 0.03, z], _v); l.teleport(_v.x, _v.y, _v.z, room.dir(s[3] || 0)) }
     this._inside(room, kit)
+    if (!car) g.cam.door(g.world, g.player.pos, true)
     this.busy = false; l.frozen = false
     g.events.emit('interiorEntered', { id, type: place.type })
     await new Promise(r => setTimeout(r, 120))
@@ -168,7 +182,7 @@ export default class Interiors {
     return true
   }
 
-  async exit({ fade = 0.35 } = {}) {
+  async exit({ fade = 0.35, bay = false } = {}) {
     const g = this.game, room = this.here, run = this.run, l = g.local
     if (!room || this.busy) return false
     this.busy = true; l.frozen = true
@@ -180,23 +194,32 @@ export default class Interiors {
     if (this.here === room) {
       const place = room.place
       this._outside()
-      if (car && g.player.vehicle === car) { this._carOut(car, place); g.player.pos.copy(car.pos) } else if (g.player.alive) { const o = this.outside(place); l.teleport(o.x, o.y, o.z, place.at[3]) }
+      if (car && g.player.vehicle === car) { this._carOut(car, place); g.player.pos.copy(car.pos) } else if (g.player.alive) { const o = this.outside(place, bay ? 1.6 : 0.95, bay); l.teleport(o.x, o.y, o.z, place.at[3]); g.cam.door(g.world, g.player.pos, false) }
     }
     g.ui.hud.fade(false, fade + 0.1)
     return true
   }
 
+  // through the big door of a fire station
+  throughBay(part) {
+    const id = this.here?.place.id
+    if (!id) return
+    this.setPart(id, part, true); this.game.audio?.play('gate', { volume: 0.7 }); this.fronts?.open(id, 5)
+    this.later(1.3, () => { if (this.here?.place.id === id) this.exit({ bay: true }) }); this.later(3, () => this.setPart(id, part, false))
+  }
+  drill() { if (this.game.isHost) this.here?.people?.drill(); else this.tell({ dr: this.here?.place.id }) }
+
   // where you stand after leaving
-  outside(place, far = 0.95) {
-    const [x, y, z, yaw] = place.at, px = x + Math.sin(yaw) * far, pz = z + Math.cos(yaw) * far, f = this.game.world.ground(px, pz, y + 1.3, 3.5, _h)
+  outside(place, far = 0.95, bay = false) {
+    const [x, y, z, yaw] = (bay && place.bay) || place.at, px = x + Math.sin(yaw) * far, pz = z + Math.cos(yaw) * far, f = this.game.world.ground(px, pz, y + 1.3, 3.5, _h)
     return { x: px, y: (f ? f.y : y) + 0.04, z: pz, yaw }
   }
-  _carOut(v, place) { const o = this.outside(place, v.halfLen + 1.6); v.place(o.x, o.y + 0.1, o.z, place.at[3]); v.speed = 0; if (v.vel) v.vel.set(0, 0, 0) }
+  _carOut(v, place) { const o = this.outside(place, v.halfLen + 1.6, true); this.fronts?.open(place.id, 4); v.place(o.x, o.y + 0.1, o.z, place.at[3]); v.speed = 0; if (v.vel) v.vel.set(0, 0, 0) }
 
   // the city goes dark and the room lights up
   _inside(room, kit) {
     const g = this.game, look = (room.show(kit), room.look)
-    this.here = room; this.current = room.place; this.moved = false
+    this.here = room; this.current = room.place; this.moved = false; g.cam.indoor = true
     look.frame = () => { g.lamp.intensity = 0; g.headlamp.intensity = 0; room.light(this.dt || 0.016, g.camera.position, g.player.pos) }
     g.sky.setIndoor(look)
     g.world.group.visible = false; g.water.mesh.visible = false
@@ -219,7 +242,7 @@ export default class Interiors {
     if (!room) return
     this.moved = true
     this.uses?.dispose(); this.uses = null
-    this.here = null; this.current = null; this.moved = false
+    this.here = null; this.current = null; this.moved = false; g.cam.indoor = false
     room.hide()
     g.sky.setIndoor(null)
     g.world.group.visible = true; g.water.mesh.visible = true
@@ -255,6 +278,13 @@ export default class Interiors {
       this._lifts(r, q.to, true)
       if (this.here === r) { g.audio?.play('phoneClick', { volume: 0.6 }); g.audio?.play('doorSlide', { volume: 0.6 }) }
     } else if (q.step === 3 && q.t > 4.4) r.ride = null
+  }
+
+  // an escalator takes the player along
+  _carry(dt) {
+    const g = this.game, b = g.local.body, r = this.here, l = b.grounded && !g.player.vehicle ? r.local(b.pos, _v) : null, on = l && r.link(l.x, l.y, l.z)
+    this.onStairs = !!on
+    if (on && r.belt(on, _w)) { b.pos.addScaledVector(_w, dt); g.player.pos.addScaledVector(_w, dt) }
   }
 
   // ---- people ----------------------------------------------------------------------------------------------------
@@ -313,6 +343,12 @@ export default class Interiors {
     }
     if (m.y) { const a = g.npcs.byId.get(m.y); if (a && !g.isHost) this._speak(a, m.k, m.v); return }
     if (m.call) { const a = g.npcs.byId.get(m.call); if (a?.inn && g.isHost) this.call(a); return }
+    if (m.f) { if (m.h !== undefined) this.fronts?.engine(m.f, !!m.h); else if (m.t < 60) this.fronts?.open(m.f, m.t, false); return }
+    if (m.ring !== undefined) { const a = g.remotePlayers.get(from); if (g.isHost && a) this.houses.answer(m.ring, a); return }
+    if (m.hs) { if (!g.isHost) this.houses.hear(...m.hs); return }
+    if (m.hd !== undefined) { const d = this.homes[m.hd]; if (d) g.audio?.play('doorBuilding', { pos: { x: d[0], y: d[1] + 1, z: d[2] }, volume: 0.5 }); return }
+    if (m.sc) { if (!g.isHost) this.goods.scan(m.sc[0], m.sc[1]); return }
+    if (m.dr) { if (g.isHost) this.rooms.get(m.dr)?.people?.drill(); return }
     if (m.go) { if (g.isHost) this.soon.set(m.go, this.time + 8); return }
     const a = g.remotePlayers.get(from)
     if (!a) return
@@ -326,6 +362,7 @@ export default class Interiors {
     if (!this.on) return
     const g = this.game, me = g.player
     this.dt = dt; this.time += dt
+    this.gaits.update(dt)
     for (let i = this.timers.length - 1; i >= 0; i--) if (this.time >= this.timers[i][0]) { const f = this.timers[i][1]; this.timers.splice(i, 1); f() }
     // someone else moved the player: hospital, police, a new round
     if (this.here && !this.busy && !this.here.holds(me.pos)) this._outside()
@@ -336,13 +373,15 @@ export default class Interiors {
       r.update(dt)
       if (r === this.here) exercise(g, r, dt)
     }
+    if (this.here?.links.length && !this.busy) this._carry(dt)
     this.uses?.update()
     for (const [id, a] of g.remotePlayers) {
       const kind = this.poses.get(id)
       if (kind) { if (a.sit !== kind) g.npcs.setSit(a, kind); if (kind === 'lie') this.lay(a, 'lie', 0) }
       if (a._emT && this.time > a._emT) { a._emT = 0; a.emote = null }
     }
-    this.doors?.update(dt)
+    this.doors?.update(dt); this.fronts?.update(dt)
+    if (g.isHost) this.stations?.update(dt)
   }
 
   // which rooms must exist, which files may go
@@ -353,9 +392,15 @@ export default class Interiors {
     if (this.here) need.add(this.here.place.id)
     for (const p of this.list) p.inside = 0
     for (const p of g.playerList()) { const q = this.placeAt(p.pos); if (q) { q.inside++; if (g.isHost) need.add(q.id) } }
+    if (g.isHost) for (const id of g.police?.indoors?.busy || []) need.add(id)   // officers still in there
     for (const [id, until] of this.soon) if (now > until) this.soon.delete(id); else need.add(id)
     for (const id of need) { const r = this.rooms.get(id); if (r) { r.idle = 0; if (r.people || g.isHost) { this._staff(r); r.people.list = r.people.list.filter(a => a.alive && g.npcs.byId.has(a.id)) } } else this._room(this.byId.get(id)).catch(() => {}) }
     for (const r of [...this.rooms.values()]) { this.used.set(r.place.type, now + 12); if (!need.has(r.place.id) && !this.busy && ++r.idle > 8) this._drop(r) }
+    // a garage knows its owner
+    if (!this.current && this.fronts) for (const f of this.fronts.list) if (f.kind === 'garage' && f.show && g.economy?.owns?.(f.id)) {
+      const d = Math.hypot(f.at[0] - me.pos.x, f.at[2] - me.pos.z)
+      if (d < (me.vehicle ? 15 : 7) && Math.abs(me.pos.y - f.at[1]) < 4) this.fronts.open(f.id, 2.5)
+    }
     // about to walk in: have it ready
     if (!this.current) { const p = this.nearest(me.pos, 13); if (p) { this.keepKit = now + 40; loadKit().catch(() => {}); this._file(p.type).catch(() => {}) } } else this.keepKit = now + 40
     if (this.busy) return

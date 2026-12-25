@@ -117,6 +117,7 @@ export class Cell {
     this.shade = new THREE.Mesh(fg, new THREE.ShadowMaterial({ opacity: 0.42, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); this.shade.receiveShadow = true; this.shade.frustumCulled = false; this.shade.renderOrder = 1
     this.group.add(this.shade)
     this.open = new Float32Array(PARTS)
+    this.belts = h.parts.filter(p => p.kind === 'belt')
     this._gleam = new THREE.Vector3(1e9, 0, 0)
   }
 
@@ -142,6 +143,7 @@ export class Cell {
   // eye in cell space; the ten nearest lamps shine on polished surfaces
   frame(eye, time) {
     this.u.uEye.value.copy(eye); this.u.uTime.value = time % 1000
+    for (const b of this.belts) { const k = time * b.rate; this.setPart(b.id, k - Math.floor(k)) }
     if (this._gleam.distanceToSquared(eye) > 0.6) {
       this._gleam.copy(eye)
       const l = this.head.gleam; this._ord ||= l.map((_, i) => i)
