@@ -4,6 +4,7 @@ const KEYMAP = {
   ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'jump', ControlLeft: 'crouch', KeyC: 'crouch',
   KeyE: 'interact', KeyF: 'enterExit', KeyR: 'reload', KeyQ: 'nextWeapon', KeyH: 'horn', KeyM: 'map', Tab: 'scores',
   KeyT: 'chat', Enter: 'chat', KeyX: 'radio', KeyG: 'lights', KeyV: 'camera', KeyB: 'lookBack',
+  AltLeft: 'walk', // movement: hold to walk
   Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Digit5: 'slot5', Escape: 'pause', KeyP: 'pause',
 }
 
@@ -29,11 +30,11 @@ export class Input {
       const act = KEYMAP[e.code]
       if (this._typing()) { if (e.code === 'Escape') this.pressed.add('pause'); return }
       if (!act) return
-      if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
+      if (['AltLeft', 'Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
       if (!e.repeat) this.pressed.add(act)
       this.down.add(act)
     })
-    window.addEventListener('keyup', (e) => { const act = KEYMAP[e.code]; if (act) this.down.delete(act) })
+    window.addEventListener('keyup', (e) => { const act = KEYMAP[e.code]; if (e.code === 'AltLeft') e.preventDefault(); if (act) this.down.delete(act) })
     window.addEventListener('blur', () => { this.down.clear(); this.fire = false; this.aim = false })
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return
@@ -75,6 +76,7 @@ export class Input {
     this.lookDX = 0; this.lookDY = 0
     s.fire = this.fire; s.aim = this.aim
     s.jump = this.down.has('jump'); s.sprint = this.down.has('sprint'); s.crouch = this.down.has('crouch')
+    s.walk = this.down.has('walk') // movement
     s.scores = this.down.has('scores'); s.lookBack = this.down.has('lookBack'); s.horn = this.down.has('horn')
     if (this.wheel) { s.pressed.add(this.wheel > 0 ? 'nextWeapon' : 'prevWeapon'); this.wheel = 0 }
     if (t) {

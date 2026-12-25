@@ -1,4 +1,4 @@
-import { h, btn, clear } from '../dom.js'
+import { h, btn, clear, tx } from '../dom.js'
 import { t } from '../i18n.js'
 import { icon } from '../icons.js'
 import { SubPanel } from './subpanel.js'
@@ -29,12 +29,14 @@ export class MenuScreen {
     const item = (id, key, hint, fn, cls) => h('button.mitem' + (cls ? '.' + cls : ''), { type: 'button', on: { click: fn } },
       h('span.mtext', null, h('b', { t: key }), hint && h('small', { t: hint })))
     this.items = {
+      continue: item('continue', 'menu.continue', 'menu.continueHint', () => this._continue(), 'big'),
       solo: item('solo', 'menu.solo', 'menu.soloHint', () => this._solo(), 'big.first'),
       host: item('host', 'menu.host', 'menu.hostHint', () => this._host(), 'big'),
       join: item('join', 'menu.join', 'menu.joinHint', () => this._toggleJoin(), 'big'),
       settings: item('settings', 'menu.settings', null, () => this.sub.open('settings', 'settings.title')),
       controls: item('controls', 'menu.controls', null, () => this.sub.open('controls', 'controls.title')),
     }
+    this.items.continue.hidden = true
     this.status = h('div.status', { role: 'status', 'aria-live': 'polite' })
 
     this.el = h('div.screen.menu', { hidden: true },
@@ -42,7 +44,7 @@ export class MenuScreen {
         h('div.brand', null, h('h1.logo', { t: 'app.logo' }), h('p.tag', { t: 'app.tagline' })),
         h('label.namerow', null, h('span', { t: 'menu.name' }), this.name),
         h('nav.mlist', null,
-          this.items.solo, this.items.host, this.items.join, this.joinRow,
+          this.items.continue, this.items.solo, this.items.host, this.items.join, this.joinRow,
           h('div.mpair', null, this.items.settings, this.items.controls)),
         this.status),
       this.sub.el)
@@ -64,16 +66,36 @@ export class MenuScreen {
     this.missions = m.filter((x) => !x.modes || !x.modes.length || x.modes.includes('solo') || !m.some((y) => y.modes?.includes('solo')))
   }
 
+  setContinue({ available, label }) {
+    const c = this.items.continue
+    c.hidden = !available
+    c.classList.toggle('nv-first', !!available)
+    this.items.solo.classList.toggle('nv-first', !available)
+    const small = c.querySelector('small')
+    if (label) { small.removeAttribute('data-nv-t'); small.textContent = label } else tx(small, 'menu.continueHint')
+  }
+
+  _continue() {
+    this._commitName()
+    this.ui.touch.requestLandscape()
+    this.ui.emit('continue', { name: this.ui.playerName(), character: this.ui.character })
+  }
+
   setStatus(text, kind) { paintStatus(this.status, text, kind) }
 
   _commitName() { this.ui.settings.set('name', this.name.value.trim()) }
 
   _solo() {
     this._commitName()
+    const own = this.missions.some((m) => m.id === 'freeroam' || m.id === 'free')
+    if (this.ui.characters.length) {
+      this.sub.close()
+      this.ui._chars.open('solo', own ? this.missions : [{ id: null, key: 'menu.freeRoam' }, ...this.missions])
+      return
+    }
     if (!this.missions.length) return this._playSolo(null)
     const list = h('div.mcards')
     const card = (id, title, desc) => h('button.mcard', { type: 'button', on: { click: () => this._playSolo(id) } }, title, desc, h('i.go', null, icon('play')))
-    const own = this.missions.some((m) => m.id === 'freeroam' || m.id === 'free')
     if (!own) list.append(card(null, h('b', { t: 'menu.freeRoam' }), h('span', { t: 'menu.freeRoamDesc' })))
     for (const m of this.missions) list.append(card(m.id, h('b', null, m.name), h('span', null, m.desc || '')))
     this.sub.open('solo', 'menu.chooseMission', list)
@@ -81,13 +103,13 @@ export class MenuScreen {
 
   _playSolo(missionId) {
     this.ui.touch.requestLandscape()
-    this.ui.emit('solo', { name: this.ui.playerName(), missionId })
+    this.ui.emit('solo', { name: this.ui.playerName(), missionId, character: this.ui.character })
   }
 
   _host() {
     this._commitName()
     this.ui.touch.requestLandscape()
-    this.ui.emit('host', { name: this.ui.playerName() })
+    this.ui.emit('host', { name: this.ui.playerName(), character: this.ui.character })
   }
 
   _toggleJoin() {
@@ -105,7 +127,7 @@ export class MenuScreen {
       return
     }
     this.ui.touch.requestLandscape()
-    this.ui.emit('join', { name: this.ui.playerName(), code })
+    this.ui.emit('join', { name: this.ui.playerName(), code, character: this.ui.character })
   }
 }
 

@@ -18,6 +18,8 @@ import { createMission, MISSIONS, MODES } from './Missions.js'
 import { hashSeed } from '../chars/looks.js'
 import { BASES, fetchAsset } from '../core/assets.js'
 import { CAR_SCALE, CHAR_SCALE } from './Scale.js'
+import { characterLook } from '../chars/presets.js'
+import { prepareCarLods } from '../vehicles/CarLOD.js'
 import { Emitter, Interactions, Modal, SaveStore } from './Ext.js'
 import { Systems } from './Systems.js'
 
@@ -95,7 +97,7 @@ export class Game {
     // cars are not needed to start walking: fetch them behind the scenes
     this.carsReady = false
     this._carWaiters = []
-    const carsIn = () => { if (this.carsReady) return; this.carsReady = true; for (const f of this._carWaiters.splice(0)) f() }
+    const carsIn = () => { if (this.carsReady) return; this.carsReady = true; for (const f of this._carWaiters.splice(0)) f(); prepareCarLods().catch((e) => console.warn('[car lod]', e)) }
     const cars = (i, restart = false) => loadCarCatalog(BASES[i] + 'cars/', { restart, scale: CAR_SCALE }).then(carsIn).catch((e) => { if (i + 1 < BASES.length) return cars(i + 1); console.warn('[cars]', e.message) })
     cars(0)
     // a mirror that stalls rather than fails still must not block the cars
@@ -120,6 +122,7 @@ export class Game {
   whenCars(fn) { if (this.carsReady) fn(); else this._carWaiters.push(fn) }
 
   applySettings() {
+    if (!this.cam) return
     const s = this.ui.settings
     this.cam.sens = 0.0023 * (s.get('sensitivity') || 1)
     this.cam.invertY = !!s.get('invertY')
@@ -131,7 +134,7 @@ export class Game {
   _menuSpot(i) { const s = MENU_SPOTS[i % MENU_SPOTS.length]; return [s[0], s[2], s[1]] }
 
   // ---- match lifecycle -------------------------------------------------------
-  async start({ mode = 'coop', missionId = 'freeroam', net = null, name = 'Player', team = 1, hour = 16.5, roster = null }) {
+  async start({ mode = 'coop', missionId = 'freeroam', net = null, name = 'Player', team = 1, hour = 16.5, roster = null, character = null }) {
     this.stopMatch()
     this.net = net
     this.mode = mode
@@ -143,7 +146,8 @@ export class Game {
     this.ui.showScreen('loading')
     this.ui.setLoading(0, '')
     const id = net?.id ?? 'local'
-    this.player = new Actor(this, { id, kind: 'player', look: randomLook(hashSeed(name + id), 'player'), team: mode === 'rivals' ? team : 1, name })
+    this.character = character
+    this.player = new Actor(this, { id, kind: 'player', look: character ? characterLook(character) : randomLook(hashSeed(name + id), 'player'), team: mode === 'rivals' ? team : 1, name })
     this.player.wanted = 0
     this.player.kills = 0; this.player.deaths = 0
     this.local = new LocalPlayer(this, this.player)
@@ -469,6 +473,16 @@ export class Game {
   // feature systems talk to their copies on other machines through this
   sysSend(id, msg, to = null) { if (!this.net) return; if (to) this.net.send({ t: 'sys', s: id, m: msg, to }); else this.net.broadcast({ t: 'sys', s: id, m: msg }) }
 
+  _vehHud(car) {
+    const o = this._vh || (this._vh = {})
+    o.health = Math.max(0, car.hp / 1000)
+    o.fuel = car.fuel ?? null
+    o.gear = car.gear ?? (car.speed < -0.5 ? -1 : null)
+    o.lights = this.sky.night > 0.3 ? true : null
+    o.siren = car.beacon ? !!car.sirenOn : null
+    return o
+  }
+
   onVehicleSunk(v) { this.fx.splash(_a.set(v.pos.x, 0, v.pos.z)); this.audio?.play('splash', { pos: v.pos }) }
 
   onPickupTaken(p, actor) {
@@ -493,6 +507,14 @@ export class Game {
     else this.net?.send({ t: 'wanted', to: actor.id, s: now })
   }
 
+  // host: an NPC goes limp under an impulse and gets up again if it survived
+  knockDown(npc, impulse) {
+    const vis = npc.vis
+    if (!vis.ragdoll || vis.ragdollActive) return
+    if (npc.alive) { vis.ragdoll({ impulse }); npc.downT = this.time + 2.2 + Math.random() * 1.5 }
+    this.sysSend('core', { k: 'down', id: npc.id, i: [impulse.x, impulse.y, impulse.z].map(n => +n.toFixed(1)) })
+  }
+
   // cars run people over; the car's simulator decides
   _carsVsActors() {
     const me = this.net?.id ?? null
@@ -506,10 +528,15 @@ export class Game {
         _a.set(t.pos.x, t.pos.y + 0.6, t.pos.z)
         const l = v.contains(_a, 0.32)
         if (!l) continue
-        if (mine && sp > 3.5 && (t !== this.player || v.driver !== this.player)) {
+        if (mine && sp > 3.5 && (t !== this.player || v.driver !== this.player) && !(t.hitByCarT > this.time)) {
+          t.hitByCarT = this.time + 0.8
           _d.copy(v.vel).normalize()
-          if (this.canHurt(v.driver || t, t) || !v.driver) this.hurt(t, sp * 7, { by: v.driver, dir: _d, zone: 'torso', weapon: 'car' })
-          if (t.isPlayer === false && this.isHost && t.alive) { t.pos.x += _d.x * 0.6; t.pos.z += _d.z * 0.6 }
+          // a car knocks people down; only a fast one kills. Players are tougher than pedestrians.
+          const dmg = t.isPlayer ? Math.min(70, (sp - 3) * 3.2) : Math.min(140, sp * 6)
+          if (this.canHurt(v.driver || t, t) || !v.driver) this.hurt(t, dmg, { by: v.driver, dir: _d, zone: 'torso', weapon: 'car' })
+          _c.copy(v.vel).multiplyScalar(0.75); _c.y = 2 + sp * 0.12
+          if (t === this.player) { if (t.alive && sp > 6 && !this.local.mover?.scripted) this.local.mover?.ragdoll?.(_c) }
+          else if (!t.isPlayer && this.isHost && sp > 5) this.knockDown(t, _c)
           this.audio?.play('thud', { pos: t.pos })
         }
         if (t === this.player || (this.isHost && !t.isPlayer)) {
@@ -564,6 +591,7 @@ export class Game {
       this._focus.copy(this.local.eliminated && this.local.spectate ? this.local.spectate.pos : this.player.pos)
       this._hud(dt)
       this.renderer.hurt = Math.max(0, this.renderer.hurt - dt * 0.9)
+      this._downed(dt)
       this.audio?.update?.(dt, this)
     } else {
       // attract mode: slow orbit over the city behind the menus
@@ -596,6 +624,19 @@ export class Game {
     this.renderer.render(this.scene, this.camera, dt)
   }
 
+  // knocked-down NPCs: follow the ragdoll, then stand up where it came to rest
+  _downed() {
+    for (const n of this.npcs.list) {
+      if (!n.downT) continue
+      const vis = n.vis
+      if (vis.ragdollActive) {
+        vis.ragdollRoot?.(_a)
+        if (this.isHost) { n.pos.x = _a.x; n.pos.z = _a.z; n.vel.set(0, 0, 0) }
+        if (n.alive && this.time > n.downT && vis.ragdollSettled) { n.downT = this.time + (vis.getUp?.() || 1); n.gettingUp = true }
+      } else if (n.gettingUp) { if (this.time > n.downT) { n.gettingUp = false; n.downT = 0 } } else n.downT = 0
+    }
+  }
+
   _hud(dt) {
     const ui = this.ui, a = this.player, l = this.local, s = this._hudState
     const w = l.inv.def, am = l.inv.ammo
@@ -621,6 +662,10 @@ export class Game {
     s.aiming = a.aiming
     s.spread = Math.min(1, l.spread * 14 + Math.hypot(a.vel.x, a.vel.z) * 0.05)
     s.teams = this.mission.teams?.() || null
+    s.weather = this.weather?.state || null
+    s.vehicle = car ? this._vehHud(car) : null
+    const tgt = this.waypoint || this.mission.target || null
+    s.gps = tgt ? Math.round(Math.hypot(tgt.x - a.pos.x, tgt.z - a.pos.z)) : null
     ui.hud.update(s)
     ui.touch.setContext({ onFoot: !car, inVehicle: !!car, canEnter: !!this._nearCar || !!car, canInteract: !!this.interact.current })
     // minimap

@@ -45,7 +45,7 @@ const CHROME = [0xc9d0dc, 0.22]
 
 const tmpColor = new THREE.Color()
 
-function finish(geo, [hex, rough], place) {
+export function finish(geo, [hex, rough], place) {
   let g = geo.index ? geo.toNonIndexed() : geo
   for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n)
   if (place) place(g)
@@ -58,7 +58,7 @@ function finish(geo, [hex, rough], place) {
 }
 
 // Side profile given as [z, y] points, extruded across X with a chamfer.
-function plate(points, width, col, bevel = 0.004) {
+export function plate(points, width, col, bevel = 0.004) {
   const s = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(-z, y)))
   const g = new THREE.ExtrudeGeometry(s, {
     depth: Math.max(0.001, width - bevel * 2), steps: 1,
@@ -69,14 +69,14 @@ function plate(points, width, col, bevel = 0.004) {
 
 const rect = (z0, z1, y0, y1) => [[z0, y0], [z1, y0], [z1, y1], [z0, y1]]
 
-function tube(r0, r1, z0, z1, y, col, seg = 8, x = 0) {
+export function tube(r0, r1, z0, z1, y, col, seg = 8, x = 0) {
   return finish(new THREE.CylinderGeometry(r1, r0, z1 - z0, seg, 1), col, (q) => {
     q.rotateX(Math.PI / 2)
     q.translate(x, y, (z0 + z1) / 2)
   })
 }
 
-function box(w, h, d, x, y, z, col, rot) {
+export function box(w, h, d, x, y, z, col, rot) {
   return finish(new THREE.BoxGeometry(w, h, d), col, (q) => {
     if (rot) q.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)))
     q.translate(x, y, z)

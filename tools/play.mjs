@@ -40,7 +40,7 @@ if (scenario === 'basic') {
   console.log('walked', JSON.stringify(await info()))
 }
 if (scenario === 'drive') {
-  const ok = await ev(() => { const { game: g } = window.__nv; const v = g.vehicles.list.filter(v => v.settled)[0] || g.vehicles.list[0]; if (!v) return false; const p = new g.camera.position.constructor(); v.exitPoint(0, p); g.local.teleport(p.x, p.y + 0.5, p.z, v.yaw); return v.def.name })
+  const ok = await ev(() => { const { game: g } = window.__nv; const v = g.vehicles.list.filter(v => v.settled && !v.driver && !v.rail)[0] || g.vehicles.list.find(v => !v.driver) || g.vehicles.list[0]; if (!v) return false; const p = new g.camera.position.constructor(); v.exitPoint(0, p); g.local.teleport(p.x, p.y + 0.5, p.z, v.yaw); return v.def.name })
   console.log('car', ok); await sleep(1500); await shot(1)
   await ev(() => window.__nv.input.pressed.add('enterExit')); await sleep(800); await shot(2)
   await ev(() => window.__nv.input.down.add('up')); await sleep(4000); await shot(3)

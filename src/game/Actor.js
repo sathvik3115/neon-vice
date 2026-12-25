@@ -4,6 +4,7 @@ import { CHAR_SCALE } from './Scale.js'
 
 const _v = new THREE.Vector3()
 const _local = new THREE.Vector3()
+const _gr = {}
 
 export const TEAM_COLOR = { 1: 0x19d3ff, 2: 0xff3d7f }
 
@@ -19,6 +20,8 @@ export class Actor {
     this.look = look || randomLook(seed, kind === 'enemy' ? 'gang_a' : kind)
     this.vis = new Humanoid({ ...this.look, height: (this.look.height ?? 1.8) * CHAR_SCALE })
     if (team && this.isPlayer) this.vis.setTeamColor(TEAM_COLOR[team])
+    // lets deaths and knock-downs fall as a ragdoll onto the real floor
+    this.vis.setGround?.((x, z, y) => { const hit = game.world.ground(x, z, y + 1.2, 3.5, _gr); return hit ? hit.y : null })
     game.scene.add(this.vis.root)
     this.pos = new THREE.Vector3()
     this.vel = new THREE.Vector3()

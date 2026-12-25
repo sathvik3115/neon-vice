@@ -3,7 +3,9 @@ import Peer from 'peerjs'
 import { Actor } from './Actor.js'
 import { WEAPONS } from './Weapons.js'
 import { randomLook } from '../chars/Humanoid.js'
+import { characterLook } from '../chars/presets.js'
 import { hashSeed } from '../chars/looks.js'
+import { packMove, applyMove } from './move/netState.js'
 
 const PREFIX = 'neonvice-'
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -14,8 +16,9 @@ const r2 = (n) => Math.round(n * 100) / 100
 
 // Peer-to-peer star: every guest connects to the host's browser, which relays and owns NPCs, pickups and missions.
 export class Net {
-  constructor({ name, onLobby, onStart, onClosed }) {
+  constructor({ name, character = null, onLobby, onStart, onClosed }) {
     this.name = name
+    this.character = character
     this.onLobby = onLobby
     this.onStart = onStart
     this.onClosed = onClosed
@@ -53,7 +56,7 @@ export class Net {
     this.isHost = true
     this.open = true
     this.lobby.code = code
-    this.lobby.players = [{ id: this.id, name: this.name, team: 1, isHost: true }]
+    this.lobby.players = [{ id: this.id, name: this.name, team: 1, isHost: true, character: this.character }]
     peer.on('connection', (conn) => {
       conn.on('open', () => {
         if (this.lobby.players.length >= MAX_PLAYERS) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return }
@@ -78,7 +81,7 @@ export class Net {
         this.host_ = conn
         this.open = true
         this.lobby.code = code
-        conn.send({ t: 'hello', name: this.name })
+        conn.send({ t: 'hello', name: this.name, ch: this.character })
         resolve()
       })
       conn.on('data', (m) => this._recv(conn.peer, m))
@@ -157,6 +160,19 @@ export class Net {
     this._pushLobby()
   }
 
+  setCharacter(ch) {
+    this.character = ch
+    if (this.isHost) this._setCharacter(this.id, ch)
+    else this.host_?.send({ t: 'char', ch })
+  }
+
+  _setCharacter(id, ch) {
+    const p = this.lobby.players.find(p => p.id === id)
+    if (!p || typeof ch !== 'string' || this.inMatch) return
+    p.character = ch.slice(0, 24)
+    this._pushLobby()
+  }
+
   setOptions({ mode, missionId }) {
     if (!this.isHost) return
     if (mode) this.lobby.mode = mode
@@ -169,12 +185,12 @@ export class Net {
     this.setOptions({ mode, missionId })
     const l = this.lobby
     this.roster = {}
-    for (const p of l.players) this.roster[p.id] = { name: p.name, team: l.mode === 'rivals' ? p.team : 1 }
+    for (const p of l.players) this.roster[p.id] = { name: p.name, team: l.mode === 'rivals' ? p.team : 1, ch: p.character || null }
     const start = { t: 'start', mode: l.mode, missionId: l.missionId, hour: 9 + Math.random() * 9, roster: this.roster }
     this.inMatch = true
     this._start = start
     for (const c of this.conns.values()) c.send(start)
-    this.onStart?.({ mode: start.mode, missionId: start.missionId, hour: start.hour, team: this.roster[this.id].team })
+    this.onStart?.({ mode: start.mode, missionId: start.missionId, hour: start.hour, team: this.roster[this.id].team, character: this.roster[this.id].ch })
   }
 
   backToLobby() {
@@ -204,7 +220,7 @@ export class Net {
     let a = g.remotePlayers.get(id)
     if (a) return a
     const r = this.roster[id] || { name: 'Player', team: 1 }
-    a = new Actor(g, { id, kind: 'player', look: randomLook(hashSeed(r.name + id), 'player'), team: r.team, name: r.name })
+    a = new Actor(g, { id, kind: 'player', look: r.ch ? characterLook(r.ch) : randomLook(hashSeed(r.name + id), 'player'), team: r.team, name: r.name })
     a.remote = true
     a.wanted = 0; a.kills = 0; a.deaths = 0
     a.vis.root.visible = false
@@ -234,7 +250,8 @@ export class Net {
       this._ps = 1 / 15
       const a = g.player, w = g.local.inv.def
       this.send({ t: 'ps', s: [r2(a.pos.x), r2(a.pos.y), r2(a.pos.z), r2(a.yaw), r2(a.vel.x), r2(a.vel.y), r2(a.vel.z), Math.ceil(a.hp), Math.round(a.armor),
-        (a.aiming ? 1 : 0) | (a.crouch ? 2 : 0) | (a.alive ? 4 : 0) | (a.grounded ? 8 : 0), r2(a.aimPitch), w.model || 0, a.vehicle?.id || 0, a.seat, a.wanted || 0, a.kills || 0, a.deaths || 0] })
+        (a.aiming ? 1 : 0) | (a.crouch ? 2 : 0) | (a.alive ? 4 : 0) | (a.grounded ? 8 : 0), r2(a.aimPitch), w.model || 0, a.vehicle?.id || 0, a.seat, a.wanted || 0, a.kills || 0, a.deaths || 0,
+        ...packMove(g.local) /* movement: s[17] to s[20] */] })
     }
     if (this._vs <= 0) {
       this._vs = 1 / 12
@@ -243,8 +260,10 @@ export class Net {
         const mine = v.owner === this.id || (v.owner === null && this.isHost)
         if (!mine) continue
         if (v.release) { v.release = false; v.owner = null; l.push(v.state()); continue }
+        if (v.ai && !this._carDue(v)) continue // traffic: distant cars less often
         if (v.active || v.driver === g.player) l.push(v.state())
       }
+      this._vn = (this._vn || 0) + 1 // traffic
       if (l.length) this.send({ t: 'vs', l })
     }
     if (this.isHost && this._ns <= 0) {
@@ -257,6 +276,14 @@ export class Net {
     }
   }
 
+  // traffic: 12, 6 or 3 states a second, by the distance to the nearest other player
+  _carDue(v) {
+    let d = 1e9
+    for (const r of this.game.remotePlayers.values()) d = Math.min(d, (r.pos.x - v.pos.x) ** 2 + (r.pos.z - v.pos.z) ** 2)
+    const n = d < 3600 ? 1 : d < 16900 ? 2 : 4
+    return ((this._vn || 0) + v.netPhase) % n === 0
+  }
+
   _handle(from, m) {
     const g = this.game
     switch (m.t) {
@@ -265,11 +292,11 @@ export class Net {
       case 'hello': {
         if (!this.isHost || this.lobby.players.some(p => p.id === from)) return
         const a = this.lobby.players.filter(p => p.team === 1).length, b = this.lobby.players.filter(p => p.team === 2).length
-        this.lobby.players.push({ id: from, name: String(m.name || 'Player').slice(0, 16), team: a <= b ? 1 : 2, isHost: false })
+        this.lobby.players.push({ id: from, name: String(m.name || 'Player').slice(0, 16), team: a <= b ? 1 : 2, isHost: false, character: typeof m.ch === 'string' ? m.ch.slice(0, 24) : null })
         this._pushLobby()
         if (this.inMatch && this._start) {
           const p = this.lobby.players.find(p => p.id === from)
-          this.roster[from] = { name: p.name, team: this.lobby.mode === 'rivals' ? p.team : 1 }
+          this.roster[from] = { name: p.name, team: this.lobby.mode === 'rivals' ? p.team : 1, ch: p.character || null }
           this.conns.get(from)?.send({ ...this._start, roster: this.roster, hour: g?.sky.hour ?? this._start.hour })
           for (const [id, c] of this.conns) if (id !== from) c.send({ t: 'joined', id: from, r: this.roster[from] })
           this._remote(from)
@@ -278,7 +305,8 @@ export class Net {
       }
       case 'lobby': this.lobby = { ...this.lobby, ...m.s }; this.onLobby?.({ ...m.s, isHost: false, localId: this.id }); return
       case 'team': if (this.isHost) this._setTeam(from, m.team); return
-      case 'start': this.roster = m.roster; this.inMatch = true; this.onStart?.({ mode: m.mode, missionId: m.missionId, hour: m.hour, team: m.roster[this.id]?.team || 1 }); return
+      case 'char': if (this.isHost) this._setCharacter(from, m.ch); return
+      case 'start': this.roster = m.roster; this.inMatch = true; this.onStart?.({ mode: m.mode, missionId: m.missionId, hour: m.hour, team: m.roster[this.id]?.team || 1, character: m.roster[this.id]?.ch || this.character }); return
       case 'tolobby': if (g) { g.stopMatch(); g.input.exitLock(); g.ui.showScreen('lobby') } this.inMatch = false; this.game = null; return
       case 'joined': this.roster[m.id] = m.r; this._remote(m.id); g?.ui.hud.notify(`${m.r.name} joined`, 'info'); return
       case 'left': {
@@ -317,6 +345,7 @@ export class Net {
         if (!this.isHost) a.wanted = s[14]
         if (!this.isHost) a.kills = s[15]
         a.deaths = s[16]
+        applyMove(g, a, s[17], s[18], s[19], s[20]) // movement
         return
       }
       case 'vs': if (!g.carsReady) return; for (const s of m.l) {
@@ -326,7 +355,7 @@ export class Net {
         v.applyState(s)
       } return
       case 'vsp': if (g.carsReady && !g.vehicles.byId.has(m.s.id)) { const s = m.s; const v = g.vehicles.spawn(s.c, s.p[0], s.p[1], s.p[2], 0, { id: s.id, color: s.col }); v.quat.fromArray(s.q); v.yaw = Math.atan2(2 * (s.q[1] * s.q[3] + s.q[0] * s.q[2]), 1 - 2 * (s.q[1] * s.q[1] + s.q[0] * s.q[0])); v.applyState(s); v.sirenOn = !!s.sr } return
-      case 'vrm': { const v = g.vehicles.byId.get(m.id); if (v && !v.occupants.some(Boolean)) g.vehicles.remove(v); return }
+      case 'vrm': { const v = g.vehicles.byId.get(m.id); if (v && !v.occupants.some(o => o?.isPlayer) /* traffic: an AI driver goes with the car */) g.vehicles.remove(v); return }
       case 'vexp': { const v = g.vehicles.byId.get(m.id); if (v && !v.wrecked) v.explode(); return }
       case 'vhit': { const v = g.vehicles.byId.get(m.id); if (!v) return; const mine = v.owner === this.id || (v.owner === null && this.isHost); if (mine) { v.damage(m.d, g.actorById(from)); v.active = true; v.idle = 0 } else if (this.isHost && v.owner) this.conns.get(v.owner)?.send(m); return }
       case 'enter': { const a = this._remote(from), v = g.vehicles.byId.get(m.v); if (a && v) { if (a.vehicle) a.vehicle.removeOccupant(a); v.enter(a, m.s); if (m.s === 0) v.owner = from } return }

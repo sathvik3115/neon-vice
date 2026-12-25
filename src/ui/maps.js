@@ -1,17 +1,26 @@
 import { h, clamp, clear } from './dom.js'
 import { t } from './i18n.js'
-import { icon } from './icons.js'
+import { icon, GLYPHS } from './icons.js'
 
 const TAU = Math.PI * 2
 const BG = '#17123a'
 export const COLOURS = {
   player: '#ffffff', mate: '#22e6ff', enemy: '#ff3b4e', objective: '#ffd02e', vehicle: '#c9c4ff',
   pickup: '#46f08a', shop: '#ff8a3d', police: '#4d8dff', waypoint: '#ff2e93',
+  job: '#ffe14d', safehouse: '#7dffb0', garage: '#9cc4ff', property: '#cf9dff', ammo: '#ff9b52', clothes: '#ff8fc8',
+  food: '#ffc65c', race: '#ffffff', hospital: '#ff8791', policeStation: '#7fb0ff', collectible: '#5cf0ff',
 }
 export const KINDS = Object.keys(COLOURS)
-const ORDER = ['vehicle', 'pickup', 'shop', 'mate', 'police', 'enemy', 'waypoint', 'objective', 'player']
+// Fixed places: drawn as a badge with an icon, and left off the minimap rim when out of range.
+const PLACES = ['collectible', 'food', 'clothes', 'property', 'race', 'hospital', 'policeStation', 'garage', 'ammo', 'shop', 'safehouse', 'job']
+const ORDER = ['vehicle', 'pickup', ...PLACES, 'mate', 'police', 'enemy', 'waypoint', 'objective', 'player']
 const rank = (k) => ORDER.indexOf(k)
-const MINOR = new Set(['vehicle', 'pickup', 'shop'])
+const MINOR = new Set(['vehicle', 'pickup'])
+const PLACE = new Set(PLACES)
+const RIM = new Set(['job', 'mate', 'police', 'enemy', 'waypoint', 'objective'])
+const onRim = (b) => b.edge ?? RIM.has(b.kind)
+const blipScale = (kind) => (MINOR.has(kind) ? 0.85 : PLACE.has(kind) ? 1.2 : 1)
+const paths = {}
 
 // Each kind has its own shape, so colour is never the only cue.
 export function drawBlip(ctx, kind, x, y, r, colour, angle = 0, time = 0) {
@@ -23,7 +32,8 @@ export function drawBlip(ctx, kind, x, y, r, colour, angle = 0, time = 0) {
   ctx.strokeStyle = 'rgba(8,6,28,.95)'
   ctx.fillStyle = col
   ctx.beginPath()
-  switch (kind) {
+  if (PLACE.has(kind)) ctx.roundRect(-r, -r, r * 2, r * 2, r * 0.4)
+  else switch (kind) {
     case 'player':
       ctx.rotate(angle)
       ctx.moveTo(0, -r * 1.5)
@@ -50,9 +60,6 @@ export function drawBlip(ctx, kind, x, y, r, colour, angle = 0, time = 0) {
     case 'vehicle':
       ctx.roundRect(-r * 0.6, -r, r * 1.2, r * 2, r * 0.4)
       break
-    case 'shop':
-      ctx.roundRect(-r, -r, r * 2, r * 2, r * 0.45)
-      break
     case 'police':
       ctx.fillStyle = colour || (((time / 260) | 0) % 2 ? '#ff3b4e' : COLOURS.police)
       ctx.arc(0, 0, r, 0, TAU)
@@ -72,18 +79,32 @@ export function drawBlip(ctx, kind, x, y, r, colour, angle = 0, time = 0) {
   }
   ctx.stroke()
   ctx.fill()
-  if (kind === 'shop') {
-    ctx.fillStyle = '#1a0d2e'
-    ctx.font = `700 ${r * 1.8}px Rajdhani, sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('$', 0, r * 0.12)
+  if (PLACE.has(kind)) {
+    const g = (r * 1.62) / 24
+    ctx.fillStyle = '#12092a'
+    ctx.scale(g, g)
+    ctx.translate(-12, -12)
+    ctx.fill(paths[kind] || (paths[kind] = new Path2D(GLYPHS[kind])), 'evenodd')
   } else if (kind === 'waypoint' || kind === 'police') {
     ctx.fillStyle = '#fff'
     ctx.beginPath()
     ctx.arc(0, kind === 'waypoint' ? -r * 0.55 : 0, r * 0.4, 0, TAU)
     ctx.fill()
   }
+  ctx.restore()
+}
+
+// The route lives in world units; the caller has already moved and turned the context.
+function drawRoute(ctx, route, k, width) {
+  ctx.save()
+  ctx.scale(k, k)
+  ctx.lineJoin = ctx.lineCap = 'round'
+  ctx.lineWidth = (width * 1.9) / k
+  ctx.strokeStyle = 'rgba(8,6,28,.8)'
+  ctx.stroke(route)
+  ctx.lineWidth = width / k
+  ctx.strokeStyle = '#ff4fa6'
+  ctx.stroke(route)
   ctx.restore()
 }
 
@@ -102,7 +123,9 @@ export class Minimap {
   constructor(ui) {
     this.ui = ui
     this.canvas = h('canvas.radarc')
-    this.el = h('div.radar', null, this.canvas)
+    this.gps = h('b')
+    this.gpsEl = h('div.gps', { hidden: true }, icon('pin'), this.gps)
+    this.el = h('div.radar', null, this.canvas, this.gpsEl)
     this.ctx = this.canvas.getContext('2d')
     this.state = { x: 0, z: 0, heading: 0, blips: [] }
     this.img = null
@@ -112,6 +135,7 @@ export class Minimap {
     this._want = 95
     this._last = 0
     this.version = 0
+    this.route = null
     new ResizeObserver(() => { this._last = 0; this._draw(performance.now()) }).observe(this.el)
   }
 
@@ -144,6 +168,18 @@ export class Minimap {
     this.version++
     const now = performance.now()
     if (now - this._last > 30) this._draw(now)
+  }
+
+  // points: [{ x, z }, ...] in world metres, or null to clear.
+  setRoute(points) {
+    this.route = null
+    if (points && points.length > 1) {
+      const p = this.route = new Path2D()
+      p.moveTo(points[0].x, points[0].z)
+      for (let i = 1; i < points.length; i++) p.lineTo(points[i].x, points[i].z)
+    }
+    this._last = 0
+    this._draw(performance.now())
   }
 
   relang() { this._last = 0; this._draw(performance.now()) }
@@ -188,6 +224,10 @@ export class Minimap {
           (x0 - s.x) * k, (z0 - s.z) * k, (x1 - x0) * k, (z1 - z0) * k)
       }
     } else grid(ctx, s.x, s.z, k, R)
+    if (this.route) {
+      ctx.translate(-s.x * k, -s.z * k)
+      drawRoute(ctx, this.route, k, Math.max(3 * dpr, S * 0.018))
+    }
     ctx.restore()
 
     ctx.save()
@@ -227,8 +267,9 @@ export class Minimap {
         const d = Math.hypot(x, y)
         const edge = R - br * 0.4
         const out = d > edge
+        if (out && !onRim(b)) continue
         if (out) { x *= edge / d; y *= edge / d }
-        drawBlip(ctx, kind, c + x, c + y, br * (MINOR.has(kind) ? 0.85 : 1) * (out ? 0.8 : 1), b.color, 0, now)
+        drawBlip(ctx, kind, c + x, c + y, br * blipScale(kind) * (out ? 0.8 : 1), b.color, 0, now)
       }
     }
     const nx = c + Math.sin(a) * R
@@ -286,13 +327,17 @@ export class BigMap {
     this.canvas = h('canvas.bmc')
     this.ctx = this.canvas.getContext('2d')
     this.legend = h('ul.legend')
+    this.legendOpen = !matchMedia('(max-height: 520px)').matches
+    this.kinds = ''
     this.hint = h('p.bmhint')
     const tool = (ic, key, fn) => h('button.iconbtn', { type: 'button', aria: key, title: key, on: { click: fn } }, icon(ic))
     this.el = h('div.bigmap', { hidden: true },
       this.canvas,
       h('header.bmhead', null, h('h2', { t: 'map.title' }), this.hint,
         h('button.iconbtn', { type: 'button', aria: 'common.close', on: { click: () => this.close() } }, icon('close'))),
-      h('aside.bmlegend', null, h('h3', { t: 'map.legend' }), this.legend),
+      this.legendBox = h('aside.bmlegend', null,
+        h('button.legtog', { type: 'button', on: { click: () => this._setLegend(!this.legendOpen) } }, h('span', { t: 'map.legend' }), icon('jump')),
+        this.legend),
       h('div.bmtools', null,
         tool('plus', 'map.zoomIn', () => this._zoom(1.5)),
         tool('minus', 'map.zoomOut', () => this._zoom(1 / 1.5)),
@@ -310,13 +355,37 @@ export class BigMap {
     this.relang()
   }
 
-  relang() {
+  _setLegend(open) {
+    this.legendOpen = open
+    this.legend.hidden = !open
+    this.legendBox.classList.toggle('nv-open', open)
+    this.legendBox.firstChild.setAttribute('aria-expanded', String(open))
+  }
+
+  setRoute(points) {
+    this.ui.minimap.setRoute(points)
+    this.redraw()
+  }
+
+  // Only lists what is on the map right now.
+  _legend(list) {
+    const has = new Set(list.map((b) => b.kind)).add('player')
+    const kinds = KINDS.filter((k) => has.has(k))
+    const sig = kinds.join()
+    if (sig === this.kinds) return
+    this.kinds = sig
     clear(this.legend)
-    for (const kind of KINDS) {
+    this.legend.classList.toggle('nv-two', kinds.length > 10)
+    for (const kind of kinds) {
       const cv = h('canvas', { width: 40, height: 40 })
       drawBlip(cv.getContext('2d'), kind, 20, kind === 'waypoint' ? 18 : 20, 11)
       this.legend.append(h('li', null, cv, h('span', { t: 'map.kind.' + kind })))
     }
+  }
+
+  relang() {
+    this.kinds = ''
+    this._setLegend(this.legendOpen)
     this.hint.textContent = t(this.ui.touch.active ? 'map.hintTouch' : 'map.hint')
   }
 
@@ -456,15 +525,23 @@ export class BigMap {
       ctx.restore()
     }
 
+    if (mm.route) {
+      ctx.save()
+      ctx.translate(X(0), Y(0))
+      drawRoute(ctx, mm.route, v.k, clamp(Math.min(W, H) * 0.008, 4, 7))
+      ctx.restore()
+    }
+
     if (this.pending && mm.version > this.pending.v + 2) this.pending = null
     const s = mm.state
     let list = [...(s.blips || [])].filter((b) => b.kind !== 'player')
     if (this.pending) list = list.filter((b) => b.kind !== 'waypoint').concat({ ...this.pending, kind: 'waypoint' })
+    if (now - (this._lt || 0) > 400) { this._lt = now; this._legend(list) }
     list.sort((a, b) => rank(a.kind) - rank(b.kind))
     const r = clamp(Math.min(W, H) * 0.013, 7, 11)
     for (const b of list) {
       const wp = b.kind === 'waypoint'
-      drawBlip(ctx, b.kind, X(b.x), Y(b.z) - (wp ? r * 1.5 : 0), r * (MINOR.has(b.kind) ? 0.9 : 1.1), b.color, 0, now)
+      drawBlip(ctx, b.kind, X(b.x), Y(b.z) - (wp ? r * 1.5 : 0), r * 1.1 * blipScale(b.kind), b.color, 0, now)
     }
     drawBlip(ctx, 'player', X(s.x), Y(s.z), r * 1.35, null, Math.PI - s.heading)
 

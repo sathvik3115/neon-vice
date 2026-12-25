@@ -4,7 +4,63 @@ const wrap = (vb, body, cls = 'ic') => `<svg class="nv-${cls}" viewBox="${vb}" a
 const line = (d) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`
 const fill = (d) => `<path d="${d}" fill="currentColor"/>`
 
+const solid = (d) => `<path d="${d}" fill="currentColor" fill-rule="evenodd"/>`
+const CLOUD = 'M7 19a5 5 0 0 1-.6-10A6.500 6.500 0 0 1 19 10.500a4.300 4.300 0 0 1-.8 8.500z'
+const CLOUD_UP = 'M7 14.500a4.600 4.600 0 0 1-.6-9.200A6 6 0 0 1 18 6.600a4 4 0 0 1-.6 7.900z'
+
+// Solid 24x24 shapes, used both as DOM icons and as map blips.
+export const GLYPHS = {
+  shop: 'M4 8h16l1 14H3zM7 8a5 5 0 0 1 10 0h-2.200a2.800 2.800 0 0 0-5.600 0z',
+  garage: 'M21.500 6.200a6 6 0 0 1-7.800 7.600L6.300 21.200a2.500 2.500 0 0 1-3.500-3.500L10.200 10.300A6 6 0 0 1 17.800 2.500L14.200 6.100l.7 3 3 .7z',
+  safehouse: 'M12 2.500L1.500 11.500H5V21h5v-6h4v6h5v-9.500h3.500z',
+  job: 'M7.500 7V3h9v4H22v13.500H2V7zM9.700 7h4.600V5.200H9.700zM2 12.500h8v2.500h4v-2.500h8V11h-20z',
+  property: 'M8 5.500a5.500 5.500 0 1 0 5 7.800h2.500V17h3v-3.700H22V9.500h-8.800A5.500 5.500 0 0 0 8 5.500zM7.500 9.300a1.700 1.700 0 1 1 0 3.400 1.700 1.700 0 0 1 0-3.400z',
+  hospital: 'M8.700 3h6.600v5.700H21v6.600h-5.700V21H8.700v-5.700H3V8.700h5.700z',
+  policeStation: 'M12 1.500l8.500 3V11c0 5.500-3.700 9.500-8.500 11.500C7.200 20.500 3.500 16.500 3.500 11V4.500zM12 6l-1.700 3.500-3.800.5 2.800 2.600-.7 3.900 3.400-1.900 3.400 1.900-.7-3.900 2.800-2.600-3.800-.5z',
+  ammo: 'M3.500 21V9.500Q3.500 4.500 6 2.500 8.500 4.500 8.500 9.500V21zM9.700 21V9.500q0-5 2.500-7 2.500 2 2.500 7V21zM16 21V9.500q0-5 2.500-7 2.500 2 2.500 7V21z',
+  clothes: 'M8 3L1.500 7.500 4.500 12l2-1.200V21h11V10.800l2 1.200 3-4.500L16 3a4 4 0 0 1-8 0z',
+  food: 'M2.500 10.500c0-4.700 4-7 9.500-7s9.500 2.300 9.500 7zM2 12.500h20v3H2zM3 17.500h18c0 2.500-1.500 3.500-3.500 3.500h-11C4.500 21 3 20 3 17.500z',
+  race: 'M3 2h2.400v20H3zM7 3h4.500v4.500H7zM16 3h4.500v4.500H16zM11.500 7.500H16V12h-4.500zM7 12h4.500v4.500H7zM16 12h4.500v4.500H16z',
+  collectible: 'M6 3h12l4.500 6.500L12 22 1.500 9.500z',
+}
+
 const UI = {
+  shop: solid(GLYPHS.shop),
+  garage: solid(GLYPHS.garage),
+  safehouse: solid(GLYPHS.safehouse),
+  job: solid(GLYPHS.job),
+  property: solid(GLYPHS.property),
+  hospital: solid(GLYPHS.hospital),
+  policeStation: solid(GLYPHS.policeStation),
+  ammo: solid(GLYPHS.ammo),
+  clothes: solid(GLYPHS.clothes),
+  food: solid(GLYPHS.food),
+  race: solid(GLYPHS.race),
+  collectible: solid(GLYPHS.collectible),
+  car: solid('M5.500 5h13L21.500 12v8H18v-2H6v2H2.500v-8zM7.200 7l-1.700 4.500h13L16.800 7zM5 13.500v2h3.500v-2zM15.500 13.500v2H19v-2z'),
+  paint: solid('M3 2.500h14v6.500H3zM18 4.500h3.500V12H13v3h-2.200v-5h8.500V6.700H18zM9.700 16h4.500v6.500H9.700z'),
+  engine: solid('M13.500 1.500L4 14h6l-1.500 8.500L19 9.500h-6.500z'),
+  fuel: solid('M4 2.500h10.500V21H4zM6.300 5v5h5.900V5zM15.500 9.500h1.300l.7.700v6.500a2.200 2.200 0 0 0 4.400 0V8L18.500 4.500 17 5.800l2.500 2.700v8a.4.4 0 0 1-.8 0V9.700l-1.400-1.500h-1.800z'),
+  lamp: solid('M10.500 4.500C5 4.500 2 7.700 2 12s3 7.500 8.500 7.500zM12.500 5.500H22v2.300h-9.500zM12.500 10.900H22v2.300h-9.500zM12.500 16.200H22v2.300h-9.500z'),
+  siren: solid('M5.500 18v-5.500a6.500 6.500 0 0 1 13 0V18zM3 19.500h18V22H3zM10.900 1.500h2.200v3h-2.200zM3 5.300l1.600-1.600 2.100 2.100-1.600 1.600zM19.400 3.700L21 5.300l-2.100 2.100-1.600-1.600z'),
+  bubbles: '<circle cx="9" cy="14.500" r="6" fill="none" stroke="currentColor" stroke-width="2.400"/><circle cx="17.500" cy="7" r="3.400" fill="none" stroke="currentColor" stroke-width="2.200"/><circle cx="19" cy="16.500" r="1.800" fill="currentColor"/>',
+  pin: solid('M12 22.500C7 16 4.500 12.700 4.500 9a7.500 7.500 0 0 1 15 0c0 3.700-2.500 7-7.500 13.500zM12 5.800a3.200 3.200 0 1 0 0 6.400 3.200 3.200 0 0 0 0-6.400z'),
+  message: solid('M2 3.500h20v14.500H10.500L5 22.500V18H2zM5.500 7.300v2h13v-2zM5.500 11.700v2h8.500v-2z'),
+  person: solid('M12 2a4.800 4.800 0 1 1 0 9.600A4.800 4.800 0 0 1 12 2zM2.500 21.500c0-5.200 4-8.200 9.500-8.200s9.500 3 9.500 8.200z'),
+  camera: solid('M7.500 5.500L9 3h6l1.500 2.500H22V20H2V5.500zM12 8.200a4.300 4.300 0 1 0 0 8.600 4.300 4.300 0 0 0 0-8.600z'),
+  music: solid('M8 4l13-2.500V17a3.500 3.500 0 1 1-2.500-3.300V7.500L10.500 9v10A3.500 3.500 0 1 1 8 15.700z'),
+  map: solid('M2 5.500L8 3v16l-6 2.500zM9.500 3l5 2v16l-5-2zM16 5l6-2.500V18.500L16 21z'),
+  cash: solid('M1.500 5.500h21v13h-21zM12 8.300a3.700 3.700 0 1 0 0 7.400 3.700 3.700 0 0 0 0-7.400zM4 8v2h2V8zM18 14v2h2v-2z'),
+  stats: solid('M3 13h4.500v8H3zM9.800 8h4.500v13H9.800zM16.500 3H21v18h-4.500z'),
+  lock: solid('M6 10V7.500a6 6 0 0 1 12 0V10h2v12H4V10zM8.700 10h6.600V7.500a3.300 3.300 0 0 0-6.600 0z'),
+  brick: solid('M7.500 1H10v5h7.500v17H6.500V6h1zM9 8.300v4.400h6V8.300zM9 14.700v1.700h1.700v-1.700zM13.300 14.700v1.700H15v-1.700zM9 18.300V20h1.700v-1.700zM13.300 18.300V20H15v-1.700z'),
+  'wx-clear': '<circle cx="12" cy="12" r="4.800" fill="currentColor"/>' + line('M12 2v2.200M12 19.800V22M2 12h2.200M19.800 12H22M4.900 4.900l1.600 1.600M17.500 17.500l1.600 1.600M4.900 19.100l1.600-1.600M17.500 6.500l1.600-1.600'),
+  'wx-night': fill('M20.500 14.500A8.700 8.700 0 1 1 9.500 3.500a7.200 7.200 0 0 0 11 11z'),
+  'wx-cloudy': '<circle cx="16.500" cy="7" r="4" fill="var(--sun)"/>' + fill('M6.500 20.500a4.700 4.700 0 0 1-.6-9.300 6 6 0 0 1 11.500 1.300 4 4 0 0 1-.6 8z'),
+  'wx-overcast': `<g opacity=".6" transform="translate(4 -4.500) scale(.88)">${fill(CLOUD)}</g>` + `<g transform="translate(-1.500 2)">${fill(CLOUD)}</g>`,
+  'wx-rain': fill(CLOUD_UP) + line('M7.500 17.500L6 21.500M12.500 17.500L11 21.500M17.500 17.500L16 21.500'),
+  'wx-storm': fill(CLOUD_UP) + '<path d="M13.500 12.500L8 18.500h3.200L9.500 23l6.500-6.500h-3.300l1.800-4z" fill="var(--sun)"/>',
+  'wx-fog': line('M3 7h12M18.500 7H21M3 12h2.500M9 12h12M3 17h13M19.500 17H21'),
   heart: fill('M12 21S3 14.6 3 8.7C3 5.6 5.3 3.5 8 3.5c1.7 0 3.1.8 4 2.1.9-1.3 2.3-2.1 4-2.1 2.700 0 5 2.100 5 5.200C21 14.600 12 21 12 21z'),
   armor: fill('M12 2l8 3v6.500c0 5-3.400 8.600-8 10.500-4.600-1.900-8-5.500-8-10.500V5z'),
   star: fill('M12 1.800l3.100 6.700 7.300.900-5.400 5 1.400 7.200L12 18l-6.400 3.600L7 14.400l-5.400-5 7.300-.900z'),
@@ -56,10 +112,6 @@ export function icon(name) {
   return svg(wrap('0 0 24 24', UI[name] || ''))
 }
 
-export function iconMarkup(name) {
-  return UI[name]
-}
-
 const RULES = [
   [/sniper|psg|barrett|dragunov/, 'sniper'],
   [/shotgun|spas|stubby|pump/, 'shotgun'],
@@ -73,6 +125,19 @@ const RULES = [
   [/car|vehicle|roadkill|ran over|run over/, 'car'],
   [/fist|unarmed|punch|melee|hand/, 'fist'],
 ]
+
+// Accepts one of the names above, a weapon name, or an image address.
+export function itemIcon(name) {
+  const n = String(name)
+  if (UI[n]) return icon(n)
+  if (/^(https?:|data:|blob:|\.?\/)/.test(n)) {
+    const img = new Image()
+    img.src = n
+    img.alt = ''
+    return img
+  }
+  return RULES.some(([re]) => re.test(n.toLowerCase())) ? weaponIcon(n) : icon('shop')
+}
 
 export function weaponKind(...names) {
   for (const n of names) {

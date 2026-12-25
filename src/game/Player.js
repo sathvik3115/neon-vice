@@ -1,15 +1,18 @@
+import { bonnetSpot } from './move/bonnet.js'
 import * as THREE from 'three'
 import { Body } from './Body.js'
 import { Inventory, WEAPONS, rayCapsule, rayBox, spreadDir } from './Weapons.js'
 import { SURF } from '../world/World.js'
 import { CHAR_SCALE } from './Scale.js'
+import { Mover } from './move/Mover.js'
+import { Entry } from './move/Entry.js'
+import { Overlay } from './move/Overlay.js'
 
 const _dir = new THREE.Vector3(), _start = new THREE.Vector3(), _end = new THREE.Vector3(), _muz = new THREE.Vector3()
 const _c = new THREE.Vector3(), _v = new THREE.Vector3(), _n = new THREE.Vector3()
-const _hit = {}
-const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
+const _eye = new THREE.Vector3()
 
-// The locally controlled avatar: movement, weapons, vehicles, pickups.
+// The locally controlled avatar: weapons, vehicles, pickups. Movement itself lives in move/Mover.js.
 export class LocalPlayer {
   constructor(game, actor) {
     this.game = game
@@ -22,13 +25,36 @@ export class LocalPlayer {
     this.deaths = 0
     this.aimHold = 0
     this.spread = 0
-    this.stepT = 0
     this.respawnT = -1
     this.spectate = null
     this.eliminated = false
     this.carrying = null
+    this.actor.vis.setGround?.((x, z, y) => this.mover._floor(x, z, y))   // deaths fall as ragdolls
     this.exitLock = 0
+    this.mover = new Mover(this)
+    this.entry = new Entry(this, this.mover)
+    this.overlay = new Overlay(game)
+    this._camOpts = { vel: new THREE.Vector3(), eye: null, grounded: true, armed: false, pose: null, above: false }
+    this._carOpts = { vel: new THREE.Vector3(), speed: 0, yaw: 0, quat: null, reverse: false, length: 5, height: 1.5, lookBack: false }
+    this._cmd = { x: 0, z: 0, mag: 0, fwd: 0, side: 0, yaw: 0, pitch: 0, sprint: false, crouch: false, walk: false, jump: false, aiming: false, firing: false, firstPerson: false }
+    this._off = [
+      game.events.on('playerHurt', (e) => this._onHurt(e)),
+      game.events.on('vehicleExploded', ({ vehicle }) => this._onBlast(vehicle)),
+      game.events.on('vehicleImpact', (e) => this._onImpact(e)),
+      game.events.on('matchStop', () => this.dispose()),
+    ]
   }
+
+  dispose() {
+    for (const f of this._off.splice(0)) f()
+    this.overlay.dispose()
+    this.game.cam.release(0)
+    this.game.cam.underwater = 0
+    this.actor.vis.root.visible = true
+  }
+
+  get stamina() { return this.mover.stamina }
+  get breath() { return this.mover.breath }
 
   teleport(x, y, z, yaw = 0) {
     const a = this.actor
@@ -36,6 +62,8 @@ export class LocalPlayer {
     this.body.pos.set(x, y, z)
     this.body.vel.set(0, 0, 0)
     this.body.grounded = false
+    this.entry.phase = null
+    this.mover.reset()
     a.pos.copy(this.body.pos)
     a.yaw = yaw
     this.game.cam.yaw = yaw - Math.PI
@@ -50,77 +78,125 @@ export class LocalPlayer {
   }
 
   update(dt, input) {
-    const g = this.game, a = this.actor
+    const g = this.game, a = this.actor, cam = g.cam
     this.exitLock = Math.max(0, this.exitLock - dt)
-    if (!a.alive) { this._dead(dt, input); return }
-    if (input.pressed.has('enterExit')) this._enterExit()
-    if (a.vehicle) this._drive(dt, input)
-    else this._foot(dt, input)
-    this._pickups()
+    // cutscenes take the controls
+    const cut = cam.cinematicActive
+    if (cut) { input.moveX = input.moveY = 0; input.fire = input.aim = input.jump = input.crouch = false; input.pressed.clear() }
+    if (!a.alive) this._dead(dt, input)
+    else {
+      if (input.pressed.has('camera')) cam.cycle(!!a.vehicle)
+      if (input.pressed.has('enterExit')) this._enterExit()
+      if (a.vehicle) this._drive(dt, input)
+      else this._foot(dt, input)
+      this._pickups()
+    }
+    // the lens is inside the character: do not draw it
+    const hide = !cut && (cam.close && !a.vehicle || (a.vehicle && cam.carView === 'bonnet' && !input.lookBack))
+    if (a.vis.root.visible === hide) a.vis.root.visible = !hide
+    this.overlay.update(cam.underwater)
+    const hud = g._hudState
+    if (hud) { hud.stamina = this.mover.stamina; hud.breath = a.alive && (this.mover.underwater || (this.mover.swimming && this.mover.breath < 0.99)) ? this.mover.breath : null }
   }
 
   _dead(dt, input) {
     const g = this.game
     g.carControl.throttle = 0; g.carControl.steer = 0
+    this.entry.phase = null
+    this.mover.dead(dt)
     let target = this.actor.pos
     if (this.eliminated) {
       const mates = g.playerList().filter(p => p.alive && p !== this.actor && (!this.actor.team || p.team === this.actor.team))
       const any = mates.length ? mates : g.playerList().filter(p => p.alive && p !== this.actor)
       if (any.length) { if (!this.spectate || !this.spectate.alive) this.spectate = any[0]; target = this.spectate.pos }
     }
-    g.cam.update(dt, g.world, input, target, 'foot')
+    const o = this._camOpts
+    o.vel.set(0, 0, 0); o.eye = null; o.armed = false; o.grounded = true
+    o.pose = target === this.actor.pos ? 'down' : null
+    g.cam.update(dt, g.world, input, target, 'foot', o)
+  }
+
+  // big hits knock the player off balance or off their feet
+  _onHurt({ amount, by, cause, died }) {
+    const a = this.actor
+    if (died || !a.alive || a.vehicle || this.entry.active) return
+    if (cause === 'fall' || cause === 'drown') return
+    if (cause === 'car') {
+      _v.copy(by?.vehicle ? by.vehicle.vel : this.body.vel).clampLength(0, 14)
+      if (amount > 45) { _v.multiplyScalar(0.8); _v.y = 3.2; this.mover.ragdoll(_v) } else this.mover.stagger(_v.normalize(), 0.5)
+    } else if (cause !== 'explosion' && amount >= 24) {
+      if (by?.pos) _v.subVectors(a.pos, by.pos).setY(0).normalize(); else _v.set(-Math.sin(a.yaw), 0, -Math.cos(a.yaw))
+      this.mover.stagger(_v, 0.4)
+    }
+  }
+
+  _onBlast(car) {
+    const a = this.actor, d = car.pos.distanceTo(a.pos)
+    _v.subVectors(car.pos, this.game.cam.camera.position).normalize()
+    if (d < 45) this.game.cam.impulse(_v, 1.6 * (1 - d / 45))
+    if (!a.alive || a.vehicle || d > 8.5) return
+    this.entry.cancel()
+    _v.subVectors(a.pos, car.pos).setY(0).normalize().multiplyScalar(11 * (1 - d / 11)); _v.y = 6.5 * (1 - d / 12)
+    this.mover.ragdoll(_v)
+  }
+
+  _onImpact({ vehicle, point, normal, impact }) {
+    const a = this.actor
+    if (vehicle === a.vehicle) { this.game.cam.impulse(normal, Math.min(1, impact / 18)); return }
+    const d = point.distanceTo(a.pos)
+    if (d < 14) this.game.cam.impulse(_v.subVectors(point, a.pos).normalize(), Math.min(0.5, impact / 30) * (1 - d / 14))
   }
 
   _foot(dt, input) {
-    const g = this.game, a = this.actor, b = this.body, cam = g.cam, inv = this.inv
+    const g = this.game, a = this.actor, b = this.body, cam = g.cam, inv = this.inv, m = this.mover
     const w = inv.def
     // weapon selection
     if (input.pressed.has('nextWeapon')) inv.cycle(1)
     if (input.pressed.has('prevWeapon')) inv.cycle(-1)
     for (let s = 1; s <= 5; s++) if (input.pressed.has('slot' + s)) inv.selectSlot(s - 1)
-    a.weapon = w.model
+    const armed = m.armed
+    a.weapon = m.swimming || m.scripted ? null : w.model
 
-    const firing = input.fire && inv.reloading <= 0
-    if (firing || input.aim) this.aimHold = w.melee ? 0.25 : 0.7
+    const firing = armed && input.fire && inv.reloading <= 0
+    if (firing || (armed && input.aim)) this.aimHold = w.melee ? 0.25 : 0.7
     else this.aimHold = Math.max(0, this.aimHold - dt)
-    const aiming = (input.aim || this.aimHold > 0) && !w.melee
-    const mode = input.aim && !w.melee ? 'aim' : 'foot'
-    cam.update(dt, g.world, input, b.pos, mode)
+    const aiming = armed && (input.aim || this.aimHold > 0) && !w.melee
+    const mode = aiming && input.aim ? 'aim' : 'foot'
+    cam.look(dt, input, mode)
 
-    const h = cam.viewYaw
-    const fx = Math.sin(h), fz = Math.cos(h)
-    const rx = -fz, rz = fx
-    let wx = fx * input.moveY + rx * input.moveX, wz = fz * input.moveY + rz * input.moveX
-    const mag = Math.min(1, Math.hypot(wx, wz))
-    a.crouch = input.crouch && b.grounded
-    const sprint = input.sprint && !aiming && input.moveY > 0.3 && !a.crouch
-    const speed = a.crouch ? 1.9 : aiming ? 2.7 : sprint ? 7.3 : 4.5
-    if (mag > 0.01) { wx *= speed; wz *= speed }
-    const ready = g.world.ready(b.pos.x, b.pos.z, 28)
-    if (ready) {
-      const landed = b.step(g.world, dt, wx, wz, input.pressed.has('jump') || (input.jump && g.input.touch?.active && b.grounded))
-      if (landed > 13) { g.hurtLocal((landed - 13) * 7.5, null, null, 'legs', 'fall'); g.audio?.play('land', { volume: 1 }) } else if (landed > 3) g.audio?.play('land', { volume: 0.5 })
-    }
-    a.pos.copy(b.pos)
-    a.vel.copy(b.vel)
-    a.grounded = b.grounded || b.swimming
-
-    if (aiming || firing) a.yaw += angDiff(h, a.yaw) * Math.min(1, dt * 18)
-    else if (mag > 0.05) a.yaw += angDiff(Math.atan2(wx, wz), a.yaw) * Math.min(1, dt * 11)
+    // what the player asks for, in world space
+    const c = this._cmd, h = cam.viewYaw
+    const fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx
+    const wx = fx * input.moveY + rx * input.moveX, wz = fz * input.moveY + rz * input.moveX
+    c.mag = Math.min(1, Math.hypot(wx, wz))
+    if (c.mag > 0.01) { const l = Math.hypot(wx, wz); c.x = wx / l; c.z = wz / l } else { c.x = c.z = 0; c.mag = 0 }
+    c.fwd = input.moveY; c.side = input.moveX
+    c.yaw = h; c.pitch = cam.pitch
+    c.sprint = input.sprint; c.crouch = input.crouch; c.walk = !!input.walk; c.jump = input.jump || input.pressed.has('jump')
+    c.aiming = aiming; c.firing = firing || (armed && this.aimHold > 0 && w.melee); c.firstPerson = cam.firstPerson
     a.aiming = aiming
     a.aimPitch = -cam.pitch + 0.1
+    if (this.entry.active) this.entry.update(dt, c); else m.update(dt, c)
+    if (a.vehicle) { this._drive(dt, input); return }
 
-    // footsteps
-    const hs = Math.hypot(b.vel.x, b.vel.z)
-    if (b.grounded && hs > 1) {
-      this.stepT -= dt * (hs / 4.5)
-      if (this.stepT <= 0) {
-        this.stepT = 0.36
-        const gr = g.world.ground(b.pos.x, b.pos.z, b.pos.y + 0.5, 1.5, _hit)
-        g.audio?.play('step', { surf: gr ? gr.surf : 0, volume: 0.35 + Math.min(0.4, hs * 0.05) })
-      }
+    // the camera follows once the body has moved
+    const o = this._camOpts, s = m.state
+    o.vel.copy(b.vel).setY(0)
+    if (s === 'over' || s === 'enter') o.vel.clampLength(0, 3)
+    o.grounded = a.grounded
+    o.armed = aiming && !input.aim
+    if (s !== 'over') o.above = s === 'hang' && Math.cos(g.cam.viewYaw - a.yaw) < 0.2   // the camera stands on top of the wall
+    o.pose = s === 'swim' ? (m.underwater ? 'dive' : 'swim') : s === 'hang' || (s === 'over' && o.above) ? 'hang' : s === 'climb' ? 'climb' : s === 'ragdoll' ? 'down' : a.crouch || s === 'slide' || s === 'roll' ? 'low' : null
+    o.eye = null
+    // rolling heads make poor cameras: tumbles are watched from outside
+    if (cam.firstPerson && s !== 'ragdoll' && s !== 'roll' && s !== 'getup') {
+      const v = a.vis
+      v.boneWorld('head', _eye).sub(v.root.position)
+      const f = 0.13
+      this._eyeY = this._eyeY === undefined ? _eye.y : this._eyeY + (_eye.y - this._eyeY) * Math.min(1, dt * 14)
+      o.eye = _eye.set(b.pos.x + _eye.x * 0.4 + fx * f, a.pos.y + this._eyeY + 0.03, b.pos.z + _eye.z * 0.4 + fz * f)
     }
-    if (b.swimming && Math.random() < dt * 3) g.fx.splash(_v.set(b.pos.x, 0, b.pos.z))
+    cam.update(dt, g.world, input, a.pos, mode, o)
 
     // weapons
     inv.cooldown = Math.max(0, inv.cooldown - dt)
@@ -128,7 +204,7 @@ export class LocalPlayer {
     if (inv.reloading > 0) {
       inv.reloading -= dt
       if (inv.reloading <= 0) inv.finishReload()
-    } else {
+    } else if (armed) {
       if (input.pressed.has('reload') && inv.canReload()) this._reload()
       if (input.fire && inv.cooldown <= 0 && (w.auto || input.pressed.has('fireEdge') || !this._wasFire)) {
         if (w.melee) this._melee(w)
@@ -229,47 +305,21 @@ export class LocalPlayer {
   }
 
   _enterExit() {
-    const g = this.game, a = this.actor
+    const g = this.game, a = this.actor, m = this.mover
     if (this.exitLock > 0) return
-    if (a.vehicle) {
-      const car = a.vehicle
-      car.exitPoint(a.seat, _v)
-      // other side if the door is blocked
-      _c.set(car.pos.x, car.pos.y + 1, car.pos.z)
-      _dir.subVectors(_v, _c); const len = _dir.length(); _dir.multiplyScalar(1 / len)
-      if (g.world.raycast(_c, _dir, len + 0.3, _hit)) car.exitPoint(a.seat + 1, _v)
-      const sp = Math.abs(car.speed)
-      car.removeOccupant(a)
-      this.teleportKeepCam(_v.x, _v.y + 0.2, _v.z, car.yaw)
-      this.body.vel.copy(car.vel).multiplyScalar(0.6)
-      if (sp > 9) g.hurtLocal((sp - 9) * 3, null, null, 'legs', 'fall')
-      g.audio?.play('door', { pos: car.pos })
-      g.net?.sendExit(car)
-      g.onExitVehicle?.(car)
-      this.exitLock = 0.4
-      return
-    }
+    if (this.entry.active) { if (this.entry.phase === 'walk') this.entry.cancel(); return }
+    if (a.vehicle) { this.entry.leave(); return }
+    if (m.state !== 'ground' && m.state !== 'slide') return
     const car = g.vehicles.nearest(a.pos, 3)
-    if (!car) return
-    let seat = 0
-    if (car.driver) {
-      if (car.driver.isPlayer && car.driver.team === a.team && a.team) seat = car.freeSeat()
-      else return
-      if (seat < 0) return
-    }
-    car.enter(a, seat)
-    if (seat === 0) car.owner = g.net?.id ?? null
-    g.audio?.play('door', { pos: car.pos })
-    g.net?.sendEnter(car, seat)
-    g.onEnterVehicle?.(car)
-    this.exitLock = 0.4
-    this.inv.reloading = 0
+    if (car) this.entry.start(car)
   }
 
   teleportKeepCam(x, y, z, yaw) {
     this.body.pos.set(x, y, z)
     this.body.vel.set(0, 0, 0)
     this.body.grounded = false
+    this.entry.phase = null
+    this.mover.settle()
     this.actor.pos.copy(this.body.pos)
     this.actor.yaw = yaw
     this.actor.vis.snap()
@@ -282,7 +332,7 @@ export class LocalPlayer {
       ctl.throttle = input.moveY
       ctl.steer = -input.moveX
       ctl.handbrake = input.jump
-      if (input.pressed.has('horn')) g.audio?.play('horn', { pos: car.pos })
+      if (input.pressed.has('horn')) { g.audio?.play('horn', { pos: car.pos }); g.sysSend('core', { k: 'horn', v: car.id }); g.events.emit('horn', { vehicle: car, by: a }) }
       if (car.beacon && input.pressed.has('lights')) car.sirenOn = !car.sirenOn
       if (input.pressed.has('radio')) g.audio?.radio?.next()
     }
@@ -290,7 +340,11 @@ export class LocalPlayer {
     a.vel.copy(car.vel)
     this.body.pos.copy(car.pos)
     a.yaw = car.yaw
-    g.cam.update(dt, g.world, input, car.pos, 'car', { speed: Math.abs(car.speed), yaw: car.yaw, reverse: car.speed < -1, length: car.def.length, height: car.def.height, lookBack: input.lookBack })
+    const o = this._carOpts
+    o.vel.copy(car.vel); o.speed = Math.abs(car.speed); o.yaw = car.yaw; o.quat = car.quat; o.reverse = car.speed < -1
+    o.length = car.def.length; o.height = car.def.height; o.lookBack = input.lookBack
+    o.lens = g.cam.carView === 'bonnet' ? bonnetSpot(car) : null
+    g.cam.update(dt, g.world, input, car.pos, 'car', o)
     if (car.wrecked || car.sunk) { this.exitLock = 0; this._enterExit() }
   }
 

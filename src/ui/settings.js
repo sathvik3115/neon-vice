@@ -3,6 +3,10 @@ import { clamp } from './dom.js'
 
 const KEY = 'nv.settings'
 export const QUALITIES = ['auto', 'low', 'medium', 'high']
+export const DIFFICULTIES = ['relaxed', 'normal', 'hard']
+export const DENSITIES = ['low', 'normal', 'high']
+const CHOICES = { quality: QUALITIES, difficulty: DIFFICULTIES, traffic: DENSITIES, pedestrians: DENSITIES, lang: ['en', 'nl'] }
+const FLAGS = ['invertY', 'cameraShake', 'subtitles']
 export const RANGES = {
   sensitivity: [0.2, 3, 0.05],
   fov: [55, 100, 1],
@@ -14,13 +18,14 @@ export const RANGES = {
 const defaults = () => ({
   quality: 'auto', sensitivity: 1, invertY: false, fov: 70,
   master: 0.8, sfx: 0.9, music: 0.6, lang: detectLang(), name: '',
+  difficulty: 'normal', traffic: 'normal', pedestrians: 'normal', cameraShake: true, subtitles: true, character: '',
 })
 
 function valid(key, v, fallback) {
   if (RANGES[key]) return Number.isFinite(v) ? clamp(v, RANGES[key][0], RANGES[key][1]) : fallback
-  if (key === 'quality') return QUALITIES.includes(v) ? v : fallback
-  if (key === 'lang') return v === 'en' || v === 'nl' ? v : fallback
-  if (key === 'invertY') return !!v
+  if (CHOICES[key]) return CHOICES[key].includes(v) ? v : fallback
+  if (FLAGS.includes(key)) return !!v
+  if (key === 'character') return typeof v === 'string' ? v.slice(0, 40) : fallback
   if (key === 'name') return typeof v === 'string' ? v.slice(0, 16) : fallback
   return v
 }

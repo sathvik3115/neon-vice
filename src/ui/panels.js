@@ -1,6 +1,6 @@
 import { h, clear } from './dom.js'
 import { LANGS } from './i18n.js'
-import { QUALITIES, RANGES } from './settings.js'
+import { QUALITIES, DIFFICULTIES, DENSITIES, RANGES } from './settings.js'
 
 function segmented(options, value, onPick, label) {
   const el = h('div.seg', { role: 'radiogroup', aria: label })
@@ -40,22 +40,31 @@ export function settingsPanel(ui) {
     return row(labelKey, h('div.sl', null, input, out))
   }
 
+  const pick = (key, options) => row('settings.' + key, segmented(options, s.get(key), (v) => s.set(key, v), 'settings.' + key))
+  const choice = (key, ids, prefix) => pick(key, ids.map((id) => ({ id, key: prefix + id })))
+  const flag = (key) => pick(key, [{ id: false, key: 'common.off' }, { id: true, key: 'common.on' }])
   const group = (id, ...rows) => h('section.setgrp', null, h('h3', { t: 'settings.group.' + id }), rows)
   el.append(
     h('div.setcol', null,
       group('video',
-        row('settings.quality', segmented(QUALITIES.map((q) => ({ id: q, key: 'settings.quality.' + q })), s.get('quality'), (v) => s.set('quality', v), 'settings.quality')),
+        choice('quality', QUALITIES, 'settings.quality.'),
         slider('fov', 'settings.fov', (v) => v + '°')),
       group('input',
         slider('sensitivity', 'settings.sensitivity', (v) => v.toFixed(2)),
-        row('settings.invertY', segmented([{ id: false, key: 'common.off' }, { id: true, key: 'common.on' }], s.get('invertY'), (v) => s.set('invertY', v), 'settings.invertY')))),
+        flag('invertY'), flag('cameraShake'))),
     h('div.setcol', null,
       group('audio',
         slider('master', 'settings.master', pct),
         slider('sfx', 'settings.sfx', pct),
         slider('music', 'settings.music', pct)),
       group('general',
-        row('settings.lang', segmented(LANGS, s.get('lang'), (v) => s.set('lang', v), 'settings.lang')))),
+        pick('lang', LANGS), flag('subtitles'))),
+    h('div.setwide', null,
+      group('game',
+        h('div.settrio', null,
+          choice('difficulty', DIFFICULTIES, 'settings.difficulty.'),
+          choice('traffic', DENSITIES, 'settings.density.'),
+          choice('pedestrians', DENSITIES, 'settings.density.')))),
   )
   return { el }
 }
@@ -71,7 +80,7 @@ export const KEYBOARD_HELP = [
     ['controls.sprint', ['@shift']],
     ['controls.crouch', ['C']],
     ['controls.reload', ['R']],
-    ['controls.switchWeapon', ['@wheel', '1-9']],
+    ['controls.switchWeapon', ['Q', '1-5']],
   ]],
   ['controls.driving', [
     ['controls.accelerate', ['W']],
@@ -79,11 +88,15 @@ export const KEYBOARD_HELP = [
     ['controls.steer', ['A', 'D']],
     ['controls.handbrake', ['@space']],
     ['controls.horn', ['H']],
+    ['controls.lights', ['G']],
+    ['controls.radio', ['X']],
     ['controls.enterExit', ['F']],
   ]],
   ['controls.general', [
     ['controls.interact', ['E']],
     ['controls.map', ['M']],
+    ['controls.camera', ['V']],
+    ['controls.lookBack', ['B']],
     ['controls.scoreboard', ['@tab']],
     ['controls.chat', ['T', '@enter']],
     ['controls.pause', ['@esc']],

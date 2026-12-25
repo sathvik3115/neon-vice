@@ -14,6 +14,13 @@ Read this before adding anything. Several sessions work in this checkout at once
   --ignore-gpu-blocklist`). One GPU browser at a time runs well on this machine: keep runs short, always close.
   Frame rates measured here are not reliable (other heavy programs run on this machine); judge cost with
   `performance.now()` around your own update instead.
+- Memory is tight. This machine has 15 GB and its out-of-memory daemon has killed the whole app (and every
+  session with it) twice when many builders tested at once. So: run at most one headless browser at a time, close
+  it as soon as you have your screenshots or numbers (within a minute or two), stop your dev server when you are
+  not testing, never leave either running while you read or edit, run at most one helper subagent at a time, and
+  check `free -m` first: if "available" is under 2500, wait a minute before launching a browser.
+- Keep a short running note of what is finished and what is next in `tools/preview/out/<your-name>-progress.md`,
+  so an interrupted session can pick up without redoing work.
 - Quick start for tests: `/?solo=freeroam&pos=676,1000&hour=22&god=1` goes straight into a match.
   `window.__nv = { game, ui, input, net }`.
 - Never open, list or read anything under `~/Documents/personal/redline-rush*`.

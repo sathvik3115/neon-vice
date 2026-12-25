@@ -1,9 +1,10 @@
-import { h, svg, clear, clamp, fmtTime, tx } from './dom.js'
+import { h, svg, clear, clamp, fmtTime, tx, money } from './dom.js'
 import { t, getLang } from './i18n.js'
 import { icon, weaponIcon } from './icons.js'
 
 const GAUGE = 2 * Math.PI * 52 * 0.7
 const TOP_SPEED = 220
+const VOICES = ['#7ff0ff', '#ff9fd0', '#ffd96b', '#9dffbd', '#ffb387', '#cdb8ff']
 const FLASH = [{ opacity: 0.1 }, { opacity: 1 }, { opacity: 0.1 }, { opacity: 1 }]
 
 function bar(kind, ic) {
@@ -11,6 +12,18 @@ function bar(kind, ic) {
   const val = h('b')
   return { fill, val, el: h('div.bar.' + kind, null, icon(ic), h('div.track', null, fill), val) }
 }
+
+// '[E] Open the door' and 'E  Open the door' both show E as a key cap; touch layouts hide the cap.
+function keyLine(el, text) {
+  clear(el)
+  const m = /^([^\s[]\S{0,8}(?: \S{1,9})?)\s{2,}(\S.*)$/.exec(text)
+  const parts = m ? ['[' + m[1] + ']', m[2]] : text.split(/(\[[^\]]{1,12}\])/)
+  for (const part of parts) {
+    if (part.trim()) el.append(/^\[.+\]$/.test(part) ? h('kbd', null, part.slice(1, -1)) : h('span', null, part.trim()))
+  }
+}
+
+const lampOf = (ic) => h('i.lampi', { hidden: true }, icon(ic))
 
 export class Hud {
   constructor(ui) {
@@ -31,14 +44,17 @@ export class Hud {
     this.objFill = h('i')
     this.objBar = h('div.obar', null, this.objFill)
     this.objNote = h('em')
-    this.obj = h('div.obj', { hidden: true }, h('div.ohead', null, this.objTitle, this.objTimer), this.objText, this.objBar, this.objNote)
+    this.objList = h('ul.checks', { hidden: true })
+    this.checks = []
+    this.obj = h('div.obj', { hidden: true }, h('div.ohead', null, this.objTitle, this.objTimer), this.objText, this.objList, this.objBar, this.objNote)
     this.toasts = h('div.toasts', { 'aria-live': 'polite' })
 
     this.cash = h('div.cash')
     this.cashDelta = h('div.cashd')
     this.clock = h('div.clock')
     this.stars = h('div.stars', { hidden: true })
-    this.starEls = [0, 1, 2, 3, 4].map(() => icon('star'))
+    this.weather = h('div.wx', { role: 'img', hidden: true })
+    this.starEls = [0, 1, 2, 3, 4, 5].map(() => icon('star'))
     this.stars.append(...this.starEls)
     this.feed = h('div.feed')
 
@@ -48,6 +64,10 @@ export class Hud {
 
     this.hp = bar('hp', 'heart')
     this.armor = bar('ar', 'armor')
+    this.air = bar('air', 'bubbles')
+    this.air.el.hidden = true
+    this.stamFill = h('i')
+    this.stam = h('div.stam', null, this.stamFill)
     this.zone = h('div.zone')
     this.chatLog = h('div.chatlog')
     this.chatIn = h('input.chatin', {
@@ -70,26 +90,40 @@ export class Hud {
     this.vname = h('div.vname')
     this.radio = h('span')
     this.radioRow = h('div.radio', null, icon('radio'), this.radio)
+    this.gear = h('div.gear', { hidden: true })
+    this.vHealth = bar('vh', 'engine')
+    this.vFuel = bar('vf', 'fuel')
+    this.lights = lampOf('lamp')
+    this.siren = lampOf('siren')
+    this.vstat = h('div.vstat', { hidden: true }, this.siren, this.lights, this.vHealth.el, this.vFuel.el)
     this.speedo = h('div.speedo', { hidden: true },
-      h('div.vinfo', null, this.vname, this.radioRow),
-      h('div.dial', null, this.gauge, h('div.dnum', null, this.speed, h('small', { t: 'hud.kmh' }))))
+      h('div.vinfo', null, this.vname, this.radioRow, this.vstat),
+      h('div.dial', null, this.gauge, h('div.dnum', null, this.speed, h('small', { t: 'hud.kmh' })), this.gear))
 
     this.prompt = h('div.prompt', { hidden: true })
+    this.hint = h('div.hint', { hidden: true })
+    this.sub = h('div.subt', { hidden: true, 'aria-live': 'polite' })
+    this.subNext = null
+    this.low = h('div.lc', null, this.sub, this.prompt, this.hint)
+    this.black = h('div.black')
+    this.cinema = false
+    this.dark = false
     this.bannerBox = h('div.banners')
 
     this.el = h('div.hud', null,
       this.vig, this.dmg, this.cross, this.hit,
-      h('div.tl', null, this.obj, this.toasts),
+      this.tl = h('div.tl', null, this.obj, this.toasts),
       this.teams,
-      h('div.tr', null, h('div.money', null, this.cash, this.cashDelta), h('div.sub1', null, this.stars, this.clock), this.feed),
+      h('div.tr', null, h('div.money', null, this.cash, this.cashDelta), h('div.sub1', null, this.stars, this.weather, this.clock), this.feed),
       this.chatBox,
-      h('div.bl', null, ui.minimap.el, h('div.vitals', null, this.zone, this.armor.el, this.hp.el)),
+      h('div.bl', null, ui.minimap.el, h('div.vitals', null, this.zone, this.air.el, this.armor.el, this.hp.el, this.stam)),
       h('div.br', null, this.weapon, this.speedo),
-      this.zflash, this.prompt, this.bannerBox)
+      this.zflash, this.bannerBox,
+      h('div.bars', null, h('i'), h('i')), this.black, this.low)
 
     window.addEventListener('keydown', (e) => {
       if (this.chatOpen || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
-      if (ui.screen !== 'game' || ui.bigMap.isOpen || !ui.lobby) return
+      if (ui.screen !== 'game' || ui.bigMap.isOpen || ui.nav.active || !ui.lobby) return
       if (e.target instanceof HTMLInputElement) return
       if (e.key === 'Enter' || e.key === 't' || e.key === 'T') {
         e.preventDefault()
@@ -131,9 +165,10 @@ export class Hud {
     if (this._ch('cash', cash)) {
       this.cash.textContent = this._money(cash)
       if (old !== undefined) this._cashDelta(cash - old)
+      this.ui.menuPanel.follow(cash)
     }
 
-    const wanted = clamp(s.wanted | 0, 0, 5)
+    const wanted = clamp(s.wanted | 0, 0, 6)
     const oldW = c.wanted
     if (this._ch('wanted', wanted)) {
       this.stars.hidden = wanted === 0
@@ -142,12 +177,17 @@ export class Hud {
         if (i < wanted && i >= (oldW || 0)) el.animate(FLASH, { duration: 450, iterations: 3 })
       })
     }
-    if (this._ch('clock', s.clock)) this.clock.textContent = s.clock || ''
+    if (this._ch('clock', s.clock)) { this.clock.textContent = s.clock || ''; this.ui.phone.setClock(s.clock) }
+    this._weather(s)
+    this._body(s)
     if (this._ch('zone', s.zone)) this.zone.textContent = s.zone || ''
 
     this._weapon(s.weapon)
     this._vehicle(s)
-    if (this._ch('prompt', s.prompt)) this._prompt(s.prompt)
+    if (this._ch('prompt', s.prompt)) this._line(this.prompt, s.prompt)
+    if (this._ch('hint', s.hint)) this._line(this.hint, s.hint)
+    const gps = Number.isFinite(s.gps) ? (s.gps < 1000 ? Math.round(s.gps / 10) * 10 : Math.round(s.gps / 100) * 100) : null
+    if (this._ch('gps', gps)) this._gps(gps)
     this._objective(s.objective)
     this._teams(s.teams)
 
@@ -161,9 +201,46 @@ export class Hud {
     }
   }
 
-  _money(v) {
-    return (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(getLang() === 'nl' ? 'nl-NL' : 'en-GB')
+  _weather(s) {
+    const hour = parseInt(s.clock, 10)
+    const night = s.weather === 'clear' && (hour >= 20 || hour < 6)
+    const wx = s.weather ? (night ? 'night' : s.weather) : null
+    if (!this._ch('wx', wx)) return
+    this.weather.hidden = !wx
+    clear(this.weather)
+    if (!wx) return
+    this.weather.append(icon('wx-' + wx))
+    this.weather.setAttribute('aria-label', t('hud.weather.' + s.weather))
   }
+
+  _body(s) {
+    const st = Number.isFinite(s.stamina) ? Math.round(clamp(s.stamina, 0, 1) * 100) : 100
+    if (this._ch('stam', st)) {
+      this.stam.classList.toggle('nv-on', st < 100)
+      this.stam.classList.toggle('nv-low', st <= 20)
+      this.stamFill.style.transform = `scaleX(${st / 100})`
+    }
+    const air = Number.isFinite(s.breath) ? Math.round(clamp(s.breath, 0, 1) * 100) : null
+    if (this._ch('air', air)) {
+      this.air.el.hidden = air === null
+      this.ui.root.classList.toggle('nv-under', air !== null)
+      if (air !== null) this._fill(this.air, air, 30)
+    }
+  }
+
+  _fill(b, pct, low) {
+    b.fill.style.transform = `scaleX(${pct / 100})`
+    b.val.textContent = pct
+    b.el.classList.toggle('nv-low', pct <= low)
+  }
+
+  _gps(m) {
+    const el = this.ui.minimap
+    el.gpsEl.hidden = m === null
+    if (m !== null) el.gps.textContent = m < 1000 ? m + ' m' : (m / 1000).toLocaleString(getLang() === 'nl' ? 'nl-NL' : 'en-GB', { minimumFractionDigits: 1 }) + ' km'
+  }
+
+  _money(v) { return money(v) }
 
   _cashDelta(d) {
     this.cashDelta.textContent = (d > 0 ? '+' : '') + this._money(d)
@@ -216,27 +293,134 @@ export class Hud {
         this.radio.textContent = radio
       } else tx(this.radio, 'hud.radioOff')
     }
+    this._dash(s.vehicle)
   }
 
-  // '[E] Open the door' renders E as a key cap; touch layouts hide the cap.
-  _prompt(p) {
-    this.prompt.hidden = !p
-    if (!p) return
-    clear(this.prompt)
-    for (const part of String(p).split(/(\[[^\]]{1,8}\])/)) {
-      if (!part.trim()) continue
-      this.prompt.append(/^\[.+\]$/.test(part) ? h('kbd', null, part.slice(1, -1)) : h('span', null, part.trim()))
+  _dash(d) {
+    if (this._ch('dash', !!d)) this.vstat.hidden = !d
+    const gear = d && d.gear !== undefined && d.gear !== null ? d.gear : null
+    if (this._ch('gear', gear)) {
+      this.gear.hidden = gear === null
+      this.gear.textContent = gear === 0 ? 'N' : gear === -1 ? 'R' : gear ?? ''
     }
+    if (!d) return
+    const hp = Number.isFinite(d.health) ? Math.round(clamp(d.health, 0, 1) * 100) : null
+    if (this._ch('vhp', hp)) { this.vHealth.el.hidden = hp === null; if (hp !== null) this._fill(this.vHealth, hp, 25) }
+    const fuel = Number.isFinite(d.fuel) ? Math.round(clamp(d.fuel, 0, 1) * 100) : null
+    if (this._ch('vfuel', fuel)) { this.vFuel.el.hidden = fuel === null; if (fuel !== null) this._fill(this.vFuel, fuel, 15) }
+    if (this._ch('lights', d.lights)) { this.lights.hidden = d.lights == null; this.lights.classList.toggle('nv-on', !!d.lights) }
+    if (this._ch('siren', d.siren)) { this.siren.hidden = d.siren == null; this.siren.classList.toggle('nv-on', !!d.siren) }
+  }
+
+  _line(el, text) {
+    el.hidden = !text
+    if (text) keyLine(el, String(text))
+  }
+
+  // Compares in place so an unchanged list costs nothing.
+  _checks(list) {
+    const n = list ? list.length : 0
+    const old = this.checks
+    let same = old.length === n
+    for (let i = 0; same && i < n; i++) same = old[i].text === list[i].text && old[i].done === !!list[i].done
+    if (same) return
+    clear(this.objList)
+    this.objList.hidden = !n
+    this.ui.root.classList.toggle('nv-listed', n > 0)
+    for (let i = 0; i < n; i++) {
+      const done = !!list[i].done
+      const el = h('li' + (done ? '.done' : ''), null, h('i', null, done && icon('check')), h('span', null, list[i].text))
+      if (done && old[i] && old[i].text === list[i].text && !old[i].done) el.animate(FLASH, { duration: 450, iterations: 2 })
+      this.objList.append(el)
+    }
+    this.checks = list ? list.map((c) => ({ text: c.text, done: !!c.done })) : []
+  }
+
+  // One line on screen and one waiting; a newer line replaces the waiting one.
+  subtitle(speaker, text, seconds) {
+    if (!text || !this.ui.settings.get('subtitles')) return
+    const line = { speaker, text: String(text), s: seconds > 0 ? seconds : clamp(String(text).length * 0.06, 2, 8) }
+    if (this._subT) this.subNext = line
+    else this._say(line)
+  }
+
+  _say(l) {
+    clear(this.sub)
+    this._subT = 0
+    this.sub.hidden = !l
+    this.ui.root.classList.toggle('nv-talking', !!l)
+    if (!l) return
+    if (l.speaker) {
+      let n = 0
+      for (const c of String(l.speaker)) n = (n * 31 + c.charCodeAt(0)) >>> 0
+      this.sub.append(h('b', { style: 'color:' + VOICES[n % VOICES.length] }, l.speaker))
+    }
+    this.sub.append(h('span', null, l.text))
+    this._subT = setTimeout(() => {
+      const next = this.subNext
+      this.subNext = null
+      this._say(next)
+    }, l.s * 1000)
+  }
+
+  clearSubtitle() {
+    clearTimeout(this._subT)
+    this.subNext = null
+    this._say(null)
+  }
+
+  // Resolves when the fade is done, or at once when a newer fade replaces it.
+  fade(toBlack, seconds = 0.5) {
+    this._fadeDone?.()
+    const from = getComputedStyle(this.black).opacity
+    const to = toBlack ? 1 : 0
+    this.dark = !!toBlack
+    this.ui.root.classList.toggle('nv-dark', this.dark)
+    this.ui.touch.refresh()
+    this.black.getAnimations().forEach((a) => a.cancel())
+    this.black.style.opacity = to
+    const ms = Math.max(0, seconds) * 1000
+    if (!ms || +from === to) return Promise.resolve()
+    const anim = this.black.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease-in-out' })
+    return new Promise((res) => {
+      const id = setTimeout(() => { anim.cancel(); this._fadeDone?.() }, ms)
+      this._fadeDone = () => {
+        clearTimeout(id)
+        this._fadeDone = null
+        res()
+      }
+    })
+  }
+
+  letterbox(on) {
+    this.cinema = !!on
+    this.ui.root.classList.toggle('nv-cinema', this.cinema)
+    if (this.cinema) this.closeChat()
+    this.ui.touch.refresh()
+  }
+
+  // Leaving the match must never leave the player behind a black screen.
+  resetCinema() {
+    this.fade(false, 0)
+    this.letterbox(false)
+    this.clearSubtitle()
+  }
+
+  // On touch the toasts join the lower-centre stack so nothing lands under a thumb.
+  setTouch(on) {
+    if (this._ch('touch', !!on)) (on ? this.low : this.tl)[on ? 'prepend' : 'append'](this.toasts)
   }
 
   _objective(o) {
     if (this._ch('obj', !!o)) {
       this.obj.hidden = !o
+      if (!o) this._checks(null)
       if (o) this.obj.animate([{ opacity: 0, transform: 'translateX(-1.5em)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' })
     }
     if (!o) return
     if (this._ch('otitle', o.title)) this.objTitle.textContent = o.title || ''
     if (this._ch('otext', o.text)) this.objText.textContent = o.text || ''
+    this._checks(o.checklist)
     const isNum = typeof o.progress === 'number'
     const p = isNum ? Math.round(clamp(o.progress, 0, 1) * 200) / 200 : null
     if (this._ch('oprog', p)) {
@@ -282,14 +466,21 @@ export class Hud {
     for (const b of [this.tA, this.tB]) { b.max = 0; clear(b.pips); delete this.c['tl' + b.id] }
   }
 
-  notify(text, kind = 'info') {
-    const el = h('div.toast.k-' + kind, null, h('span', null, text))
+  notify(text, kind = 'info') { this._toast(h('div.toast.k-' + kind, null, h('span', null, text)), 4200) }
+
+  sms(from, text) {
+    this._toast(h('div.toast.sms', null, icon('brick'), h('div', null, h('b', null, from), h('span', null, text))), 7000)
+  }
+
+  clearSms() { for (const el of this.toasts.querySelectorAll('.nv-sms')) el.remove() }
+
+  _toast(el, ms) {
     this.toasts.append(el)
     while (this.toasts.childElementCount > 4) this.toasts.firstChild.remove()
     setTimeout(() => {
       el.classList.add('nv-out')
       setTimeout(() => el.remove(), 350)
-    }, 4200)
+    }, ms)
   }
 
   banner(title, subtitle, kind = 'mission') {
@@ -396,6 +587,8 @@ export class Hud {
 
   relang() {
     if (this.c.cash !== undefined) this.cash.textContent = this._money(this.c.cash)
+    if (this.c.gps !== undefined) this._gps(this.c.gps)
+    this.c.wx = undefined
   }
 }
 

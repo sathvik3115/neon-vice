@@ -8,7 +8,7 @@ export class TouchControls {
     this.ui = ui
     this.state = { moveX: 0, moveY: 0, lookDX: 0, lookDY: 0, fire: false, aim: false, jump: false, sprint: false, crouch: false }
     this._pressed = new Set()
-    this._ctx = { onFoot: true, inVehicle: false, canEnter: false, canInteract: false }
+    this._ctx = { onFoot: true, inVehicle: false, canEnter: false, canInteract: false, phone: false }
     this._look = new Map()
     this._stick = null
     this._gas = false
@@ -35,12 +35,14 @@ export class TouchControls {
     const map = this._shot(h('button.tmap', { type: 'button', aria: 'touch.map', tabindex: -1 }), 'map')
     this.chatBtn = this._tap(mk('tchat', 'chat', 'chat'), () => ui.hud.openChat())
 
+    this.phoneBtn = this._shot(mk('tphone', 'brick', 'phone'), 'phone')
+
     this.scoreBtn = this._tap(h('button.tscore', { type: 'button', aria: 'score.title', tabindex: -1 }), () => ui.scoreboard.show())
 
     this.el = h('div.touch', { hidden: true }, this.base,
       h('div.tfoot', null, aim, crouch, jump, reload, swap),
       h('div.tcar', null, gas, brake, hand, horn),
-      fire, h('div.pills', null, this.useBtn, this.enterBtn), map, this.scoreBtn, this.chatBtn, pause)
+      fire, h('div.pills', null, this.useBtn, this.enterBtn), map, this.scoreBtn, this.chatBtn, this.phoneBtn, pause)
     this.rotateEl = h('div.rotate', { hidden: true }, h('div', null, icon('phone')), h('h2', { t: 'touch.rotate' }), h('p', { t: 'touch.rotateHint' }))
 
     this.el.addEventListener('pointerdown', (e) => this._down(e))
@@ -66,13 +68,14 @@ export class TouchControls {
 
   setContext(c, force) {
     const p = this._ctx
-    const n = { onFoot: !!c.onFoot, inVehicle: !!c.inVehicle, canEnter: !!c.canEnter, canInteract: !!c.canInteract }
-    if (!force && n.onFoot === p.onFoot && n.inVehicle === p.inVehicle && n.canEnter === p.canEnter && n.canInteract === p.canInteract) return
+    const n = { onFoot: !!c.onFoot, inVehicle: !!c.inVehicle, canEnter: !!c.canEnter, canInteract: !!c.canInteract, phone: !!c.phone }
+    if (!force && n.onFoot === p.onFoot && n.inVehicle === p.inVehicle && n.canEnter === p.canEnter && n.canInteract === p.canInteract && n.phone === p.phone) return
     if (n.inVehicle !== p.inVehicle) this._reset()
     this._ctx = n
     this.el.classList.toggle('nv-invehicle', n.inVehicle)
     this.enterBtn.hidden = !(n.canEnter || n.inVehicle)
     this.useBtn.hidden = !n.canInteract
+    this.phoneBtn.hidden = !n.phone
     tx(this.enterLabel, n.inVehicle ? 'touch.exit' : 'touch.enter')
   }
 
@@ -88,10 +91,11 @@ export class TouchControls {
   refresh() {
     const ui = this.ui
     ui.root.classList.toggle('nv-touchmode', this.active)
+    ui.hud.setTouch(this.active)
     const portrait = matchMedia('(orientation: portrait)').matches
     this.rotateEl.hidden = !(this.active && portrait)
     const d = ui._death
-    const on = this.active && ui.screen === 'game' && !ui.bigMap?.isOpen && !(d?.visible && !d.spectating)
+    const on = this.active && ui.screen === 'game' && !ui.bigMap?.isOpen && !ui.menuPanel.isOpen && !ui.phone.isOpen && !ui.hud.cinema && !ui.hud.dark && !(d?.visible && !d.spectating)
     this.el.classList.toggle('nv-spectate', !!d?.spectating)
     this.chatBtn.hidden = this.scoreBtn.hidden = !ui.lobby
     if (this.el.hidden === !on) return

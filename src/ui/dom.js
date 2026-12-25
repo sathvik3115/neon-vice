@@ -1,4 +1,4 @@
-import { t } from './i18n.js'
+import { t, getLang } from './i18n.js'
 
 const ATTR = { ph: 'placeholder', aria: 'aria-label', title: 'title' }
 
@@ -73,4 +73,16 @@ export function fmtTime(v) {
   if (typeof v !== 'number') return String(v)
   const s = Math.max(0, Math.ceil(v))
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
+}
+
+export function money(v) {
+  return (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(getLang() === 'nl' ? 'nl-NL' : 'en-GB')
+}
+
+// Scrolls only the list itself; scrollIntoView would also move the clipped UI root.
+export function reveal(el, box) {
+  const a = el.getBoundingClientRect()
+  const b = box.getBoundingClientRect()
+  if (a.top < b.top) box.scrollTop -= b.top - a.top
+  else if (a.bottom > b.bottom) box.scrollTop += a.bottom - b.bottom
 }

@@ -2,6 +2,7 @@ import { h, btn, clear, tx } from '../dom.js'
 import { t } from '../i18n.js'
 import { icon } from '../icons.js'
 import { paintStatus } from './menu.js'
+import { CharacterPicker } from './character.js'
 
 const SLOTS = 5
 
@@ -17,6 +18,7 @@ export class LobbyScreen {
     this.modeDesc = h('p.modedesc')
     this.missions = h('div.missions', { role: 'radiogroup', aria: 'lobby.mission' })
     this.note = h('p.hostnote', { t: 'lobby.hostPicks' })
+    this.picker = new CharacterPicker(ui)
     this.teams = [1, 2].map((id) => this._team(id))
     this.status = h('div.status', { role: 'status', 'aria-live': 'polite' })
     this.start = btn('primary.start', 'lobby.start', () => {
@@ -35,6 +37,7 @@ export class LobbyScreen {
         h('section.lobopts', null,
           h('h3', { t: 'lobby.mode' }), this.modes, this.modeDesc,
           h('h3', { t: 'lobby.mission' }), this.missions, this.note),
+        this.picker.el,
         h('section.lobteams', null, this.teams.map((x) => x.el))),
       h('footer.lobfoot', null,
         btn('ghost', 'lobby.leave', () => ui.leaveLobby(), icon('back')),
@@ -48,14 +51,21 @@ export class LobbyScreen {
     return { id, list, count, join, el: h('div.team.t' + id, null, h('header', null, h('h2', { t: 'team.' + id }), count), list, join) }
   }
 
-  show() { this.el.hidden = false }
-  hide() { this.el.hidden = true }
+  show() { this.el.hidden = false; this.stageOn() }
+  hide() { this.el.hidden = true; this.picker.unmount() }
+  stageOn() { if (!this.el.hidden && !this.ui._chars.isOpen) this.picker.mount() }
   setStatus(text, kind) { paintStatus(this.status, text, kind) }
   relang() { if (this.s) this._render() }
 
   set(state) {
     this.s = state
     if (state) this._render()
+  }
+
+  // The local choice shows at once; others follow the room state.
+  _charTag(p) {
+    const c = this.ui.characterInfo(p.id === this.s.localId ? this.ui.character : p.character)
+    return c && h('span.pchar', null, t(c.name))
   }
 
   _fitting() {
@@ -81,6 +91,8 @@ export class LobbyScreen {
     const players = s.players || []
     const host = !!s.isHost
     this.el.classList.toggle('nv-ishost', host)
+    this.picker.paint()
+    this.el.classList.toggle('nv-haschars', !this.picker.el.hidden)
     this.code.textContent = s.code || '······'
     this.count.textContent = t('lobby.players', { n: players.length, max: SLOTS * 2 })
     this.note.hidden = host
@@ -118,7 +130,7 @@ export class LobbyScreen {
         tm.list.append(p
           ? h('li.slot' + (p.id === s.localId ? '.me' : ''), null,
             h('i.av', null, (p.name || '?').slice(0, 1).toUpperCase()),
-            h('span.pname', null, p.name || '?'),
+            h('span.pwho', null, h('span.pname', null, p.name || '?'), this._charTag(p)),
             p.id === s.localId && h('em', { t: 'lobby.you' }),
             p.isHost && h('em.hostb', null, icon('crown'), h('span', { t: 'lobby.host' })))
           : h('li.slot.empty', null, h('i.av'), h('span.pname', { t: 'lobby.open' })))

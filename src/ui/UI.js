@@ -17,6 +17,11 @@ import { Minimap, BigMap } from './maps.js'
 import { Scoreboard } from './scoreboard.js'
 import { DeathOverlay } from './death.js'
 import { TouchControls } from './touch.js'
+import { Nav } from './nav.js'
+import { MenuPanel } from './menupanel.js'
+import { Phone } from './phone.js'
+import { Stage } from './stage.js'
+import { CharacterScreen } from './screens/character.js'
 
 const SCREENS = ['menu', 'lobby', 'loading', 'game', 'pause', 'results']
 
@@ -27,12 +32,18 @@ export class UI {
     this.screen = null
     this.lobby = null
     this.missions = []
+    this.characters = []
 
     this.root = h('div.root', { lang: this.settings.get('lang') })
     this._art = h('div.backdrop', null, makeBackdrop())
     this.root.append(this._art)
     container.append(this.root)
 
+    this.nav = new Nav(this)
+    this.stage = new Stage()
+    this.menuPanel = new MenuPanel(this)
+    this.phone = new Phone(this)
+    this._chars = new CharacterScreen(this)
     this.minimap = new Minimap(this)
     this.hud = new Hud(this)
     this.touch = new TouchControls(this)
@@ -48,7 +59,7 @@ export class UI {
     this.bigMap = new BigMap(this)
     this.root.append(this.hud.el, this.touch.el, this._death.el, this.scoreboard.el)
     for (const k in this._screens) this.root.append(this._screens[k].el)
-    this.root.append(this.bigMap.el, this.touch.rotateEl)
+    this.root.append(this._chars.el, this.phone.el, this.menuPanel.el, this.bigMap.el, this.touch.rotateEl)
 
     // Typing in a field must not drive the game.
     const guard = (e) => {
@@ -80,6 +91,11 @@ export class UI {
     if (prev && this._screens[prev]) this._screens[prev].hide()
     for (const s of SCREENS) this.root.classList.toggle('nv-s-' + s, s === name)
     if (name !== 'pause' || prev !== 'game') this.bigMap.close()
+    this._chars.close()
+    this.menuPanel.close()
+    this.phone.close()
+    if (name !== 'game' && name !== 'pause') this.hud.resetCinema()
+    if (name === 'game') this.stage.release()
     this.hud.closeChat()
     this.scoreboard.hide()
     if (name !== 'game' && name !== 'pause') this.hideDeath()
@@ -96,8 +112,10 @@ export class UI {
   }
 
   setLobby(state) {
+    const joined = state && !this.lobby
     this.lobby = state
     this._screens.lobby.set(state)
+    if (joined) queueMicrotask(() => this._announceCharacter())
     this._screens.results.refreshButtons()
     this.touch.refresh()
   }
@@ -106,6 +124,34 @@ export class UI {
   setMissions(missions) {
     this.missions = missions || []
     this._screens.menu.setMissions(this.missions)
+  }
+
+  // list: [{ id, name, tagline }]; name and tagline may be text or keys from addStrings.
+  // makePreview(canvas) returns { setLook, setSize, start, stop, dispose }.
+  setCharacters(list, makePreview) {
+    this.characters = list || []
+    this.stage.make = makePreview || null
+    if (this.characters.length && !this.characterInfo(this.settings.get('character'))) this.settings.set('character', this.characters[0].id)
+    if (this.screen === 'lobby') { this._screens.lobby.relang(); this._screens.lobby.stageOn() }
+  }
+
+  get character() { return this.settings.get('character') || null }
+
+  characterInfo(id) { return this.characters.find((c) => c.id === id) || null }
+
+  // Shows or hides the Continue entry on the main menu.
+  setContinue(o) { this._screens.menu.setContinue(o || { available: false }) }
+
+  // The room hears about a remembered choice once, unless it already knows.
+  _announceCharacter() {
+    const me = this.lobby?.players?.find((p) => p.id === this.lobby.localId)
+    if (this.lobby && this.character && me?.character !== this.character) this.emit('lobbySetCharacter', { character: this.character })
+  }
+
+  overlayChanged() {
+    this.root.classList.toggle('nv-panelled', this.menuPanel.isOpen)
+    this.root.classList.toggle('nv-phoned', this.phone.isOpen)
+    this.touch.refresh()
   }
 
   // Optional: 'art' (default) draws the sunset; 'scene' lets the 3D canvas show behind the menus.
@@ -130,6 +176,9 @@ export class UI {
   handleBack() {
     if (this.hud.chatOpen) { this.hud.closeChat(); return true }
     if (this.bigMap.isOpen) { this.bigMap.close(); return true }
+    if (this.menuPanel.isOpen) { this.menuPanel.close(); return true }
+    if (this.phone.isOpen) { this.phone._back(); return true }
+    if (this._chars.close()) return true
     const s = this._screens[this.screen]
     return !!(s && s.back && s.back())
   }
@@ -154,7 +203,17 @@ export class UI {
       this._death.relang()
       this.minimap.relang()
       this.bigMap.relang()
+      this._chars.relang()
+      this.menuPanel.relang()
+      this.phone.relang()
     }
+    if (key === 'character') {
+      this.stage.look(value)
+      this._chars.changed()
+      this._screens.lobby.relang()
+      if (this.lobby && this.screen === 'lobby') this.emit('lobbySetCharacter', { character: value })
+    }
+    if (key === 'subtitles' && !value) this.hud.clearSubtitle()
     this.emit('setting', { key, value })
   }
 }
