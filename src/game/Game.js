@@ -551,6 +551,8 @@ export class Game {
     this.sky.update(this.isHost || this.state !== 'playing' ? dt : dt, this._focus)
     this.water.update(dt, this._focus)
     this.fx.update(dt)
+    const cpu = performance.now() - now
+    this.renderer.cpuMs = this.renderer.cpuMs ? this.renderer.cpuMs * 0.9 + cpu * 0.1 : cpu
     this.renderer.render(this.scene, this.camera, dt)
   }
 

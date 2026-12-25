@@ -87,6 +87,9 @@ export class Renderer {
 
   render(scene, camera, dt) {
     this.three.info.reset()
+    // every 20th frame, wait for the GPU so the real cost of a frame is known
+    const probe = (this._n = (this._n || 0) + 1) % 20 === 0
+    const t0 = probe ? performance.now() : 0
     if (this.composer) {
       this.renderPass.scene = scene
       this.renderPass.camera = camera
@@ -95,15 +98,24 @@ export class Renderer {
     } else {
       this.three.render(scene, camera)
     }
-    // dynamic resolution: hold the frame rate by trading pixels
+    if (probe) {
+      this.three.getContext().finish()
+      const ms = performance.now() - t0
+      this.gpuMs = this.gpuMs ? this.gpuMs * 0.6 + ms * 0.4 : ms
+    }
+    // dynamic resolution: trade pixels for frame rate, but only when our own frame cost is the cause.
+    // A low frame rate with a cheap frame means the browser or the desktop is throttling us.
     this._acc += dt; this._frames++
     if (this._acc >= 1) {
       this.fps = this._frames / this._acc
       this._acc = 0; this._frames = 0
-      if (this.fps < 50) { this._slow++; this._fast = 0 } else if (this.fps > 58) { this._fast++; this._slow = 0 } else { this._slow = 0; this._fast = 0 }
+      const cost = (this.gpuMs || 0) + (this.cpuMs || 0)
+      const slow = this.fps < 50 && cost > 13
+      const fast = this.fps > 57 || cost < 8
+      if (slow) { this._slow++; this._fast = 0 } else if (fast) { this._fast++; this._slow = 0 } else { this._slow = 0; this._fast = 0 }
       if (this._slow >= 2 && this.pr > this.q.minPr) { this.pr = Math.max(this.q.minPr, this.pr - 0.12); this._slow = 0; this.resize() }
-      else if (this._slow >= 4 && this.fps < 42 && !this.struggling) { this.struggling = true; this.onStruggle?.() }
-      if (this._fast >= 6 && this.pr < this.maxPr) { this.pr = Math.min(this.maxPr, this.pr + 0.08); this._fast = 0; this.resize() }
+      else if (this._slow >= 4 && this.fps < 42 && cost > 22 && !this.struggling) { this.struggling = true; this.onStruggle?.() }
+      if (this._fast >= 5 && this.pr < this.maxPr) { this.pr = Math.min(this.maxPr, this.pr + 0.1); this._fast = 0; this.resize() }
     }
   }
 }
