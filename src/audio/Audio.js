@@ -7,7 +7,7 @@ import { Radio, WARM as MUSIC } from './radio.js'
 import { clamp, gain, filter, panner } from './dsp.js'
 
 const MAX_VOICES = 24, TRAFFIC = 3, SIRENS = 3
-let warmed = false
+let warmed = false, warm = false
 const profile = (car) => (PROFILES[car.def?.class] ? car.def.class : 'sedan')
 
 // distance, pan and high-frequency loss relative to listener L
@@ -38,7 +38,7 @@ export class AudioSystem {
     if (!this.bank && typeof OfflineAudioContext !== 'undefined') {
       this.bank = bank()
       const jobs = [street, ...MUSIC, ...CARS, crickets]
-      const step = () => { const j = jobs.shift(); if (!j) return; try { j() } catch (e) { /* built on demand instead */ } setTimeout(step, 40) }
+      const step = () => { const j = jobs.shift(); if (!j) { warm = true; return } try { j() } catch (e) { /* built on demand instead */ } setTimeout(step, 40) }
       if (!warmed) { warmed = true; setTimeout(step, 60) }
     }
     return this.bank?.ready
@@ -224,7 +224,7 @@ export class AudioSystem {
       s.th = (s.th || 0) + (acc * 0.8 + 0.15 - (s.th || 0)) * Math.min(1, dt * 4)
       const rpm = s.box.update(dt, v.speed || 0, v.def?.topSpeed || 48, s.th, true, false), o = this._move(s, dt, 5, 75, 34)
       s.engine.update(rpm, s.th, 1, now, s.doppler)
-      s.place(o, 0.62, now); s.fresh = false
+      s.place(o, 0.8, now); s.fresh = false
     }
     this._nearest(list, w.sirens, (v) => v.sirenOn && !v.wrecked, 200)
     for (const s of w.sirens) {
@@ -232,7 +232,7 @@ export class AudioSystem {
       if (!s.car) { s.mute(now); continue }
       const o = this._move(s, dt, 9, 200, 70)
       s.rate.to(s.tune * s.doppler, now, 0.08)
-      s.place(o, s.car === mine ? 0.13 : 0.3, now); s.fresh = false
+      s.place(o, s.car === mine ? 0.1 : 0.26, now); s.fresh = false
     }
   }
 
@@ -243,6 +243,8 @@ export class AudioSystem {
     if (hidden) { if (this.ctx.state === 'running') { this.ctx.suspend(); this.slept = true } return }
     if (this.slept) { this.slept = false; this.ctx.resume?.()?.catch?.(() => {}) }
     if (this.ctx.state !== 'running') return
+    // wire up the world loops while still in the menu
+    if (warm && !this.world) this._build()
     if (this.live && ++this.stale > 16) this.hush()
     this.dial.sync()
     this.dial.tick(0.5)

@@ -81,7 +81,7 @@ export class Wanted {
           cop.ai.state = 'combat'
           cop.ai.seen = g.time
           cop.ai.lastSeen.copy(p.pos)
-          if (stars >= 2 && Math.random() < 0.45) {
+          if (stars >= 2 && g.carsReady && Math.random() < 0.45) {
             const spot = g.vehicles.parkingSpot(c.x, c.z)
             if (spot && !g.vehicles.list.some(v => Math.hypot(v.pos.x - spot.x, v.pos.z - spot.z) < 8)) {
               const car = g.vehicles.spawn('police', spot.x, spot.y, spot.z, spot.yaw)

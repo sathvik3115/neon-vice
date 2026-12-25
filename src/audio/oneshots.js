@@ -8,22 +8,22 @@ const click = (c, o, t, f, g, r, d = 0.02) => { hiss(c, o, t, { bp: f, q: 1.6, a
 function gun(c, o, t, r, s) {
   const j = 0.94 + r() * 0.12
   const hot = shaper(c, s.drive, gain(c, 0.8, o))
-  hiss(c, hot, t, { hp: s.crackHp, a: 0.0003, d: s.crackD, g: s.crack, r })
-  hiss(c, hot, t, { bp: s.body * j, bp2: s.body * j * 0.5, q: 0.55, a: 0.0006, d: s.bodyD, g: s.bodyG, r })
-  tone(c, hot, t, { f: s.thump * j, f2: s.thump2, ft: s.thumpD * 0.55, a: 0.0008, d: s.thumpD, g: s.thumpG })
+  hiss(c, hot, t, { hp: s.crackHp, a: 0.0003, d: s.crackD, g: s.crack * 1.7, r })
+  hiss(c, hot, t, { bp: s.body * j, bp2: s.body * j * 0.5, q: 0.55, a: 0.0006, d: s.bodyD, g: s.bodyG * 2.6, r })
+  tone(c, hot, t, { f: s.thump * j, f2: s.thump2, ft: s.thumpD * 0.55, a: 0.0008, d: s.thumpD, g: s.thumpG * 0.62 })
   // the shot rolling away between the buildings
   hiss(c, o, t + 0.012, { kind: 'pink', lp: s.tailLp, lp2: 260, a: 0.012, d: s.tailD, g: s.tailG, r })
   hiss(c, o, t + 0.085 + r() * 0.02, { kind: 'pink', bp: 700, q: 0.5, a: 0.02, d: s.tailD * 0.7, g: s.tailG * 0.4, r })
 }
 
-const HARD = { heel: 135, heelG: 0.5, lp: 2600, scuff: 3200, scuffG: 0.2, d: 0.055 }
+const HARD = { heel: 135, heelG: 0.24, lp: 3400, scuff: 3200, scuffG: 0.42, d: 0.055 }
 const STEPS = {
   hard: HARD,
-  tarmac: { heel: 115, heelG: 0.55, lp: 1700, scuff: 2100, scuffG: 0.24, d: 0.06 },
-  pave: { heel: 155, heelG: 0.45, lp: 3300, scuff: 4200, scuffG: 0.18, d: 0.045 },
-  grass: { heel: 85, heelG: 0.35, lp: 900, scuff: 2700, scuffG: 0.4, d: 0.13, soft: 1 },
-  sand: { heel: 72, heelG: 0.26, lp: 620, scuff: 1500, scuffG: 0.5, d: 0.17, soft: 1 },
-  dirt: { heel: 95, heelG: 0.45, lp: 1100, scuff: 1700, scuffG: 0.38, d: 0.1, grit: 1 },
+  tarmac: { heel: 115, heelG: 0.28, lp: 2300, scuff: 2100, scuffG: 0.42, d: 0.06 },
+  pave: { heel: 155, heelG: 0.2, lp: 4600, scuff: 4200, scuffG: 0.38, d: 0.045 },
+  grass: { heel: 85, heelG: 0.18, lp: 1100, scuff: 2700, scuffG: 0.75, d: 0.13, soft: 1 },
+  sand: { heel: 72, heelG: 0.14, lp: 760, scuff: 1500, scuffG: 0.8, d: 0.17, soft: 1 },
+  dirt: { heel: 95, heelG: 0.24, lp: 1400, scuff: 1700, scuffG: 0.6, d: 0.1, grit: 1 },
 }
 const step = (s) => (c, o, t, r) => {
   const j = 0.88 + r() * 0.24, toe = t + 0.055 + r() * 0.03
@@ -80,19 +80,19 @@ const siren = (c, o, t, pts, g) => {
 // level: peak gain. ref: metres at full level. max: silent beyond. hf: metres for highs to fall by e.
 // gap: ms in which an identical sound is dropped. cap: simultaneous copies. duck: radio dip depth.
 export const SOUNDS = {
-  pistol: { dur: 0.75, n: 3, level: 0.72, ref: 9, max: 300, hf: 62, prio: 3, cap: 6, send: 0.2, duck: 0.5, draw(c, o, t, r) {
+  pistol: { dur: 0.75, n: 3, level: 0.72, ref: 9, max: 300, hf: 46, prio: 3, cap: 6, send: 0.2, duck: 0.5, draw(c, o, t, r) {
     gun(c, o, t, r, { drive: 2.6, crack: 0.9, crackHp: 2400, crackD: 0.022, body: 1500, bodyD: 0.11, bodyG: 1.1, thump: 210, thump2: 62, thumpD: 0.15, thumpG: 0.9, tailLp: 2600, tailD: 0.5, tailG: 0.3 })
     click(c, o, t + 0.055, 3300, 0.1, r)
   } },
-  smg: { dur: 0.42, n: 4, level: 0.6, ref: 9, max: 280, hf: 58, prio: 3, cap: 5, send: 0.14, duck: 0.45, draw(c, o, t, r) {
+  smg: { dur: 0.42, n: 4, level: 0.6, ref: 9, max: 280, hf: 42, prio: 3, cap: 5, send: 0.14, duck: 0.45, draw(c, o, t, r) {
     gun(c, o, t, r, { drive: 2.2, crack: 1, crackHp: 3200, crackD: 0.016, body: 2100, bodyD: 0.065, bodyG: 1, thump: 255, thump2: 95, thumpD: 0.075, thumpG: 0.65, tailLp: 3000, tailD: 0.26, tailG: 0.2 })
     click(c, o, t + 0.034, 4200, 0.16, r, 0.012)
   } },
-  shotgun: { dur: 1.35, n: 3, level: 0.92, ref: 11, max: 330, hf: 66, prio: 4, cap: 4, send: 0.3, duck: 0.6, draw(c, o, t, r) {
+  shotgun: { dur: 1.35, n: 3, level: 0.92, ref: 11, max: 330, hf: 50, prio: 4, cap: 4, send: 0.3, duck: 0.6, draw(c, o, t, r) {
     gun(c, o, t, r, { drive: 3.4, crack: 0.8, crackHp: 1500, crackD: 0.04, body: 760, bodyD: 0.26, bodyG: 1.7, thump: 135, thump2: 36, thumpD: 0.4, thumpG: 1.3, tailLp: 1900, tailD: 0.95, tailG: 0.5 })
     click(c, o, t + 0.46, 1500, 0.13, r, 0.04); hiss(c, o, t + 0.47, { bp: 1900, bp2: 2700, q: 1.4, a: 0.02, d: 0.06, g: 0.05, r }); click(c, o, t + 0.6, 2100, 0.16, r, 0.04)
   } },
-  rifle: { dur: 1.1, n: 4, level: 0.8, ref: 12, max: 380, hf: 80, prio: 4, cap: 6, send: 0.26, duck: 0.55, draw(c, o, t, r) {
+  rifle: { dur: 1.1, n: 4, level: 0.8, ref: 12, max: 380, hf: 58, prio: 4, cap: 6, send: 0.26, duck: 0.55, draw(c, o, t, r) {
     gun(c, o, t, r, { drive: 3, crack: 1.4, crackHp: 3000, crackD: 0.034, body: 1050, bodyD: 0.15, bodyG: 1.4, thump: 165, thump2: 48, thumpD: 0.2, thumpG: 1, tailLp: 3400, tailD: 0.8, tailG: 0.36 })
     click(c, o, t + 0.045, 3700, 0.1, r, 0.014)
   } },
@@ -105,8 +105,8 @@ export const SOUNDS = {
   punch: { dur: 0.32, n: 3, level: 0.42, draw(c, o, t, r) {
     hiss(c, o, t, { kind: 'pink', bp: 500, bp2: 1500, q: 1.1, a: 0.05, d: 0.05, g: 0.35, r })
     const h = t + 0.075
-    hiss(c, o, h, { bp: 1300 + r() * 500, bp2: 500, q: 0.7, a: 0.0008, d: 0.055, g: 0.9, r })
-    tone(c, o, h, { f: 190, f2: 68, ft: 0.06, a: 0.001, d: 0.13, g: 0.9 })
+    hiss(c, o, h, { bp: 1300 + r() * 500, bp2: 500, q: 0.6, a: 0.0008, d: 0.06, g: 1.9, r })
+    tone(c, o, h, { f: 190, f2: 68, ft: 0.06, a: 0.001, d: 0.13, g: 0.6 })
   } },
   land: { dur: 0.4, n: 2, level: 0.34, draw(c, o, t, r) {
     tone(c, o, t, { f: 150, f2: 48, ft: 0.08, a: 0.002, d: 0.17, g: 0.9 })
@@ -116,7 +116,7 @@ export const SOUNDS = {
   hurt: { dur: 0.34, n: 4, level: 0.4, gap: 160, cap: 2, draw(c, o, t, r) {
     voice(c, o, t, r, { f: 128 + r() * 22, f2: 92, dur: 0.2 + r() * 0.08, vowel: [620 + r() * 90, 1080 + r() * 120, 2450], breath: 0.5 })
   } },
-  death: { dur: 1, n: 4, level: 0.42, ref: 6, max: 90, cap: 3, send: 0.1, draw(c, o, t, r) {
+  death: { dur: 1, n: 4, level: 0.34, ref: 6, max: 90, cap: 3, send: 0.1, draw(c, o, t, r) {
     voice(c, o, t, r, { f: 140 + r() * 34, f2: 68, dur: 0.6 + r() * 0.3, vowel: [680 + r() * 80, 1120 + r() * 120, 2500], breath: 0.7, a: 0.02 })
   } },
   pickup: { dur: 0.45, n: 1, level: 0.24, ui: 1, draw(c, o, t) {
@@ -137,7 +137,7 @@ export const SOUNDS = {
     for (let i = 0; i < 5; i++) { const at = t + i * 0.082; hiss(c, o, at, { kind: 'pink', bp: 620 + (i % 2) * 90, q: 1.4, a: 0.012, d: 0.06, g: 0.7, r }); tone(c, o, at, { type: 'sawtooth', f: 88, f2: 104, a: 0.012, d: 0.07, g: 0.28, lp: 900 }) }
     hiss(c, o, t + 0.42, { kind: 'brown', lp: 700, lp2: 200, a: 0.03, d: 0.4, g: 1.4, r }); tone(c, o, t + 0.42, { type: 'sawtooth', f: 62, f2: 44, a: 0.03, d: 0.4, g: 0.5, lp: 420 })
   } },
-  horn: { dur: 0.62, n: 1, level: 0.46, ref: 9, max: 130, hf: 60, gap: 250, cap: 3, send: 0.14, draw(c, o, t) {
+  horn: { dur: 0.62, n: 1, level: 0.33, ref: 9, max: 130, hf: 60, gap: 250, cap: 3, send: 0.14, draw(c, o, t) {
     const f = filter(c, 'lowpass', 3000, 0.8, gain(c, 0.6, o)), b = filter(c, 'peaking', 1150, 1.1, f); b.gain.value = 8
     for (const p of [415, 523]) { tone(c, b, t, { type: 'sawtooth', f: p, a: 0.012, h: 0.42, d: 0.09, g: 0.3 }); tone(c, b, t, { type: 'square', f: p * 1.003, a: 0.012, h: 0.42, d: 0.09, g: 0.14 }) }
   } },
@@ -154,10 +154,10 @@ export const SOUNDS = {
   } },
   explosion: { dur: 3.6, n: 2, level: 1.25, ref: 18, max: 420, hf: 95, prio: 5, gap: 60, cap: 4, send: 0.3, duck: 0.75, draw(c, o, t, r) {
     const hot = shaper(c, 3.2, gain(c, 0.85, o))
-    hiss(c, hot, t, { hp: 900, a: 0.0005, d: 0.07, g: 0.8, r }); hiss(c, hot, t, { lp: 5200, lp2: 240, ft: 0.8, a: 0.004, d: 1.1, g: 1.3, r })
-    tone(c, hot, t, { f: 98, f2: 27, ft: 0.6, a: 0.002, d: 1.4, g: 1.5 })
-    hiss(c, o, t + 0.05, { kind: 'brown', lp: 420, lp2: 70, a: 0.09, d: 3, g: 1.7, r })
-    hiss(c, o, t + 0.22, { kind: 'pink', bp: 520, bp2: 190, q: 0.7, a: 0.12, d: 1.7, g: 0.6, r })
+    hiss(c, hot, t, { hp: 900, a: 0.0005, d: 0.07, g: 0.8, r }); hiss(c, hot, t, { lp: 5200, lp2: 240, ft: 0.9, a: 0.004, d: 1.4, g: 2, r })
+    tone(c, hot, t, { f: 98, f2: 27, ft: 0.6, a: 0.002, d: 1.4, g: 0.95 })
+    hiss(c, o, t + 0.05, { kind: 'brown', lp: 420, lp2: 70, a: 0.09, d: 3, g: 1.3, r })
+    hiss(c, o, t + 0.22, { kind: 'pink', bp: 520, bp2: 190, q: 0.7, a: 0.12, d: 1.9, g: 1.3, r })
     for (let i = 0; i < 22; i++) hiss(c, o, t + 0.25 + r() * 1.7, { bp: 700 + r() * 3000, q: 2.5, a: 0.0006, d: 0.02 + r() * 0.05, g: 0.35 * r(), r })
   } },
   splash: { dur: 1.5, n: 2, level: 0.55, ref: 9, max: 120, prio: 2, gap: 200, draw(c, o, t, r) {
@@ -165,9 +165,9 @@ export const SOUNDS = {
     hiss(c, o, t + 0.16, { hp: 2200, a: 0.14, d: 0.9, g: 0.28, r })
     for (let i = 0; i < 14; i++) { const f = 320 + r() * 700; tone(c, o, t + 0.2 + r() * 0.8, { f, f2: f * 1.7, ft: 0.05, a: 0.004, d: 0.05, g: 0.12 * r() + 0.03 }) }
   } },
-  siren: { dur: 0.75, n: 1, level: 0.34, ref: 10, max: 180, gap: 300, cap: 1, send: 0.2, draw(c, o, t) { siren(c, o, t, [[0, 560], [0.2, 1420], [0.42, 620], [0.55, 980]], 0.9) } },
+  siren: { dur: 0.75, n: 1, level: 0.17, ref: 10, max: 180, gap: 300, cap: 1, send: 0.2, draw(c, o, t) { siren(c, o, t, [[0, 560], [0.2, 1420], [0.42, 620], [0.55, 980]], 0.9) } },
   pop: { dur: 0.16, n: 3, level: 0.3, cap: 3, gap: 30, draw(c, o, t, r) { hiss(c, o, t, { bp: 420 + r() * 260, q: 0.8, a: 0.001, d: 0.07, g: 1, r }); tone(c, o, t, { f: 140, f2: 62, a: 0.001, d: 0.08, g: 0.8 }) } },
-  gull: { dur: 1.5, n: 4, level: 0.13, ref: 10, max: 120, cap: 2, prio: 0, send: 0.25, draw(c, o, t, r) {
+  gull: { dur: 1.5, n: 4, level: 0.2, ref: 10, max: 120, cap: 2, prio: 0, send: 0.25, draw(c, o, t, r) {
     const n = 2 + Math.floor(r() * 3), f = filter(c, 'bandpass', 1900, 0.9, o)
     let at = t
     for (let i = 0; i < n; i++) {
@@ -184,11 +184,11 @@ export const SOUNDS = {
   } },
   click: { dur: 0.08, n: 1, level: 0.13, ui: 1, draw(c, o, t, r) { tone(c, o, t, { type: 'triangle', f: 1500, f2: 900, ft: 0.03, a: 0.001, d: 0.05, g: 0.8 }); hiss(c, o, t, { hp: 3500, a: 0.0005, d: 0.008, g: 0.35, r }) } },
   hover: { dur: 0.06, n: 1, level: 0.07, ui: 1, gap: 35, draw(c, o, t) { tone(c, o, t, { f: 2200, f2: 2500, ft: 0.03, a: 0.003, d: 0.035, g: 0.8 }) } },
-  objective: { dur: 1.3, n: 1, level: 0.27, ui: 1, prio: 4, stereo: 1, draw(c, o, t) {
+  objective: { dur: 1.3, n: 1, level: 0.2, ui: 1, prio: 4, stereo: 1, draw(c, o, t) {
     const v = room(c, o); const b = gain(c, 1, o); b.connect(v)
     fm(c, b, t, { f: mtof(81), ratio: 3.5, index: 1.4, a: 0.002, d: 0.5, g: 0.5 }); fm(c, b, t + 0.12, { f: mtof(88), ratio: 3.5, index: 1.2, a: 0.002, d: 0.95, g: 0.6 })
   } },
-  missionStart: { dur: 3, n: 1, level: 0.42, ui: 1, prio: 5, duck: 0.6, hold: 1.8, stereo: 1, draw(c, o, t, r) {
+  missionStart: { dur: 3, n: 1, level: 0.6, ui: 1, prio: 5, duck: 0.6, hold: 1.8, stereo: 1, draw(c, o, t, r) {
     const v = room(c, o, 2), gv = gated(c, o), b = gain(c, 1, o); b.connect(v)
     hiss(c, b, t, { bp: 500, bp2: 5200, ft: 0.5, q: 0.8, a: 0.42, d: 0.14, g: 0.3, r })
     ;[180, 140, 105].forEach((f, i) => tom(c, o, gv, t + 0.14 + i * 0.125, f, 0.5))
@@ -197,7 +197,7 @@ export const SOUNDS = {
     brass(c, b, h, [57, 64, 69, 71, 76], { h: 0.12, d: 1.4, g: 0.1, lp: 4200 })
     ;[69, 76, 81, 83, 88].forEach((n, i) => fm(c, b, h + 0.12 + i * 0.12, { f: mtof(n), ratio: 2, index: 1.1, a: 0.002, d: 0.5, g: 0.13 }))
   } },
-  missionPassed: { dur: 4.6, n: 1, level: 0.5, ui: 1, prio: 5, duck: 0.8, hold: 3.2, stereo: 1, draw(c, o, t, r) {
+  missionPassed: { dur: 4.6, n: 1, level: 0.75, ui: 1, prio: 5, duck: 0.8, hold: 3.2, stereo: 1, draw(c, o, t, r) {
     const v = room(c, o, 2.2), gv = gated(c, o), b = gain(c, 1, o); b.connect(v)
     const q = 60 / 126, hits = [[0, [57, 62, 66, 69], 38], [1, [59, 64, 67, 71], 40], [1.5, [61, 64, 69, 73], 33], [2.5, [62, 66, 69, 74, 78], 38]]
     hits.forEach(([at, ch, bass], i) => {
@@ -211,7 +211,7 @@ export const SOUNDS = {
     hiss(c, b, end, { hp: 5200, a: 0.002, d: 1.8, g: 0.24, r })
     ;[74, 78, 81, 86, 90, 93, 98].forEach((n, i) => { const p = panner(c, i % 2 ? 0.5 : -0.5, b); tone(c, p, end + 0.1 + i * q / 4, { type: 'square', f: mtof(n), a: 0.003, d: 0.45, g: 0.1, lp: 4200 }) })
   } },
-  missionFailed: { dur: 3.6, n: 1, level: 0.44, ui: 1, prio: 5, duck: 0.8, hold: 2.6, stereo: 1, draw(c, o, t, r) {
+  missionFailed: { dur: 3.6, n: 1, level: 0.6, ui: 1, prio: 5, duck: 0.8, hold: 2.6, stereo: 1, draw(c, o, t, r) {
     const v = room(c, o, 2.2), gv = gated(c, o), b = gain(c, 1, o); b.connect(v)
     ;[[0, [57, 60, 64], 45], [0.42, [55, 58, 62], 43], [0.84, [53, 56, 60, 63], 41]].forEach(([at, ch, bass], i) => {
       const last = i === 2, x = t + at

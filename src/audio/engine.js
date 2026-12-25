@@ -3,15 +3,16 @@ import { RATE, rng, clamp, lerp, makeBuffer, gain, filter, shaper, panner, noise
 
 const REF = 3000, CYCLE = 120 / REF, CYCLES = 20
 
+// bank: strength of every second firing, so the two exhaust banks are heard apart.
 // fire: when each cylinder fires within the 720 degree cycle (0..1). ring: exhaust note at REF rpm.
 export const PROFILES = {
-  compact: { idle: 880, red: 6200, gears: [0.24, 0.43, 0.68, 1.04], fire: [0, 0.25, 0.5, 0.75], bias: 0.1, ring: 210, damp: 190, rasp: 0.5, lp: [900, 4200], body: [[180, 4], [720, 5]], drive: 1.6, level: 0.3 },
-  sedan: { idle: 720, red: 5200, gears: [0.26, 0.47, 0.72, 1.05], fire: [0, 0.165, 0.334, 0.5, 0.668, 0.832], bias: 0.12, ring: 165, damp: 170, rasp: 0.32, lp: [620, 2900], body: [[120, 5], [430, 3]], drive: 1.5, level: 0.3 },
-  suv: { idle: 680, red: 4700, gears: [0.27, 0.48, 0.73, 1.05], fire: [0, 0.12, 0.25, 0.385, 0.5, 0.62, 0.75, 0.885], bias: 0.2, ring: 118, damp: 130, rasp: 0.4, lp: [560, 2500], body: [[92, 6], [330, 4]], drive: 1.9, level: 0.33 },
-  van: { idle: 640, red: 4100, gears: [0.24, 0.44, 0.7, 1.05], fire: [0, 0.25, 0.5, 0.75], bias: 0.16, ring: 142, damp: 150, rasp: 0.9, lp: [760, 2700], body: [[105, 5], [980, 4]], drive: 2, level: 0.33 },
-  muscle: { idle: 700, red: 5700, gears: [0.29, 0.5, 0.75, 1.05], fire: [0, 0.095, 0.25, 0.4, 0.5, 0.595, 0.75, 0.9], bias: 0.34, ring: 96, damp: 105, rasp: 0.5, lp: [800, 4400], body: [[82, 7], [285, 5]], drive: 2.8, level: 0.36 },
-  sport: { idle: 920, red: 7400, gears: [0.22, 0.38, 0.56, 0.78, 1.04], fire: [0, 0.167, 0.333, 0.5, 0.667, 0.833], bias: 0.1, ring: 255, damp: 230, rasp: 0.6, lp: [1050, 6600], body: [[210, 4], [1250, 5]], drive: 2.4, level: 0.33 },
-  hyper: { idle: 1020, red: 8300, gears: [0.2, 0.35, 0.53, 0.76, 1.04], fire: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => i / 12), bias: 0.07, ring: 330, damp: 260, rasp: 0.5, lp: [1300, 8600], body: [[250, 4], [1750, 6]], drive: 2.6, level: 0.33 },
+  compact: { idle: 880, red: 6200, gears: [0.24, 0.43, 0.68, 1.04], fire: [0, 0.25, 0.5, 0.75], bias: 0.1, ring: 210, bank: 0.85, damp: 340, rasp: 0.5, lp: [900, 4200], body: [[180, 4], [720, 5]], drive: 1.6, level: 0.105 },
+  sedan: { idle: 720, red: 5200, gears: [0.26, 0.47, 0.72, 1.05], fire: [0, 0.165, 0.334, 0.5, 0.668, 0.832], bias: 0.12, ring: 165, bank: 0.72, damp: 300, rasp: 0.32, lp: [620, 2900], body: [[120, 5], [430, 3]], drive: 1.5, level: 0.105 },
+  suv: { idle: 680, red: 4700, gears: [0.27, 0.48, 0.73, 1.05], fire: [0, 0.12, 0.25, 0.385, 0.5, 0.62, 0.75, 0.885], bias: 0.2, ring: 118, bank: 0.7, damp: 230, rasp: 0.4, lp: [560, 2500], body: [[92, 6], [330, 4]], drive: 1.9, level: 0.115 },
+  van: { idle: 640, red: 4100, gears: [0.24, 0.44, 0.7, 1.05], fire: [0, 0.25, 0.5, 0.75], bias: 0.16, ring: 142, bank: 0.9, damp: 300, rasp: 0.9, lp: [760, 2700], body: [[105, 5], [980, 4]], drive: 2, level: 0.115 },
+  muscle: { idle: 700, red: 5700, gears: [0.29, 0.5, 0.75, 1.05], fire: [0, 0.095, 0.25, 0.4, 0.5, 0.595, 0.75, 0.9], bias: 0.34, ring: 96, bank: 0.8, damp: 190, rasp: 0.5, lp: [800, 4400], body: [[82, 7], [285, 5]], drive: 2.8, level: 0.1 },
+  sport: { idle: 920, red: 7400, gears: [0.22, 0.38, 0.56, 0.78, 1.04], fire: [0, 0.167, 0.333, 0.5, 0.667, 0.833], bias: 0.1, ring: 255, bank: 0.6, damp: 430, rasp: 0.6, lp: [1050, 6600], body: [[210, 4], [1250, 5]], drive: 2.4, level: 0.115 },
+  hyper: { idle: 1020, red: 8300, gears: [0.2, 0.35, 0.53, 0.76, 1.04], fire: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => i / 12), bias: 0.07, ring: 330, bank: 0.5, damp: 520, rasp: 0.5, lp: [1300, 8600], body: [[250, 4], [1750, 6]], drive: 2.6, level: 0.115 },
 }
 
 const loops = new Map()
@@ -20,14 +21,14 @@ function engineLoop(cls, load) {
   if (loops.has(key)) return loops.get(key)
   const p = PROFILES[cls], r = rng(cls.length * 97 + cls.charCodeAt(0) + (load ? 5 : 0))
   const cyc = Math.round(CYCLE * RATE), n = cyc * CYCLES, d = new Float32Array(n)
-  const strength = p.fire.map(() => 1 - p.bias + r() * p.bias * 2), detune = p.fire.map(() => 1 + (r() - 0.5) * p.bias * 0.5)
+  const strength = p.fire.map((_, i) => (1 - p.bias + r() * p.bias * 2) * (i & 1 ? p.bank : 1)), detune = p.fire.map(() => 1 + (r() - 0.5) * p.bias * 0.5)
   const len = Math.floor(RATE * 0.05), grit = Math.floor(RATE * 0.02), w = 2 * Math.PI / RATE, damp = p.damp * (load ? 1 : 1.5)
   // pressure pulse ringing in the pipe plus its overtones, one shape per cylinder
   const pulses = detune.map((k) => {
     const f = p.ring * k, a = new Float32Array(len)
     for (let i = 0; i < len; i++) {
       const t = i / RATE, e = Math.exp(-t * damp)
-      a[i] = (Math.sin(w * f * i) + 0.42 * Math.sin(w * f * 2.03 * i + 0.6) * Math.exp(-t * damp * 0.8) + (load ? 0.3 : 0.12) * Math.sin(w * f * 4.1 * i) * Math.exp(-t * damp * 1.6)) * (1 - Math.exp(-t * (load ? 5200 : 1900))) * e
+      a[i] = (Math.sin(w * f * i) + 0.42 * Math.sin(w * f * 2.03 * i + 0.6) * Math.exp(-t * damp * 0.8) + (load ? 0.3 : 0.12) * Math.sin(w * f * 4.1 * i) * Math.exp(-t * damp * 1.6)) * (1 - Math.exp(-t * (load ? 11000 : 3200))) * e
     }
     return a
   })
@@ -86,7 +87,7 @@ export class EngineVoice {
   constructor(ctx, out, { full = true } = {}) {
     this.ctx = ctx; this.full = full; this.cls = null
     this.out = gain(ctx, 0, out); this.level = new Glide(this.out.gain, 0)
-    this.b2 = filter(ctx, 'peaking', 400, 1.4, this.out); this.b1 = filter(ctx, 'peaking', 120, 1.2, this.b2)
+    this.b2 = filter(ctx, 'peaking', 400, 1.4, filter(ctx, 'highpass', 32, 0.7, this.out)); this.b1 = filter(ctx, 'peaking', 120, 1.2, this.b2)
     this.lp = filter(ctx, 'lowpass', 1200, 0.8, this.b1)
     this.load = gain(ctx, 0); this.coast = gain(ctx, 1)
     this.gl = new Glide(this.load.gain, 0); this.gc = new Glide(this.coast.gain, 1); this.cut = new Glide(this.lp.frequency, 1200)
@@ -159,11 +160,11 @@ export class RoadNoise {
     const v = Math.abs(speed), s = clamp(v / 58, 0, 1.1)
     let bite = grounded ? clamp((slip - 3.6) / 7, 0, 1) : 0
     if (grounded && handbrake && v > 5) bite = Math.max(bite, clamp((v - 5) / 14, 0.15, 0.6))
-    this.gScreech.to(soft ? 0 : Math.pow(bite, 0.8) * 0.3, now, bite ? 0.035 : 0.09)
+    this.gScreech.to(soft ? 0 : Math.pow(bite, 0.8) * 0.17, now, bite ? 0.035 : 0.09)
     this.rate.to(lerp(0.86, 1.14, clamp(slip / 16 + v / 120, 0, 1)), now, 0.08)
-    this.gGravel.to(grounded && soft ? clamp(v / 18, 0, 1) * 0.16 + bite * 0.34 : 0, now, 0.07)
-    this.gWind.to(s * s * 0.34, now, 0.12); this.fWind.to(lerp(340, 1250, Math.min(1, s)), now, 0.15)
-    this.gRumble.to(grounded ? Math.min(1, v / 30) * 0.3 : 0, now, 0.06)
+    this.gGravel.to(grounded && soft ? clamp(v / 18, 0, 1) * 0.13 + bite * 0.24 : 0, now, 0.07)
+    this.gWind.to(s * s * 0.2, now, 0.12); this.fWind.to(lerp(340, 1250, Math.min(1, s)), now, 0.15)
+    this.gRumble.to(grounded ? Math.min(1, v / 30) * 0.2 : 0, now, 0.06)
   }
   silence(now) { for (const g of [this.gScreech, this.gGravel, this.gWind, this.gRumble]) g.to(0, now, 0.08) }
   dispose() { for (const s of [this.sq, this.n1, this.n2, this.n3, this.n4]) { try { s.stop() } catch (e) { /* already stopped */ } } }

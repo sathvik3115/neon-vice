@@ -155,7 +155,8 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
 
   if (want('distance')) {
   head('Distance: rifle, door and pan')
-  const at = async (name, d, x = 0) => single(0.6, (sys) => sys.play(name, { pos: { x: x * d, y: 0, z: x ? 0 : -d } }))
+  // the same take at every distance, so only the distance differs
+  const at = async (name, d, x = 0) => single(0.6, (sys) => { const rnd = Math.random; Math.random = () => 0.5; try { sys.play(name, { pos: { x: x * d, y: 0, z: x ? 0 : -d } }) } finally { Math.random = rnd } })
   const near = await at('rifle', 10), mid = await at('rifle', 90), far = await at('rifle', 220), out = await at('door', 130)
   const sn = stats(near), sm = stats(mid), sf = stats(far)
   that('rifle fades with distance', sn.peak > sm.peak * 2 && sm.peak > sf.peak * 1.5 && sf.peak > 0.004, `peaks ${[sn, sm, sf].map((s) => s.peak.toFixed(3)).join(' / ')} at 10, 90, 220 m`)

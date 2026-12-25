@@ -378,7 +378,7 @@ export class Vehicles {
   // host: keep some parked cars around every player
   populate(dt) {
     this.spawnT -= dt
-    if (this.spawnT > 0) return
+    if (this.spawnT > 0 || !this.game.carsReady) return
     this.spawnT = 0.5
     const g = this.game
     const players = g.playerList()

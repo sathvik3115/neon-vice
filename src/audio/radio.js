@@ -6,19 +6,19 @@ const MINOR = [0, 2, 3, 5, 7, 8, 10], MAJOR = [0, 2, 4, 5, 7, 9, 11], DORIAN = [
 
 export const STATIONS = [
   {
-    name: 'Voltage 88', seed: 881, bpm: 116, spread: 5, root: 45, keys: [0, 3, -2, 5, 1], scale: MINOR, seventh: 0, swing: 0, level: 1,
+    name: 'Voltage 88', seed: 881, bpm: 116, spread: 5, root: 45, keys: [0, 3, -2, 5, 1], scale: MINOR, seventh: 0, swing: 0, level: 0.92,
     verse: [[0, 5, 2, 6], [0, 0, 5, 6], [0, 3, 5, 6], [0, 2, 6, 3]], chorus: [[5, 6, 0, 0], [5, 6, 0, 2], [3, 5, 0, 6], [5, 2, 6, 0]], bridge: [[3, 3, 5, 5], [5, 5, 6, 6]],
     kick: ['x...x...x...x...', 'x...x...x...x.x.'], snare: ['....x.......x...'], hat: ['x.x.x.x.x.x.x.x.', 'xxx.xxx.xxx.xxx.', '..x...x...x...x.'], open: ['..............o.', '......o.......o.'],
     bass: ['xxxxxxxxxxxxxxxx', '.xxx.xxx.xxx.xxx', 'x.xxx.xxx.xxx.xx'], bassVoice: 'pulse', octave: [0, 0, 12, 0], arpVoice: 'saw', arpRate: 1, leadVoice: 'saw', extra: null,
   },
   {
-    name: 'Flamingo FM', seed: 1052, bpm: 108, spread: 6, root: 41, keys: [0, 2, -3, 4, -1], scale: MAJOR, seventh: 1, swing: 0.08, level: 0.98,
+    name: 'Flamingo FM', seed: 1052, bpm: 108, spread: 6, root: 41, keys: [0, 2, -3, 4, -1], scale: MAJOR, seventh: 1, swing: 0.08, level: 1.25,
     verse: [[0, 5, 3, 4], [3, 4, 2, 5], [0, 2, 3, 4], [1, 4, 0, 5]], chorus: [[3, 4, 0, 5], [3, 4, 2, 5], [0, 4, 5, 3], [3, 0, 1, 4]], bridge: [[1, 1, 4, 4], [5, 3, 1, 4]],
     kick: ['x.....x.x.......', 'x..x..x...x.....', 'x.....x...x..x..'], snare: ['....x.......x...'], hat: ['x.xxx.xxx.xxx.xx', 'x.x.x.x.x.x.x.x.'], open: ['..o...o...o...o.', '......o.........'],
     bass: ['x..x..x.x.x..x..', 'x.xx..x...x.x.x.', 'x..x..xx..x..x.x'], bassVoice: 'slap', octave: [0, 0, 7, 12], arpVoice: 'mallet', arpRate: 1, leadVoice: 'bell', extra: 'latin',
   },
   {
-    name: 'Velvet Tide 94.6', seed: 946, bpm: 86, spread: 4, root: 38, keys: [0, 5, 3, -2, 7], scale: DORIAN, seventh: 1, swing: 0.05, level: 1.1,
+    name: 'Velvet Tide 94.6', seed: 946, bpm: 86, spread: 4, root: 38, keys: [0, 5, 3, -2, 7], scale: DORIAN, seventh: 1, swing: 0.05, level: 0.92,
     verse: [[0, 3, 0, 3], [0, 6, 3, 0], [0, 2, 3, 6], [3, 0, 6, 0]], chorus: [[2, 6, 3, 0], [3, 4, 0, 0], [2, 3, 0, 6], [6, 3, 0, 0]], bridge: [[3, 3, 4, 4], [2, 2, 3, 4]],
     kick: ['x.......x.x.....', 'x..x......x.....', 'x.......x.......'], snare: ['....x.......x...'], hat: ['x.x.x.x.x.x.x.x.', 'x.xxx.x.x.xxx.x.'], open: ['..............o.', '................'],
     bass: ['x.....x.x.......', 'x..x....x.....x.', 'x.......x..x..x.'], bassVoice: 'round', octave: [0, 0, 0, 12], arpVoice: 'keys', arpRate: 2, leadVoice: 'reed', extra: null,
@@ -93,18 +93,28 @@ const gateIR = () => (_gate ||= impulse(0.27, { gate: 0.6, lp: 0.62, pre: 0.006,
 const hallIR = () => (_hall ||= impulse(1.9, { decay: 2.1, lp: 0.42, pre: 0.02, seed: 9 }))
 export const WARM = [gateIR, hallIR]
 
+// reverbs shared by all stations; setting up a convolver is too slow to repeat on every retune
+function effects(ctx, out) {
+  const tilt = filter(ctx, 'highshelf', 3600, null, out); tilt.gain.value = 3.5
+  return {
+    gate: filter(ctx, 'highpass', 220, 0.6, convolver(ctx, gateIR(), gain(ctx, 0.62, tilt))),
+    hall: filter(ctx, 'highpass', 260, 0.6, convolver(ctx, hallIR(), gain(ctx, 0.75, tilt))),
+  }
+}
+
 // one tuned station: voices, effects and a step scheduler
 export class StationPlayer {
-  constructor(ctx, out, station, { bar = 0 } = {}) {
+  constructor(ctx, out, station, { bar = 0, fx = null } = {}) {
     this.ctx = ctx; this.st = station; this.r = rng(station.seed + 3)
-    this.out = gain(ctx, 0.0001, out)
-    const tilt = filter(ctx, 'highshelf', 5200, null, this.out); tilt.gain.value = -2
+    this.out = gain(ctx, 0.0001, out); this.trash = []
+    const tilt = filter(ctx, 'highshelf', 3600, null, this.out); tilt.gain.value = 3.5
     const bus = this.bus = gain(ctx, 0.5 * station.level, filter(ctx, 'highpass', 38, 0.6, tilt))
     this.drums = gain(ctx, 1, bus)
     this.pump = gain(ctx, 1, bus)
     this.dry = gain(ctx, 1, bus)
-    const gated = convolver(ctx, gateIR(), gain(ctx, 0.62, bus)); this.gate = filter(ctx, 'highpass', 220, 0.6, gated)
-    const hall = convolver(ctx, hallIR(), gain(ctx, 0.75, bus)); this.hall = filter(ctx, 'highpass', 260, 0.6, hall)
+    const room = fx || effects(ctx, out)
+    this.sends = [room.gate, room.hall].map((to) => gain(ctx, 0.0001, to));
+    [this.gate, this.hall] = this.sends.map((g) => gain(ctx, 0.5 * station.level, g))
     this.song = compose(station, this.index = Math.floor(bar / SONG_BARS)); this.bar = bar % SONG_BARS; this.step = 0; this.time = null
     this.echo = this._echo(bus)
   }
@@ -116,13 +126,16 @@ export class StationPlayer {
     a.connect(panner(c, -0.6, gain(c, 0.5, bus))); b.connect(panner(c, 0.6, gain(c, 0.4, bus)))
     return inp
   }
-  fade(v, tc = 0.12) { const p = this.out.gain, t = this.ctx.currentTime; p.cancelScheduledValues(t); p.setTargetAtTime(Math.max(v, 0.00001), t, tc) }
+  fade(v, tc = 0.12) { const t = this.ctx.currentTime; for (const g of [this.out, ...this.sends]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(Math.max(v, 0.00001), t, tc) } }
+  // per-note node, unplugged once the note is over so dead branches never pile up
+  _node(n, until) { this.trash.push([until, n]); return n }
   // write everything that starts before `until` (context time)
   run(until) {
     const now = this.ctx.currentTime
     if (this.time === null) this.time = now + 0.06
     // after a stall carry on from here rather than firing the backlog at once
     if (this.time < now - 0.02) this.time = now + 0.03
+    if (this.trash.length) this.trash = this.trash.filter(([at, n]) => at > now || n.disconnect())
     let guard = 0
     while (this.time < until && guard++ < 4000) {
       const s16 = 60 / this.song.bpm / 4
@@ -142,8 +155,8 @@ export class StationPlayer {
     if (f.snare && on(song.snare)) this._snare(t, 0.5)
     if (fill && f.snare) { const toms = { 8: 185, 10: 185, 11: 150, 12: 150, 14: 115, 15: 98 }; if (toms[step] && (song.index + f.bars + b) % 2 === 0) this._tom(t, toms[step]); else if (step >= 13) this._snare(t, 0.16 + (step - 13) * 0.1) }
     if (f.id === 'break' && b >= 6 && step % (b === 7 ? 2 : 4) === 0) this._snare(t, 0.1 + (b - 6) * 0.12 + step * 0.012)
-    if (f.hat && on(song.hat)) hiss(this.ctx, this.drums, t, { hp: 7600, a: 0.001, d: 0.045, g: (step % 4 === 0 ? 0.13 : 0.085) * f.hat * (0.85 + r() * 0.3), r })
-    if (f.open && on(song.open)) hiss(this.ctx, this.drums, t, { hp: 6800, a: 0.001, d: 0.2, g: 0.11, r })
+    if (f.hat && on(song.hat)) hiss(this.ctx, this.drums, t, { hp: 7600, a: 0.001, d: 0.045, g: (step % 4 === 0 ? 0.19 : 0.12) * f.hat * (0.85 + r() * 0.3), r })
+    if (f.open && on(song.open)) hiss(this.ctx, this.drums, t, { hp: 6800, a: 0.001, d: 0.2, g: 0.16, r })
     if (f.extra && st.extra === 'latin') this._latin(t, step, b, f.extra)
     const pat = f.prog === 'chorus' ? song.bass2 : song.bass
     if (f.bass && on(pat)) {
@@ -167,10 +180,10 @@ export class StationPlayer {
     const p = this.pump.gain; p.setTargetAtTime(0.5, t, 0.008); p.setTargetAtTime(1, t + 0.07, 0.085)
   }
   _snare(t, g) {
-    const b = gain(this.ctx, 1, this.drums); b.connect(this.gate)
+    const b = this._node(gain(this.ctx, 1, this.drums), t + 0.6); b.connect(this.gate)
     tone(this.ctx, b, t, { type: 'triangle', f: 240, f2: 172, ft: 0.05, a: 0.001, d: 0.13, g: g * 0.8 }); hiss(this.ctx, b, t, { bp: 2500, q: 0.45, a: 0.001, d: 0.15, g: g * 1.05, r: this.r })
   }
-  _tom(t, f) { const b = gain(this.ctx, 1, this.drums); b.connect(this.gate); tone(this.ctx, b, t, { f: f * 1.45, f2: f * 0.82, ft: 0.13, a: 0.001, d: 0.26, g: 0.5 }) }
+  _tom(t, f) { const b = this._node(gain(this.ctx, 1, this.drums), t + 0.6); b.connect(this.gate); tone(this.ctx, b, t, { f: f * 1.45, f2: f * 0.82, ft: 0.13, a: 0.001, d: 0.26, g: 0.5 }) }
   _latin(t, s, bar, g) {
     const c = this.ctx, r = this.r
     if ('..x...xx..x...x.'[s] === 'x') { const hi = s === 6 || s === 14, f = hi ? 330 : 222; tone(c, this.drums, t, { f: f * 1.25, f2: f, ft: 0.03, a: 0.001, d: hi ? 0.11 : 0.19, g: 0.24 * g }) }
@@ -185,13 +198,13 @@ export class StationPlayer {
       return
     }
     const long = v === 'round', d = s * (long ? 5 : 1.5), top = (long ? 620 : 1700) * this.song.bright * (0.45 + rise * 0.55)
-    const lp = filter(c, 'lowpass', top, long ? 1 : 4, o)
+    const lp = this._node(filter(c, 'lowpass', top, long ? 1 : 4, o), t + d * 1.4 + 0.1)
     lp.frequency.setValueAtTime(top, t); lp.frequency.exponentialRampToValueAtTime(long ? 190 : 240, t + d * 0.8)
     tone(c, lp, t, { type: 'sawtooth', f, det: -4, a: 0.004, h: d * 0.3, d, g: 0.27 * g }); tone(c, lp, t, { type: 'square', f, det: 5, a: 0.004, h: d * 0.3, d, g: 0.16 * g })
-    tone(c, o, t, { f: n < 40 ? f : f / 2, a: 0.005, h: d * 0.3, d: d * 0.8, g: 0.2 * g })
+    tone(c, o, t, { f: n < 40 ? f : f / 2, a: 0.005, h: d * 0.3, d: d * 0.8, g: (long ? 0.13 : 0.17) * g })
   }
   _arp(t, n, s, g, rise, step) {
-    const c = this.ctx, v = this.st.arpVoice, f = mtof(n), p = panner(c, step & 2 ? 0.35 : -0.35, this.pump)
+    const c = this.ctx, v = this.st.arpVoice, f = mtof(n), p = this._node(panner(c, step & 2 ? 0.35 : -0.35, this.pump), t + 1.2)
     p.connect(this.echo)
     if (v === 'mallet') { fm(c, p, t, { f, ratio: 4, index: 0.9, a: 0.0015, d: 0.24, md: 0.05, g: 0.13 * g }); return }
     if (v === 'keys') { fm(c, p, t, { f, ratio: 1, index: 1.3, a: 0.003, d: 0.9, g: 0.12 * g }); fm(c, p, t, { f, ratio: 14, index: 0.12, a: 0.001, d: 0.16, g: 0.05 * g }); return }
@@ -201,23 +214,23 @@ export class StationPlayer {
     tone(c, q, t, { type: 'sawtooth', f, a: 0.002, d: s * 1.5, g: 0.11 * g }); tone(c, q, t, { type: 'square', f, det: 7, a: 0.002, d: s * 1.4, g: 0.06 * g })
   }
   _pad(t, ch, len, g, open) {
-    const c = this.ctx, lp = filter(c, 'lowpass', 700, 0.6), e = gain(c, 0, this.pump)
+    const c = this.ctx, lp = filter(c, 'lowpass', 700, 0.6), e = this._node(gain(c, 0, this.pump), t + len + 0.8)
     lp.connect(e); e.connect(this.hall)
-    const peak = 0.05 * g, top = clamp(1350 * open * this.song.bright, 300, 5000)
+    const peak = 0.05 * g, top = clamp(1900 * open * this.song.bright, 300, 5000)
     e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(peak, t + Math.min(0.22, len * 0.2)); e.gain.setValueAtTime(peak, t + len * 0.92); e.gain.setTargetAtTime(0.0001, t + len * 0.92, 0.12)
     lp.frequency.setValueAtTime(top * 0.55, t); lp.frequency.linearRampToValueAtTime(top, t + len * 0.55); lp.frequency.linearRampToValueAtTime(top * 0.6, t + len)
     const L = panner(c, -0.65, lp), R = panner(c, 0.65, lp)
     for (const n of ch) for (const [det, to] of [[-10, L], [9, R]]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(n); o.detune.value = det; o.connect(to); o.start(t); o.stop(t + len + 0.7) }
   }
   _stab(t, ch, s) {
-    const c = this.ctx, b = gain(c, 1, this.pump); b.connect(this.hall)
+    const c = this.ctx, b = this._node(gain(c, 1, this.pump), t + 1.2); b.connect(this.hall)
     if (this.st.leadVoice === 'reed') { for (const n of ch) fm(c, b, t, { f: mtof(n), ratio: 1, index: 1.6, a: 0.004, d: 0.7, g: 0.05 }); return }
     const lp = filter(c, 'lowpass', 3600 * this.song.bright, 1, b)
     lp.frequency.setValueAtTime(700, t); lp.frequency.exponentialRampToValueAtTime(3600 * this.song.bright, t + 0.03); lp.frequency.exponentialRampToValueAtTime(600, t + s * 3)
     for (const n of ch) for (const d of [-8, 8]) tone(c, lp, t, { type: 'sawtooth', f: mtof(n), det: d, a: 0.005, h: s * 0.8, d: s * 1.6, g: 0.05 })
   }
   _lead(t, n, len, g, l) {
-    const c = this.ctx, v = this.st.leadVoice, f = mtof(n), b = gain(c, 1, this.dry)
+    const c = this.ctx, v = this.st.leadVoice, f = mtof(n), b = this._node(gain(c, 1, this.dry), t + Math.max(0.6, len * 1.4) + 0.6)
     b.connect(this.hall); b.connect(this.echo)
     if (v === 'bell') { fm(c, b, t, { f, ratio: 3, index: 1.5, a: 0.002, d: Math.max(0.5, len * 1.3), md: 0.3, g: 0.17 * g }); fm(c, b, t, { f: f * 2, ratio: 1, index: 0.6, a: 0.002, d: 0.35, g: 0.05 * g }); return }
     const reed = v === 'reed', e = gain(c, 0, b), lp = filter(c, 'lowpass', reed ? 1500 : 2600, reed ? 1.6 : 0.9, e), peak = (reed ? 0.17 : 0.12) * g
@@ -235,7 +248,7 @@ export class StationPlayer {
     if (reed) hiss(c, e, t, { kind: 'pink', bp: 2300, q: 0.8, a: 0.03, d: Math.min(0.5, len), g: 0.2, r: this.r })
     vib.start(t); vib.stop(stop)
   }
-  dispose() { this.out.disconnect() }
+  dispose() { for (const g of [this.out, ...this.sends]) g.disconnect(); for (const [, n] of this.trash) n.disconnect() }
 }
 
 // station dial with an off position; `tick` is called from a timer and keeps the schedule ahead
@@ -243,7 +256,7 @@ export class Radio {
   constructor() { this.pos = Math.floor(Math.random() * STATIONS.length); this.powered = false; this.player = null; this.born = Date.now(); this.off = STATIONS.map(() => Math.floor(Math.random() * SONG_BARS * 4)) }
   get stationName() { return STATIONS[this.pos]?.name ?? null }
   bars(i) { return this.off[i] + Math.floor((Date.now() - this.born) / 1000 / (240 / STATIONS[i].bpm)) }
-  attach(ctx, out) { this.ctx = ctx; this.out = out }
+  attach(ctx, out) { this.ctx = ctx; this.out = out; this.fx = effects(ctx, out) }
   _drop(tc = 0.05) { const p = this.player; if (!p) return; this.player = null; p.fade(0, tc); setTimeout(() => p.dispose(), tc * 6000 + 200) }
   sync(delay = 0) {
     if (!this.ctx) return
@@ -251,7 +264,7 @@ export class Radio {
     if (this.player && this.player.st === st) return
     this._drop()
     if (!st) return
-    this.player = new StationPlayer(this.ctx, this.out, st, { bar: this.bars(this.pos) })
+    this.player = new StationPlayer(this.ctx, this.out, st, { bar: this.bars(this.pos), fx: this.fx })
     this.player.time = this.ctx.currentTime + 0.05 + delay
     this.player.fade(1, 0.15)
   }

@@ -194,7 +194,8 @@ export class Net {
   attach(game) {
     this.game = game
     for (const id in this.roster) if (id !== this.id) this._remote(id)
-    if (!this.isHost) this.host_?.send({ t: 'ready' })
+    // guests ask for the world snapshot once they can build cars from it
+    if (!this.isHost) game.whenCars(() => { if (this.game === game) this.host_?.send({ t: 'ready' }) })
   }
 
   _remote(id) {
@@ -316,13 +317,13 @@ export class Net {
         a.deaths = s[16]
         return
       }
-      case 'vs': for (const s of m.l) {
+      case 'vs': if (!g.carsReady) return; for (const s of m.l) {
         let v = g.vehicles.byId.get(s.id)
         if (!v) { v = g.vehicles.spawn(s.c, s.p[0], s.p[1], s.p[2], 0, { id: s.id, color: s.col }); v.quat.fromArray(s.q); v.settled = true }
         if (v.driver === g.player) continue
         v.applyState(s)
       } return
-      case 'vsp': if (!g.vehicles.byId.has(m.s.id)) { const s = m.s; const v = g.vehicles.spawn(s.c, s.p[0], s.p[1], s.p[2], 0, { id: s.id, color: s.col }); v.quat.fromArray(s.q); v.yaw = Math.atan2(2 * (s.q[1] * s.q[3] + s.q[0] * s.q[2]), 1 - 2 * (s.q[1] * s.q[1] + s.q[0] * s.q[0])); v.applyState(s); v.sirenOn = !!s.sr } return
+      case 'vsp': if (g.carsReady && !g.vehicles.byId.has(m.s.id)) { const s = m.s; const v = g.vehicles.spawn(s.c, s.p[0], s.p[1], s.p[2], 0, { id: s.id, color: s.col }); v.quat.fromArray(s.q); v.yaw = Math.atan2(2 * (s.q[1] * s.q[3] + s.q[0] * s.q[2]), 1 - 2 * (s.q[1] * s.q[1] + s.q[0] * s.q[0])); v.applyState(s); v.sirenOn = !!s.sr } return
       case 'vrm': { const v = g.vehicles.byId.get(m.id); if (v && !v.occupants.some(Boolean)) g.vehicles.remove(v); return }
       case 'vexp': { const v = g.vehicles.byId.get(m.id); if (v && !v.wrecked) v.explode(); return }
       case 'vhit': { const v = g.vehicles.byId.get(m.id); if (!v) return; const mine = v.owner === this.id || (v.owner === null && this.isHost); if (mine) { v.damage(m.d, g.actorById(from)); v.active = true; v.idle = 0 } else if (this.isHost && v.owner) this.conns.get(v.owner)?.send(m); return }

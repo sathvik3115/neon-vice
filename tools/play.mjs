@@ -20,7 +20,9 @@ await sleep(5000)
 console.log('gpu', await ev(() => { const gl = window.__nv.game.renderer.three.getContext(); const e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'n/a' }))
 const mission = scenario.startsWith('auto:') ? scenario.slice(5) : { perf: 'freeroam', basic: 'freeroam', drive: 'freeroam', fight: 'freeroam', heat: 'heat', lts: 'lts', runway: 'runway', sting: 'sting' }[scenario] || scenario
 await ev((m) => window.__nv.ui.emit('solo', { name: 'Tester', missionId: m }), mission)
+const tStart = Date.now()
 for (let i = 0; i < 80; i++) { await sleep(500); if ((await info()).state === 'playing') break }
+console.log('time to playing', ((Date.now() - tStart) / 1000).toFixed(1), 's')
 await sleep(2500)
 console.log('start', JSON.stringify(await info()))
 await shot(0)

@@ -28,7 +28,7 @@ export function noises() {
   if (_noise) return _noise
   const n = RATE * 4, r = rng(1986)
   const white = new Float32Array(n), pink = new Float32Array(n), brown = new Float32Array(n)
-  let b0 = 0, b1 = 0, b2 = 0, br = 0
+  let b0 = 0, b1 = 0, b2 = 0, br = 0, slow = 0
   for (let i = 0; i < n; i++) {
     const w = r() * 2 - 1
     white[i] = w
@@ -37,7 +37,9 @@ export function noises() {
     b2 = 0.57000 * b2 + w * 1.0526913
     pink[i] = (b0 + b1 + b2 + w * 0.1848) * 0.21
     br = br * 0.996 + w * 0.06
-    brown[i] = br
+    // take out what sits below hearing, it only eats headroom
+    slow += (br - slow) * 0.0052
+    brown[i] = br - slow
   }
   // crossfade the seams so the loops do not tick
   const f = 2400
@@ -134,6 +136,7 @@ export function tone(ctx, out, t, o) {
   let head = osc
   if (o.lp) { const f = filter(ctx, 'lowpass', o.lp, o.q ?? 0.7); if (o.lp2) sweep(f.frequency, t, o.lp, o.lp2, o.lpt ?? (end - t)); osc.connect(f); head = f }
   head.connect(g)
+  osc.onended = () => g.disconnect()
   osc.start(t); osc.stop(end + 0.01)
   return end
 }
@@ -152,6 +155,7 @@ export function hiss(ctx, out, t, o) {
   if (o.bp) stage('bandpass', o.bp, o.bp2, o.q ?? 0.8)
   if (o.lp) stage('lowpass', o.lp, o.lp2, o.lq ?? 0.7)
   head.connect(g)
+  src.onended = () => g.disconnect()
   src.start(t, (o.r ? o.r() : 0.37) * 3); src.stop(end + 0.01)
   return end
 }
@@ -164,6 +168,7 @@ export function fm(ctx, out, t, o) {
   mg.gain.setValueAtTime(o.f * o.index, t)
   mg.gain.exponentialRampToValueAtTime(o.f * o.index * (o.indexEnd ?? 0.03) + 0.001, t + (o.md ?? (end - t) * 0.6))
   m.connect(mg); c.connect(g)
+  c.onended = () => g.disconnect()
   c.start(t); m.start(t); c.stop(end + 0.01); m.stop(end + 0.01)
   return end
 }

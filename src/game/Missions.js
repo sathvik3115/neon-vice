@@ -121,12 +121,15 @@ class Mission {
     for (const s of this.def.supplies || []) {
       g.pickups.scatter(s[0], s[1], s[2], ['weapon:smg', 'weapon:shotgun', 'health', 'armor', 'ammo', 'weapon:rifle', 'health', 'cash', 'cash'], 'supply')
     }
-    for (const [car, team] of this.def.cars || []) {
-      const s = team && this.def.spawnB ? this.def.spawnB : this.def.spawn
-      const c = g.nav.findNear(s.x, s.z, 4, 60, MASK.road, Math.random, 80)
-      const spot = c && g.vehicles.parkingSpot(c.x, c.z)
-      if (spot) { const v = g.vehicles.spawn(car, spot.x, spot.y, spot.z, spot.yaw, { mission: true }); g.net?.sendVehicleSpawn(v) }
-    }
+    g.whenCars(() => {
+      if (g.mission !== this) return
+      for (const [car, team] of this.def.cars || []) {
+        const s = team && this.def.spawnB ? this.def.spawnB : this.def.spawn
+        const c = g.nav.findNear(s.x, s.z, 4, 60, MASK.road, Math.random, 80)
+        const spot = c && g.vehicles.parkingSpot(c.x, c.z)
+        if (spot) { const v = g.vehicles.spawn(car, spot.x, spot.y, spot.z, spot.yaw, { mission: true }); g.net?.sendVehicleSpawn(v) }
+      }
+    })
     if (this.def.stages.length) this._enter(0)
     else this.stage = 0
   }

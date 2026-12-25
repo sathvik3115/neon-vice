@@ -73,8 +73,8 @@ export class Game {
     this.headlamp = new THREE.SpotLight(0xfff2d0, 0, 70, 0.55, 0.5, 1.2)
     this.scene.add(this.headlamp, this.headlamp.target)
     this.world = new World(this.scene, { lowTextures: this.quality.loTex, workers: Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 2)) })
-    this.world.loadRadius = this.quality.load
-    this.world.unloadRadius = this.quality.load + 150
+    this.world.loadRadius = Math.min(this.quality.load, 240)
+    this.world.unloadRadius = this.world.loadRadius + 150
     this.world.maxAnisotropy = this.quality.aniso
     this.sky.setFog(this.quality.load * 0.28, this.quality.load * 0.98)
     onProgress(0.1)
@@ -82,7 +82,11 @@ export class Game {
     this.manifest = manifest
     onProgress(0.4)
     this.nav = new Nav()
-    await Promise.all([this.nav.init(this.world.baseUrl, manifest.nav, manifest.v), loadCarCatalog('/cars/')])
+    await this.nav.init(this.world.baseUrl, manifest.nav, manifest.v)
+    // cars are not needed to start walking: fetch them behind the scenes
+    this.carsReady = false
+    this._carWaiters = []
+    loadCarCatalog('/cars/').then(() => { this.carsReady = true; for (const f of this._carWaiters.splice(0)) f() }).catch((e) => console.warn('[cars]', e.message))
     onProgress(0.9)
     ui.minimap.setMap(this.world.baseUrl + manifest.map.file + '?v=' + manifest.v, { minX: manifest.map.minX, minZ: manifest.map.minZ, maxX: manifest.map.maxX, maxZ: manifest.map.maxZ })
     this.vehicles = new Vehicles(this)
@@ -94,6 +98,9 @@ export class Game {
     onProgress(1)
     requestAnimationFrame(() => this._frame())
   }
+
+  // run now if the car models are in, otherwise as soon as they arrive
+  whenCars(fn) { if (this.carsReady) fn(); else this._carWaiters.push(fn) }
 
   applySettings() {
     const s = this.ui.settings
@@ -111,6 +118,9 @@ export class Game {
     this.net = net
     this.mode = mode
     this.state = 'loading'
+    this.world.loadRadius = this.quality.load
+    this.world.unloadRadius = this.quality.load + 150
+    this.world.hiRes = true
     this.sky.hour = hour
     this.ui.showScreen('loading')
     this.ui.setLoading(0, '')
@@ -132,9 +142,9 @@ export class Game {
     const t0 = performance.now()
     await new Promise((resolve) => {
       const tick = () => {
-        const p = this.world.progress(sp.x, sp.z, 170)
+        const p = this.world.progress(sp.x, sp.z, 115)
         this.ui.setLoading(p, this.mission.def.name)
-        if ((this.world.ready(sp.x, sp.z, 70) && p > 0.75) || performance.now() - t0 > 45000) resolve()
+        if ((this.world.ready(sp.x, sp.z, 60) && p > 0.7) || performance.now() - t0 > 90000) resolve()
         else setTimeout(tick, 120)
       }
       tick()
@@ -163,6 +173,9 @@ export class Game {
     this.audio?.stopAll?.()
     this.renderer.hurt = 0
     this.state = 'menu'
+    this.world.hiRes = false
+    this.world.loadRadius = Math.min(this.quality.load, 240)
+    this.world.unloadRadius = this.world.loadRadius + 150
   }
 
   toMenu() {

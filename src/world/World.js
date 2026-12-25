@@ -105,6 +105,7 @@ export class World {
     this.shadowRadius = 150
     this.maxAnisotropy = 4
     this.stats = { loaded: 0, loading: 0 }
+    this.hiRes = false
     this._lastShadowUpdate = 0
   }
 
@@ -144,20 +145,34 @@ export class World {
     return tex
   }
 
-  _loadStrip(strip) {
-    if (strip.state !== 0) return
-    strip.state = 1
+  // Low-resolution sheet first (about 90 kB); the full one replaces it later when the line is idle.
+  _loadStrip(strip, hi = false) {
+    if (hi ? strip.state !== 2 : strip.state !== 0) return
+    strip.state = hi ? 3 : 1
     const s = strip.def
-    const size = this.lowTextures ? s.size / 2 : s.size
-    const url = `${this.baseUrl}tex/s${strip.id}${this.lowTextures ? '_lo' : ''}.webp?v=${this.manifest.v}`
+    const size = hi ? s.size : s.size / 2
+    const url = `${this.baseUrl}tex/s${strip.id}${hi ? '' : '_lo'}.webp?v=${this.manifest.v}`
     this.pool.run('strip', { url, size, cols: s.cols, n: s.n }).then((r) => {
       const old = strip.material.userData.uArr.value
       const tex = this._arrayTexture(r.data, r.size, r.n)
       tex.onUpdate = () => { tex.image.data = null }
       strip.material.userData.uArr.value = tex
       old.dispose()
-      strip.state = 2
-    }).catch((e) => { console.warn('[world] strip failed', strip.id, e.message); strip.state = 0 })
+      strip.state = hi ? 4 : 2
+    }).catch((e) => { console.warn('[world] strip failed', strip.id, e.message); strip.state = hi ? 2 : 0 })
+  }
+
+  // one full-resolution sheet at a time, nearest tiles first, only while nothing else is downloading
+  _upgradeStrip(focus) {
+    if (!this.hiRes || this.lowTextures || this.stats.loading > 0 || this.pool.queue.length) return
+    for (const st of this.strips) if (st.state === 1 || st.state === 3) return
+    let best = null, bd = Infinity
+    for (const t of this.tiles.values()) {
+      const d = this._dist(t.def, focus.x, focus.z)
+      if (d >= bd) continue
+      for (const id of t.def.strips) if (this.strips[id].state === 2) { best = this.strips[id]; bd = d; break }
+    }
+    if (best) this._loadStrip(best, true)
   }
 
   _loadTile(def) {
@@ -240,12 +255,13 @@ export class World {
       else if (def.state === 2 && d > this.unloadRadius) this._unloadTile(def)
       else if (def.state === 1 && d > this.unloadRadius * 1.3) def.state = 0
     }
-    if (want.length && this.stats.loading < 6) {
+    if (want.length && this.stats.loading < 5) {
       want.sort((a, b) => a[0] - b[0])
-      for (let i = 0; i < want.length && this.stats.loading < 6; i++) this._loadTile(want[i][1])
+      for (let i = 0; i < want.length && this.stats.loading < 5; i++) this._loadTile(want[i][1])
     }
     if (now - this._lastShadowUpdate > 400) {
       this._lastShadowUpdate = now
+      this._upgradeStrip(focus)
       for (const t of this.tiles.values()) {
         const cast = this._dist(t.def, focus.x, focus.z) < this.shadowRadius
         for (const m of t.meshes) m.castShadow = cast && !m.userData.cutout
