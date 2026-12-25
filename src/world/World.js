@@ -490,6 +490,23 @@ export class World {
     return out
   }
 
+  // Extra collision that is not part of the streamed city (interiors, large props). The geometry must be indexed
+  // and already in world space; it is used for every raycast, capsule and sphere test from then on.
+  addCollider(geometry, { surf = 0 } = {}) {
+    const bvh = new MeshBVH(geometry, { maxLeafTris: 8 })
+    geometry.boundsTree = bvh
+    const box = new THREE.Box3()
+    bvh.getBoundingBox(box)
+    const c = { bvh, geometry, box, surf: new Uint8Array(geometry.attributes.position.count).fill(surf), index: geometry.index.array, key: 'extra', extra: true }
+    this.colliders.push(c)
+    return c
+  }
+
+  removeCollider(c) {
+    const i = this.colliders.indexOf(c)
+    if (i >= 0) this.colliders.splice(i, 1)
+  }
+
   // calls cb(collider) for colliders whose bounds intersect box
   forEachCollider(box, cb) {
     for (const c of this.colliders) if (c.box.intersectsBox(box)) cb(c)

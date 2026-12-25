@@ -86,6 +86,28 @@ Keep the per-frame cost of a system under 0.5 ms on a laptop, allocate nothing p
 | `game.audio?.play(name, { pos, volume })` | sound; unknown names are silent, so call the name you want and report it |
 | `game.fx` | particles, tracers, markers (`src/game/FX.js`) |
 
+### Built in Phase 1 (read the code before relying on details)
+
+| Thing | Use |
+|-------|-----|
+| `game.roads` (`src/world/Roads.js`) | lane graph: `nearestLane`, `laneAhead`, `route(from, to)`, `randomLanePoint`, `parkingSpot`, `junctions`, `crossings`, `lightState(junctionId, approach)` |
+| `game.systems.get('traffic')` | AI traffic: `eject(vehicle, byActor)`, `adopt(vehicle, driverNpc)`, `release(vehicle)`; event `driverLeftCar` |
+| `game.weather` | `state` (`clear|cloudy|overcast|rain|storm|fog`), `rain`, `wetness`, `wind`, `visibility`, `set(name, { seconds, hold })` (host), `release()`; events `weatherChanged`, `lightning` |
+| `game.local.mover` | player movement: `ragdoll(impulse)`, `stagger(dirWorld, seconds)`, `state`, `stamina`, `breath`, `scripted` (true while an entry or scripted move plays), `armed` |
+| `game.cam` | `cinematic({ from, to, lookAt, seconds, fov })` (promise), `release()`, `impulse(dir, amount)`, `underwater` |
+| `game.knockDown(npc, impulse)` | host: floor an NPC as a ragdoll; it gets up again if alive. `npc.downT` is set while down. |
+| character rig (`actor.vis`) | emotes, `sit`, `carry`, `limp`, `ride`, `lookAt`, one-shots (`vault`, `mantle`, `roll`, `stagger`, `reach`, `kick`, `block`, `dodge`, `getUp`), `ragdoll` (see `src/chars/poses.js`) |
+| vehicles (`src/vehicles/CarModels.js`) | 25 models: `listCars('all')` or `listCars({ kind, service })`, `allVehiclesReady()`, `carParts`, `setCarPart`, `detachCarPart`, `setCarLights`, `setCarDamage`, `repairCar`, `carImpactZone`, `carSmokePoint`, `setCarLod`; `def.kind` is `car|bike|truck|bus|boat|heli` |
+| interface | `ui.menuPanel.open({ title, items, onPick, onClose })`, `ui.phone`, `ui.hud.subtitle(speaker, text, seconds)`, `ui.hud.fade(toBlack, seconds)`, `ui.hud.letterbox(on)`, `ui.bigMap.setRoute(points)`; open `game.modal` first for panels |
+| sound | many new names (`bark`, `glass`, `metal`, `wood`, `doorBuilding`, `till`, `atm`, ...), held sounds with `{ loop: true }`, `audio.setEnvironment('street'|'interior'|'hall'|'club')` |
+| `game.world.addCollider(geometry, { surf })`, `.removeCollider(c)` | extra world-space collision (interiors, big props) used by every ray and capsule test |
+| events | also `shove`, `horn`, `crimeWitnessed { npc, kind, pos, suspect }`, `weatherChanged`, `lightning`, `driverLeftCar` |
+
+Each builder left a hand-over note with exact signatures in the shared notes folder
+`~/.config/Claude/side-session-notes/local_3c6e5512-b952-4cad-8332-e108f3c1c5e9/` (`traffic-handover.md`,
+`movement-conventions.md`, `chars-handover.md`, `ui-handover.md`, `audio-handover.md`, `cars-handover.md`,
+`peds-handover.md`). Read the ones you depend on, and leave your own there when you finish.
+
 Multiplayer rule: decide on the host, show everywhere. NPCs and vehicles spawned through `game.npcs` and
 `game.vehicles` are already mirrored to guests. Anything else that guests must see goes through `sysSend`,
 `snapshot` and `restore`. A feature that only makes sense for the local player (camera, HUD) needs none of that.
