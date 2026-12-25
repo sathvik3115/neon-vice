@@ -10,6 +10,44 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast
 // Always served from /maps/ — dev uses symlinks in public/maps/, prod uses Vercel rewrites
 const mapUrl = (n) => `/maps/bolum${n}.glb`
 
+// Vercel Hobby Edge Functions cap streaming at ~8 MB.
+// Fetch the GLB in 6 MB slices via HTTP Range requests and assemble before parse.
+const RANGE_SIZE = 6 * 1024 * 1024
+
+async function fetchGLBWithRanges(url, onProgress) {
+  // HEAD to discover total size and confirm range support
+  const head = await fetch(url, { method: 'HEAD' })
+  const total = parseInt(head.headers.get('content-length') || '0')
+  const acceptsRanges = head.headers.get('accept-ranges') === 'bytes'
+
+  if (!total || !acceptsRanges) {
+    // Fallback: single fetch (may stall for large files, but handles small chunks)
+    const res = await fetch(url)
+    const buf = await res.arrayBuffer()
+    onProgress?.(buf.byteLength, buf.byteLength)
+    return buf
+  }
+
+  const buffers = []
+  let loaded = 0
+
+  for (let start = 0; start < total; start += RANGE_SIZE) {
+    const end = Math.min(start + RANGE_SIZE - 1, total - 1)
+    const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` } })
+    if (!res.ok && res.status !== 206) throw new Error(`HTTP ${res.status} range ${start}-${end}`)
+    const buf = await res.arrayBuffer()
+    buffers.push(buf)
+    loaded += buf.byteLength
+    onProgress?.(loaded, total)
+  }
+
+  // Merge all slices into one ArrayBuffer
+  const merged = new Uint8Array(total)
+  let off = 0
+  for (const b of buffers) { merged.set(new Uint8Array(b), off); off += b.byteLength }
+  return merged.buffer
+}
+
 const CHUNKS = [
   { id: 1, url: mapUrl(1), label: 'Viceport / Escobar' },
   { id: 2, url: mapUrl(2), label: 'Ocean Beach' },
@@ -68,33 +106,36 @@ export class World {
   }
 
   _loadChunk(def, onDone, onChunkProgress) {
-    this._loader.load(def.url, (gltf) => {
-      const root = gltf.scene
-      root.name = `chunk_${def.id}`
+    fetchGLBWithRanges(def.url, (loaded, total) => {
+      onChunkProgress?.(def, loaded, total)
+    }).then(arrayBuffer => {
+      this._loader.parse(arrayBuffer, '', (gltf) => {
+        const root = gltf.scene
+        root.name = `chunk_${def.id}`
 
-      const meshes = []
-      root.traverse(node => {
-        if (node.isMesh) {
-          node.castShadow = false
-          node.receiveShadow = true
-          node.matrixAutoUpdate = false
-          node.updateMatrix()
-
-          // Build BVH for fast raycasting (collision)
-          if (node.geometry) {
-            node.geometry.computeBoundsTree()
-            meshes.push(node)
+        const meshes = []
+        root.traverse(node => {
+          if (node.isMesh) {
+            node.castShadow = false
+            node.receiveShadow = true
+            node.matrixAutoUpdate = false
+            node.updateMatrix()
+            if (node.geometry) {
+              node.geometry.computeBoundsTree()
+              meshes.push(node)
+            }
           }
-        }
-      })
+        })
 
-      this.scene.add(root)
-      this.chunks.push({ id: def.id, root, meshes, loaded: true })
-      this.collidables.push(...meshes)
-      onDone?.()
-    }, (event) => {
-      onChunkProgress?.(def, event.loaded, event.total)
-    }, (err) => {
+        this.scene.add(root)
+        this.chunks.push({ id: def.id, root, meshes, loaded: true })
+        this.collidables.push(...meshes)
+        onDone?.()
+      }, err => {
+        console.warn(`[World] Parse error ${def.id}:`, err)
+        onDone?.()
+      })
+    }).catch(err => {
       console.warn(`[World] Failed to load chunk ${def.id}:`, err.message)
       onDone?.()
     })
