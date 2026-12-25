@@ -15,7 +15,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Mantling onto ledges and rooftops
 - [x] Sliding under obstacles
 - [x] Falling and ragdoll physics
-- [~] Different animations for walking on different surfaces (P1 move)
+- [x] Different animations for walking on different surfaces (P1 move)
 - [x] Footstep sounds based on surface material
 - [x] Character reacting to collisions with objects
 - [x] Swimming and underwater movement
@@ -37,10 +37,10 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Buy food and drinks (P3 economy)
 - [x] Use ATMs (P3 economy)
 - [x] Interact with shopkeepers (P3 economy)
-- [~] Open garage doors (P3 economy: garages)
+- [x] Open garage doors (P3 economy: garages)
 - [x] Break glass windows (P2 props)
 - [x] Knock on doors (P3 interiors)
-- [~] Ring doorbells (P3 interiors)
+- [x] Ring doorbells (P3 interiors)
 - [x] Use phones (P3 economy: phone)
 - [x] Carry certain objects with proper animations (P2 props, chars)
 
@@ -168,17 +168,17 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Streetlights turning on at night
 - [x] Animated shop signs
 - [x] Neon lighting
-- [ ] Construction sites (P4 events)
+- [x] Construction sites (P4 events)
 - [x] Moving boats and ships
 - [x] Animated water and waves
 - [x] Birds flying
 - [x] Dogs and cats roaming
-- [~] Rubbish trucks and city maintenance (P4 events)
-- [ ] Roadside workers (P4 events)
-- [ ] Construction machinery (P4 events)
-- [ ] Billboards and digital advertisements (P5)
+- [x] Rubbish trucks and city maintenance (P4 events)
+- [x] Roadside workers (P4 events)
+- [x] Construction machinery (P4 events)
+- [x] Billboards and digital advertisements (P5)
 - [x] Ambient city sound
-- [ ] Seasonal or event-based city changes (P4 events)
+- [x] Seasonal or event-based city changes (P4 events)
 
 ## 9. Buildings and interiors
 - [x] Enterable houses and apartments (P3 interiors)
@@ -187,19 +187,19 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Hotels (P3 interiors)
 - [x] Hospitals (P3 interiors)
 - [x] Police stations (P3 interiors)
-- [ ] Fire stations (P3 interiors)
+- [x] Fire stations (P3 interiors)
 - [x] Banks (P3 interiors)
 - [x] Nightclubs (P3 interiors)
 - [x] Gyms (P3 interiors)
 - [x] Garages (P3 economy)
-- [ ] Shopping malls (P3 interiors)
+- [x] Shopping malls (P3 interiors)
 - [x] Office buildings (P3 interiors)
 - [x] Interior furniture and decorations (P3 interiors)
 - [x] Functional doors and elevators (P3 interiors)
 - [x] NPCs inside buildings (P3 interiors)
 - [x] Functional shop counters (P3 economy)
 - [x] Rooftop access
-- [~] Multi-floor navigation (P3 interiors)
+- [x] Multi-floor navigation (P3 interiors)
 - [x] Different interior lighting (P3 interiors)
 - [x] Interior-specific ambient audio (P3 audio)
 
@@ -269,14 +269,14 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Camera shake during explosions
 - [x] Camera response to nearby impacts
 - [x] First-person camera option
-- [~] Interior camera behaviour (P1 move)
+- [x] Interior camera behaviour (P1 move)
 
 ## 14. Audio and immersion
 - [x] 3D positional audio
 - [x] Different footsteps for different surfaces
 - [x] Realistic vehicle engine sounds
 - [x] Traffic ambience
-- [~] NPC conversations (P2 audio)
+- [x] NPC conversations (P2 audio)
 - [x] Police sirens
 - [x] Gunshots with distance-based attenuation
 - [x] Echo inside buildings (P3 audio)
@@ -291,18 +291,18 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 
 ## 15. World events and dynamic activities
 - [x] Random road accidents (P4 events)
-- [~] Police pursuits happening independently (P4 events)
+- [x] Police pursuits happening independently (P4 events)
 - [x] NPC arguments and fights
 - [x] Random street races (P4 events)
 - [x] Emergency vehicles responding to incidents (P4 events)
 - [x] Car breakdowns (P4 events)
-- [ ] Road construction (P4 events)
-- [ ] Street vendors (P4 events)
+- [x] Road construction (P4 events)
+- [x] Street vendors (P4 events)
 - [x] Public events and celebrations (P4 events)
 - [x] Random criminal activities (P4 events)
 - [x] Pedestrian gatherings
-- [ ] Traffic jams (P4 events)
-- [ ] Weather-related events (P4 events)
+- [x] Traffic jams (P4 events)
+- [x] Weather-related events (P4 events)
 - [x] NPCs reacting to nearby events
 - [x] Dynamic world events that can be discovered by the player (P4 events)
 
@@ -317,7 +317,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Player reputation across districts (P4)
 - [x] Dynamic territory control (P4)
 - [x] Procedural random events (P4)
-- [~] World events influenced by player decisions (P4)
+- [x] World events influenced by player decisions (P4)
 - [x] NPCs recognising the player based on previous interactions (P4)
 - [x] Shops changing inventory based on time (P4)
 - [x] Buildings changing activity based on time (P4)
@@ -333,7 +333,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Physics simulation only for nearby objects (P2, P6)
 - [x] NPC simulation using different levels of detail
 - [x] Traffic simulation with lightweight AI
-- [ ] Background NPC simulation using simplified logic (P4)
+- [x] Background NPC simulation using simplified logic (P4)
 - [x] Texture compression
 - [x] Shadow quality scaling
 - [x] Dynamic resolution scaling

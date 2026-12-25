@@ -152,6 +152,15 @@ Names: districts, brands and people are our own. Use Neonport, Neon Point, Flami
 Coral Island, Pelican Island, Bayside International, Marlin Memorial Stadium and NVPD; take nothing from
 an existing game or a real company.
 
+### Built in wave 5 (live since commit 6d1de35)
+
+| Thing | Where | Note to read |
+| --- | --- | --- |
+| Road works: `game.roadworks` (`sites`, `works`, `fleet`, `stats()`), `game.traffic.closures.add/remove/shut/covers`, `game.traffic.jams.stats()`, eight machinery vehicle kinds | `src/systems/roadworks.js`, `roadworks/`, `src/systems/traffic/**`, `tools/map/sites.mjs` | `roadworks-handover.md` |
+| Weather events and calendar: `game.weatherEvents` (`start`, `stop`, `active`, `darkAt`, `depthAt`), `game.weather.heat`, `game.seasons` (`day`, `active`, `is`, `crowd`, `setDay`), `game.adverts`, events `season`, `weatherEvent`, `roadClosed`, `firework`; flags `?day=` and `?event=` | `src/systems/weatherEvents.js`, `seasons.js`, `adverts.js` and folders, `public/world/boards.json` | `seasons-handover.md` |
+| Indoors: fire stations (`game.places.fireStations`), malls (`mall-1`, `mallSmall-1`), rooms with floors (`room.route`), police indoors, doorbells, garage doors, indoor camera, gait per surface | `src/systems/interiors/**`, `police/indoors.js`, `src/game/move/gait.js`, `CameraRig.js` | `interiors-handover.md` |
+| Street life: `game.vendors`, `game.residents` (420 records that become actors near a player), conversations, chases without the player, guests' reputation | `src/systems/vendors.js`, `residents.js` and folders, `src/systems/peds/**` | `peds-handover.md` |
+
 ## Reporting
 
 End with: what works (and how you checked it), what does not, every file you touched, every hook you needed that
