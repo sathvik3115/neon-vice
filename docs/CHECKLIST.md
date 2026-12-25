@@ -23,26 +23,26 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Context-sensitive movement animations
 
 ## 2. Character interactions with the world
-- [ ] Open and close doors manually (P3 interiors)
-- [ ] Enter and exit buildings (P3 interiors)
-- [ ] Open drawers, cupboards and cabinets (P3 interiors)
-- [ ] Pick up and drop objects (P2 props)
-- [ ] Push, pull and drag objects (P2 props)
-- [~] Sit on chairs, benches and sofas (P1 peds, P3 interiors)
-- [ ] Sleep on beds (P3 interiors: safehouse save)
-- [ ] Use elevators (P3 interiors)
+- [x] Open and close doors manually (P3 interiors)
+- [x] Enter and exit buildings (P3 interiors)
+- [x] Open drawers, cupboards and cabinets (P3 interiors)
+- [x] Pick up and drop objects (P2 props)
+- [x] Push, pull and drag objects (P2 props)
+- [x] Sit on chairs, benches and sofas (P1 peds, P3 interiors)
+- [~] Sleep on beds (P3 interiors: safehouse save)
+- [x] Use elevators (P3 interiors)
 - [x] Use stairs naturally
-- [ ] Interact with computers and terminals (P3 interiors)
-- [ ] Use vending machines (P3 economy)
+- [x] Interact with computers and terminals (P3 interiors)
+- [~] Use vending machines (P3 economy)
 - [ ] Buy food and drinks (P3 economy)
 - [ ] Use ATMs (P3 economy)
 - [ ] Interact with shopkeepers (P3 economy)
-- [ ] Open garage doors (P3 economy: garages)
-- [ ] Break glass windows (P2 props)
-- [ ] Knock on doors (P3 interiors)
-- [ ] Ring doorbells (P3 interiors)
+- [~] Open garage doors (P3 economy: garages)
+- [x] Break glass windows (P2 props)
+- [x] Knock on doors (P3 interiors)
+- [~] Ring doorbells (P3 interiors)
 - [ ] Use phones (P3 economy: phone)
-- [ ] Carry certain objects with proper animations (P2 props, chars)
+- [x] Carry certain objects with proper animations (P2 props, chars)
 
 ## 3. NPCs and pedestrian AI
 - [x] NPCs walking independently around the city
@@ -60,43 +60,43 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] NPCs reacting to loud sounds
 - [x] NPCs running away from gunfire
 - [x] NPCs reacting to accidents
-- [~] NPCs calling emergency services (P3 police: witnesses)
+- [x] NPCs calling emergency services (P3 police: witnesses)
 - [x] NPCs fighting with each other
 - [x] NPCs arguing and having conversations
 - [x] NPCs reacting to weather
-- [ ] NPCs entering and exiting buildings (P3 interiors)
+- [x] NPCs entering and exiting buildings (P3 interiors)
 - [x] NPCs getting into vehicles
 - [x] NPCs having different clothing and appearances
 - [~] NPCs remembering recent interactions with the player (P4 memory)
 
 ## 4. Vehicle system and driving
 - [x] Enter and exit vehicles with animations
-- [~] Different vehicle classes: sports, sedan, SUV, bikes, trucks (cars live; bikes and trucks P2 cars)
+- [x] Different vehicle classes: sports, sedan, SUV, bikes, trucks (cars live; bikes and trucks P2 cars)
 - [x] Realistic vehicle acceleration and braking
 - [x] Vehicle weight and suspension
 - [x] Realistic steering and tyre grip
 - [x] Vehicle drifting and handbrake turns
 - [x] Vehicle collisions with other cars
-- [~] Car deformation and damage (P2 cars)
-- [~] Broken windows and headlights (P2 cars)
-- [ ] Tyre punctures (P2 cars)
-- [ ] Vehicle engine overheating (P2 cars)
-- [ ] Vehicle fuel system (P2 cars)
+- [x] Car deformation and damage (P2 cars)
+- [x] Broken windows and headlights (P2 cars)
+- [x] Tyre punctures (P2 cars)
+- [~] Vehicle engine overheating (P2 cars)
+- [x] Vehicle fuel system (P2 cars)
 - [x] Vehicle horn
-- [~] Working headlights and indicators (headlights live; indicators P2 cars)
-- [~] Functional reverse lights and brake lights (brake lights live)
-- [~] Functional doors and boots (P2 cars)
+- [x] Working headlights and indicators (headlights live; indicators P2 cars)
+- [x] Functional reverse lights and brake lights (brake lights live)
+- [x] Functional doors and boots (P2 cars)
 - [x] Vehicle radio
 - [x] Vehicle theft and hot-wiring
 - [x] Vehicle destruction and explosions
-- [ ] Vehicle repair at garages (P3 economy)
+- [x] Vehicle repair at garages (P3 economy)
 - [ ] Vehicle customisation (P3 economy)
 - [x] NPC-controlled vehicles
 - [x] Traffic rules and traffic lights
 - [x] Parking and roadside vehicle spawning
-- [ ] Motorcycles with rider animations (P2 cars, chars)
-- [ ] Boats and water vehicles (P2 cars)
-- [ ] Helicopters and aircraft (P3 police helicopter; flyable later)
+- [x] Motorcycles with rider animations (P2 cars, chars)
+- [x] Boats and water vehicles (P2 cars)
+- [x] Helicopters and aircraft (P3 police helicopter; flyable later)
 
 ## 5. Combat and weapon mechanics
 - [x] Different weapon categories
@@ -113,45 +113,45 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Punching and kicking combinations (P3 combat)
 - [ ] Blocking and dodging (P3 combat)
 - [x] Enemy hit reactions
-- [ ] Knockback and ragdoll reactions (P2 ragdoll)
+- [x] Knockback and ragdoll reactions (P2 ragdoll)
 - [ ] NPCs taking cover (P3 combat)
 - [~] Enemy AI searching for the player (P3 combat)
 - [~] Different enemy combat behaviours (P3 combat)
-- [~] Explosions and environmental destruction (P2 props)
+- [x] Explosions and environmental destruction (P2 props)
 - [x] Weapon inventory and ammunition management
 
 ## 6. Ragdoll, physics and destruction
 - [x] Full-body ragdoll physics
 - [x] Characters falling naturally after impacts
-- [ ] Physics-based collision reactions (P2)
+- [x] Physics-based collision reactions (P2)
 - [x] Characters stumbling after being pushed
-- [ ] Objects falling when hit (P2 props)
-- [ ] Furniture moving when pushed (P2 props)
-- [ ] Breakable glass (P2 props)
-- [ ] Destructible wooden objects (P2 props)
-- [ ] Physics-based debris (P2 props)
-- [ ] Objects rolling and bouncing naturally (P2 props)
-- [ ] Explosive force affecting nearby objects (P2 props)
-- [ ] Vehicles pushing objects (P2 props)
+- [x] Objects falling when hit (P2 props)
+- [x] Furniture moving when pushed (P2 props)
+- [x] Breakable glass (P2 props)
+- [x] Destructible wooden objects (P2 props)
+- [x] Physics-based debris (P2 props)
+- [x] Objects rolling and bouncing naturally (P2 props)
+- [x] Explosive force affecting nearby objects (P2 props)
+- [x] Vehicles pushing objects (P2 props)
 - [x] Physical interaction between characters
 - [ ] Dynamic rope and chain physics (P5)
-- [ ] Objects settling naturally after falling (P2 props)
-- [ ] Different material-based impact reactions (P2 props)
+- [x] Objects settling naturally after falling (P2 props)
+- [x] Different material-based impact reactions (P2 props)
 
 ## 7. Police, wanted level and law enforcement
-- [~] Wanted-level system, 1 to 6 stars (5 live; P3 police)
-- [~] Police patrol vehicles (P1 traffic, P3 police)
-- [~] Police officers walking around (P3 police)
+- [x] Wanted-level system, 1 to 6 stars (5 live; P3 police)
+- [x] Police patrol vehicles (P1 traffic, P3 police)
+- [x] Police officers walking around (P3 police)
 - [x] Police responding to crimes
-- [~] Police chasing the player (on foot live; cars P3 police)
-- [ ] Police roadblocks (P3 police)
-- [ ] Police helicopters (P3 police)
-- [ ] Police communication and radio chatter (P3 police, audio)
+- [x] Police chasing the player (on foot live; cars P3 police)
+- [x] Police roadblocks (P3 police)
+- [x] Police helicopters (P3 police)
+- [x] Police communication and radio chatter (P3 police, audio)
 - [x] Police searching the last known player location
-- [ ] Police investigating crime scenes (P3 police)
-- [ ] Arrest and jail system (P3 police)
-- [ ] Fines and penalties (P3 police)
-- [ ] Witnesses reporting crimes (P3 police)
+- [x] Police investigating crime scenes (P3 police)
+- [x] Arrest and jail system (P3 police)
+- [x] Fines and penalties (P3 police)
+- [x] Witnesses reporting crimes (P3 police)
 - [x] Different police response levels
 - [x] Wanted level decreasing when escaping detection
 
@@ -181,26 +181,26 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Seasonal or event-based city changes (P4 events)
 
 ## 9. Buildings and interiors
-- [ ] Enterable houses and apartments (P3 interiors)
-- [ ] Enterable shops and supermarkets (P3 interiors)
-- [ ] Restaurants and cafes (P3 interiors)
-- [ ] Hotels (P3 interiors)
-- [ ] Hospitals (P3 interiors)
-- [ ] Police stations (P3 interiors)
+- [x] Enterable houses and apartments (P3 interiors)
+- [x] Enterable shops and supermarkets (P3 interiors)
+- [x] Restaurants and cafes (P3 interiors)
+- [x] Hotels (P3 interiors)
+- [x] Hospitals (P3 interiors)
+- [x] Police stations (P3 interiors)
 - [ ] Fire stations (P3 interiors)
-- [ ] Banks (P3 interiors)
-- [ ] Nightclubs (P3 interiors)
-- [ ] Gyms (P3 interiors)
-- [ ] Garages (P3 economy)
+- [x] Banks (P3 interiors)
+- [x] Nightclubs (P3 interiors)
+- [x] Gyms (P3 interiors)
+- [x] Garages (P3 economy)
 - [ ] Shopping malls (P3 interiors)
-- [ ] Office buildings (P3 interiors)
-- [ ] Interior furniture and decorations (P3 interiors)
-- [ ] Functional doors and elevators (P3 interiors)
-- [ ] NPCs inside buildings (P3 interiors)
-- [ ] Functional shop counters (P3 economy)
+- [x] Office buildings (P3 interiors)
+- [x] Interior furniture and decorations (P3 interiors)
+- [x] Functional doors and elevators (P3 interiors)
+- [x] NPCs inside buildings (P3 interiors)
+- [~] Functional shop counters (P3 economy)
 - [x] Rooftop access
-- [ ] Multi-floor navigation (P3 interiors)
-- [ ] Different interior lighting (P3 interiors)
+- [~] Multi-floor navigation (P3 interiors)
+- [x] Different interior lighting (P3 interiors)
 - [ ] Interior-specific ambient audio (P3 audio)
 
 ## 10. Economy and interactive businesses
@@ -211,13 +211,13 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] Purchase weapons (P3 economy)
 - [ ] Purchase vehicles (P3 economy)
 - [ ] Buy food and drinks (P3 economy)
-- [ ] Vehicle repair payments (P3 economy)
+- [x] Vehicle repair payments (P3 economy)
 - [ ] Property purchasing (P3 economy)
 - [ ] Apartment ownership (P3 economy)
 - [ ] Business ownership (P3 economy)
 - [ ] Shop inventory and pricing (P3 economy)
 - [~] Mission rewards (P3 missions)
-- [ ] Fines and expenses (P3 police)
+- [x] Fines and expenses (P3 police)
 - [ ] Passive income from owned businesses (P3 economy)
 - [ ] Robbable stores and banks (P3 economy)
 
@@ -291,10 +291,10 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 
 ## 15. World events and dynamic activities
 - [ ] Random road accidents (P4 events)
-- [ ] Police pursuits happening independently (P4 events)
+- [~] Police pursuits happening independently (P4 events)
 - [x] NPC arguments and fights
 - [ ] Random street races (P4 events)
-- [ ] Emergency vehicles responding to incidents (P4 events)
+- [x] Emergency vehicles responding to incidents (P4 events)
 - [ ] Car breakdowns (P4 events)
 - [ ] Road construction (P4 events)
 - [ ] Street vendors (P4 events)
@@ -321,7 +321,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [ ] NPCs recognising the player based on previous interactions (P4)
 - [ ] Shops changing inventory based on time (P4)
 - [ ] Buildings changing activity based on time (P4)
-- [ ] Dynamic crime and police simulation (P4)
+- [~] Dynamic crime and police simulation (P4)
 
 ## 17. Browser-specific optimisation
 - [x] World streaming based on player location
@@ -330,7 +330,7 @@ builder carries it (P1 to P6 follow the owner's priority order). The lead sessio
 - [x] Instanced rendering for repeated objects
 - [x] GPU-based particle effects
 - [x] Simplified collision meshes
-- [~] Physics simulation only for nearby objects (P2, P6)
+- [x] Physics simulation only for nearby objects (P2, P6)
 - [x] NPC simulation using different levels of detail
 - [x] Traffic simulation with lightweight AI
 - [ ] Background NPC simulation using simplified logic (P4)
