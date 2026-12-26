@@ -7,9 +7,9 @@ import { benchmark } from './benchmark.js'
 // people cast their own shadow, and the shadow of a stand-in figure. carShade, propShade: the same for vehicles and loose
 // things. carTris: triangles for vehicles at full and at middle detail, the nearest in view first. small: reach of small props, as a factor. shadowEvery: the shadow map is drawn every so many frames.
 export const QUALITY = {
-  low: { name: 'low', pr: 1, minPr: 0.55, shadows: 0, post: false, loTex: true, load: 360, peds: 8, cars: 5, aniso: 1, body: [13, 38], car: [13, 48], carTris: [30000, 24000], bodyShade: 0, crowdShade: 0, carShade: 0, propShade: 0, small: 0.6, shadowEvery: 1 },
-  medium: { name: 'medium', pr: 1.25, minPr: 0.6, shadows: 1024, post: true, loTex: false, load: 500, peds: 14, cars: 7, aniso: 4, body: [24, 58], car: [15, 54], carTris: [40000, 32000], bodyShade: 14, crowdShade: 60, carShade: 75, propShade: 32, small: 0.78, shadowEvery: 2 },
-  high: { name: 'high', pr: 1.5, minPr: 0.7, shadows: 2048, post: true, loTex: false, load: 680, peds: 20, cars: 9, aniso: 8, body: [35, 80], car: [28, 90], carTris: [120000, 90000], bodyShade: 24, crowdShade: 85, carShade: 85, propShade: 50, small: 1.4, shadowEvery: 1 },
+  low: { name: 'low', pr: 1, minPr: 0.55, shadows: 0, post: false, loTex: true, load: 360, peds: 8, cars: 5, aniso: 1, body: [13, 38], car: [13, 48], carTris: [30000, 24000], atmo: 0, surface: 0, reflect: 0, particles: 3000, cascades: 0, grade: 0, bodyShade: 0, crowdShade: 0, carShade: 0, propShade: 0, small: 0.6, shadowEvery: 1 },
+  medium: { name: 'medium', pr: 1.25, minPr: 0.6, shadows: 1024, post: true, loTex: false, load: 500, peds: 14, cars: 7, aniso: 4, body: [24, 58], car: [15, 54], carTris: [40000, 32000], atmo: 1, surface: 1, reflect: 1, particles: 12000, cascades: 2, grade: 1, bodyShade: 14, crowdShade: 60, carShade: 75, propShade: 32, small: 0.78, shadowEvery: 2 },
+  high: { name: 'high', pr: 1.5, minPr: 0.7, shadows: 2048, post: true, loTex: false, load: 680, peds: 20, cars: 9, aniso: 8, body: [35, 80], car: [28, 90], carTris: [120000, 90000], atmo: 2, surface: 2, reflect: 2, particles: 40000, cascades: 3, grade: 1, bodyShade: 24, crowdShade: 85, carShade: 85, propShade: 50, small: 1.4, shadowEvery: 1 },
 }
 
 // 'auto' asks a short benchmark (core/benchmark.js), once per graphics card and browser

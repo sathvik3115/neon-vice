@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { World, SURF } from '../world/World.js'
-import { Sky, Water } from '../world/Sky.js'
+import { Sky } from '../world/Sky.js'
+import { Water } from '../world/Water.js'
 import { Nav, MASK } from '../world/Nav.js'
 import { Renderer, pickQuality } from '../core/Renderer.js'
 import { markDown } from '../core/benchmark.js'
