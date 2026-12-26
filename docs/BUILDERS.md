@@ -182,6 +182,7 @@ an existing game or a real company.
 | City map and minimap: Atlas tiles from `public/world/atlas.json` (rebuild with `node tools/map/atlas.mjs`), layers, search, markers, routes; old calls kept (`minimap.addArea` takes `layer`) | `src/ui/map/**`, `tools/map/**` | `ui-handover.md` |
 | Walkers: bumps are forgotten (`grid.block(x, z, now)`, `grid.forget`), `grid.hold/release/keep/unkeep`, `peds.things` for round obstacles, stands need 4 m of pavement | `src/systems/peds/**`, `src/systems/vendors/**` | `peds-handover.md` |
 | Triangle budget: city cells behind buildings are not drawn (`src/core/Behind.js`, `renderer.behind.hides(box)`, movers marked in `Vehicles.js`), vehicles share `quality.carTris` nearest first (`vehicle.most`) | `src/core/Behind.js`, `src/world/Batches.js`, `src/game/Vehicles.js`, `tools/perf/**` | `perf-handover.md`, third pass |
+| Rendering wave: pipeline (`renderer.post.layer`, `renderer.effects`, `renderer.grade`, `renderer.setQuality`), air (`game.sky.atmo`), surfaces (`game.surfaces`, `game.mirror`), particles (`game.particles`), ground cover | `src/core/post/**`, `src/core/Shadows.js`, `src/core/effects.js`, `src/world/atmo/**`, `src/world/materials/**`, `src/core/particles/**`, `src/systems/groundcover.js` | `docs/RENDER.md`, `docs/RENDER-RESULTS.md`, `render-pipeline.md` |
 
 ## Reporting
 

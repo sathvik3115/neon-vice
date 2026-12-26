@@ -19,7 +19,7 @@ const SPLIT = {
   streaks: [1, 0.9],  // lamps on wet streets
   ripples: [1, 0.3],  // rings of rain in puddles
   rooms: [1, 0.1],    // rooms behind lit windows
-  leaves: [1, 0.7],   // light through leaves, their tones and shine
+  leaves: [2, 0.7],   // light through leaves, their tones and shine
   sea: [1, 0],      // the richer water
 }
 

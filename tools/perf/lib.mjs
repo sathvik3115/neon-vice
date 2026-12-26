@@ -31,6 +31,9 @@ let told = false
 export async function open({ pos = '676,1000', hour = 16.5, quality = 'medium', w = 1280, h = 720, seed = 7, extra = '', solo = 'freeroam', touch = false, throttle = 0, settings = {}, dpr = 1, url = null } = {}) {
   const want = process.env.GPU || ''
   if (want && !CARD[want]) { console.log(`GPU=${want} is not known, only: ${Object.keys(CARD)}`); process.exit(2) }
+  // 27 December 2026: starting and stopping work on the NVIDIA card made its firmware hang when the card powered down
+  // (Xid 119, then 154), Xorg hung on it and the screen went black until a power cycle. Not without the owner's say-so.
+  if (want === 'nvidia' && process.env.OWNER_SAID_YES !== '1') { console.log('GPU=nvidia is blocked: it froze this laptop on 27 December 2026. See docs/RENDER-RESULTS.md.'); process.exit(7) }
   const browser = await chromium.launch({ env: { ...process.env, ...CARD[want] }, executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc', ...(process.env.FREE ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] })
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: dpr })
   const page = await ctx.newPage()

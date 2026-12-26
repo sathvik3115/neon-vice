@@ -48,6 +48,7 @@ export class Particles {
   fit() {
     const g = this.game, q = g.quality, N = g.renderer, cap = q.particles || 3000
     this.lean = q.name === 'low' // smaller, shorter and half as many: see put and emit
+    this.trim = q.name === 'medium' // clouds a little smaller, shorter and fewer: their size on the screen is what integrated graphics pays for
     this.amount = q.name === 'low' ? 0.35 : q.name === 'high' ? 1.5 : 1
     // soft edges where the picture chain keeps the distance of solid things
     const soft = !!N.post?.solidDepth && !!N.chunks?.solid
@@ -139,6 +140,7 @@ export class Particles {
   // one particle with every number given; the short way for callers that count
   put(K, x, y, z, vx, vy, vz, life, size, grow, weight, drag, alpha, floor, rank, delay = 0) {
     if (this.lean && !K.glow) { life *= K.puff ? 0.6 : 0.5; if (K.puff) { size *= 0.8; grow *= 0.55 } }
+    else if (this.trim && K.puff) { life *= 0.8; size *= 0.9; grow *= 0.75 }
     const d = this.d
     d[0] = x; d[1] = y; d[2] = z; d[4] = vx; d[5] = vy; d[6] = vz; d[7] = life
     d[8] = size; d[9] = grow; d[10] = weight; d[11] = drag < 0 ? K.drag : drag
@@ -154,7 +156,7 @@ export class Particles {
   emit(kind, pos, o = NONE) {
     const K = typeof kind === 'string' ? KIND[kind] : kind
     if (!K || !this.on) return 0
-    const rank = o.rank ?? 1, n = this.lean && !K.glow && o.n > 1 ? Math.max(1, Math.floor(o.n * 0.4 + R())) : o.n ?? 1, speed = o.speed ?? 0, spread = o.spread ?? 0.3, up = o.up ?? 0, size = o.size ?? 0.4, life = o.life ?? 1, vel = o.vel, box = o.box
+    const rank = o.rank ?? 1, n = this.lean && !K.glow && o.n > 1 ? Math.max(1, Math.floor(o.n * 0.4 + R())) : this.trim && K.puff && o.n > 2 ? Math.max(2, Math.floor(o.n * 0.7 + R())) : o.n ?? 1, speed = o.speed ?? 0, spread = o.spread ?? 0.3, up = o.up ?? 0, size = o.size ?? 0.4, life = o.life ?? 1, vel = o.vel, box = o.box
     const floor = o.floor ?? this.ground(pos.x, pos.y, pos.z), alpha = o.alpha ?? 1, gain = o.gain ?? 1
     const dir = o.dir
     let done = 0

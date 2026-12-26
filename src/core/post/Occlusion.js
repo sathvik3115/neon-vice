@@ -54,7 +54,7 @@ export class Occlusion {
         }`,
     })
     this.raw = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
-    this.layer = nv.layer({ name: 'ao', order: 4, scale: 0.5, blend: 'over', level: 1, cost: 0.75, format: { type: THREE.UnsignedByteType }, rest: () => this.raw.dispose(), draw: (r, x) => this.draw(r, x) })
+    this.layer = nv.layer({ name: 'ao', order: 4, scale: 0.5, blend: 'over', level: 2 /* high only: 0.7 ms is too much for integrated graphics */, cost: 0.75, format: { type: THREE.UnsignedByteType }, rest: () => this.raw.dispose(), draw: (r, x) => this.draw(r, x) })
   }
 
   draw(r, x) {

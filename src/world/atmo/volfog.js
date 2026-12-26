@@ -117,7 +117,7 @@ export class VolFog {
     this.raw = make(); this.now = make(); this.past = make()
     this.eye = new THREE.Vector3(); this.turn = 0; this.dt = 0.016
     this.fresh = true // nothing kept from earlier pictures
-    this.layer = nv.layer({ name: 'volfog', order: 10, scale: 0.5, blend: 'over', level: 1, cost: 0.6, draw: (r, x) => this._draw(r, x) })
+    this.layer = nv.layer({ name: 'volfog', order: 10, scale: 0.5, blend: 'over', level: 2 /* high only: medium keeps the haze in the materials */, cost: 0.6, draw: (r, x) => this._draw(r, x) })
     this.layer.on = false
   }
 
