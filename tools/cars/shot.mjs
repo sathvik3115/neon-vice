@@ -1,8 +1,14 @@
 import { chromium } from 'playwright-core'
 export const DEV = process.env.CARS_DEV ? '?bare=1&base=/tools/cars/.cache/out/&lib=/tools/cars/.cache/next/CarModels.js' : '?bare=1'
 export const PAGE = 'http://localhost:3111/tools/preview/cars.html' + DEV
+// straight to the Intel card, past the desktop's X server: a hung NVIDIA driver blocks that one and every browser that asks it
+export function intel() {
+  const env = { ...process.env, __EGL_VENDOR_LIBRARY_FILENAMES: '/usr/share/glvnd/egl_vendor.d/50_mesa.json' }
+  for (const k of ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY']) delete env[k]
+  return chromium.launch({ env, executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl-egl', '--use-gl=angle', '--ozone-platform=headless', '--enable-gpu', '--ignore-gpu-blocklist'] })
+}
 export async function withPage(url, fn, vp = { width: 1800, height: 1250 }) {
-  const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] })
+  const b = await intel()
   let problems = 0
   try {
     const p = await b.newPage({ viewport: vp })

@@ -3,6 +3,8 @@
 // nothing extra. A model pack can replace the drawing later: it reads slots(look code) and never needs the geometry behind it.
 //
 // Rules for the lists: add options at the end, never reorder or remove, and stay under the slot's `room`. Otherwise old codes change meaning.
+import { personOf, LOOSE_HAIR } from './people/who.js'
+
 const opt = (id, look) => ({ id, look })
 const plain = (key, ids) => ids.map((v) => opt(String(v), { [key]: v }))
 const bare = (key, ids) => plain(key, ids).map((o) => { if (o.id === 'none') o.look[key] = undefined; return o })
@@ -12,8 +14,11 @@ const steps = (key, from, step, n) => Array.from({ length: n }, (_, i) => { cons
 export const HAIR_COLOURS = [['black', 0x14100e], ['darkbrown', 0x2e1c12], ['brown', 0x4d2c17], ['chestnut', 0x7a4a22], ['copper', 0xa8481c], ['red', 0x8c2f16], ['honey', 0xb9803a], ['blonde', 0xe3bd6b], ['platinum', 0xf0e6c8], ['grey', 0xa9a59e], ['white', 0xf1eef4], ['pink', 0xff4fa0], ['teal', 0x18b8b4], ['blue', 0x2f6bff], ['purple', 0x7a3fe0], ['green', 0x3fae4a]]
 const CLOTH = [['red', 0xe8344a], ['pink', 0xff3d9a], ['orange', 0xff7a2f], ['yellow', 0xffc21f], ['teal', 0x12b5b0], ['blue', 0x2456c9], ['purple', 0x7a4dff], ['black', 0x1a1b20], ['white', 0xf7f7f5], ['sand', 0xcdb48c]]
 
+// New slots go in front of the others: they are the highest digits of the number, and those are zero in every code made before.
 // group: where the slot is offered. body: only before a game. room: how many options may ever be in it.
 export const SLOTS = [
+  { id: 'clothColour', group: 'body', room: 11, swatch: true, options: tint('clothColour', CLOTH) },
+  { id: 'outfit', group: 'body', room: 8, options: plain('outfit', ['o1', 'o2', 'o3', 'o4', 'o5', 'o6']) },
   { id: 'skin', group: 'body', room: 11, swatch: true, options: tint('skin', [['s1', 0xf6c9a8], ['s2', 0xf3b48a], ['s3', 0xe6a273], ['s4', 0xd48d5c], ['s5', 0xb87344], ['s6', 0x935733], ['s7', 0x6f4027], ['s8', 0x5a3420], ['s9', 0x402417]]) },
   { id: 'height', group: 'body', room: 11, range: 'cm', options: steps('height', 1.6, 0.04, 10) },
   { id: 'build', group: 'body', room: 11, range: 'pct', options: steps('build', 0, 0.125, 9) },
@@ -42,6 +47,13 @@ export const SLOTS = [
   { id: 'inkColour', group: 'ink', shop: 'tattoo', room: 5, price: 40, swatch: true, options: tint('ink', [['black', 0x14181c], ['blue', 0x1c3c6c], ['red', 0x9a2028], ['green', 0x1c5a40]]) },
 ]
 export const GROUPS = ['body', 'face', 'hair', 'extras', 'ink']
+// Can this look show a choice in that slot? The modelled people have a face, hair and skin of their own; the generated body has no outfits.
+const MODEL = new Set(['clothColour', 'outfit', 'height', 'eyes', 'glasses', 'hat', 'hatColour', 'ears', 'neck', 'wrists', 'metal'])
+export function shows(look, id) {
+  const p = personOf(look)
+  if (!p) return id !== 'clothColour' && id !== 'outfit'
+  return id === 'hairColour' ? LOOSE_HAIR.has(p) : id === 'mask' ? !['06', '07', '08', '14'].includes(p) : MODEL.has(id)
+}
 const BY = new Map(SLOTS.map((s) => [s.id, s]))
 export const slot = (id) => BY.get(id)
 

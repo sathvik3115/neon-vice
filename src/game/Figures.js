@@ -145,6 +145,7 @@ vTint = unpackTint( part.x < 0.5 ? aTint.x : part.x < 1.5 ? aTint.y : part.x < 2
   // after everybody has been placed for this frame
   update(dt) {
     const g = this.game, f = g._focus, Q = g.quality, near = Q.bodyShade ** 2, reach = Q.crowdShade ** 2, cast = g.sky.sun.castShadow
+    const crowd = g.systems.get('people')?.crowd
     let n = 0, k = 0
     if (this.own) this.own.length = 0
     const all = g.targets()
@@ -153,15 +154,17 @@ vTint = unpackTint( part.x < 0.5 ? aTint.x : part.x < 1.5 ? aTint.y : part.x < 2
       if (!r.visible) continue
       const sp = Math.sqrt(a.vel.x * a.vel.x + a.vel.z * a.vel.z)
       if (sp > 0.05) a._gait = ((a._gait || 0) + dt * (2.6 + sp * 1.9)) % 6.2832
-      if (vis.lod === 2 && n < MAX && !(a.vehicle && a.vehicle.kind !== 'bike')) { this._put(a, this.far, this.pose, n); this._colour(a, n); n++ }
+      if (vis.lod === 2 && crowd?.take(a)) { /* people: drawn as themselves, src/chars/people/Crowd.js */ } else if (vis.lod === 2 && n < MAX && !(a.vehicle && a.vehicle.kind !== 'bike')) { this._put(a, this.far, this.pose, n); this._colour(a, n); n++ }
       if (!this.shade) continue
       const d = (r.position.x - f.x) ** 2 + (r.position.z - f.z) ** 2
       const own = cast && d < near && vis.lod < 2 && !(a.vehicle && a.vehicle.kind !== 'bike')
       vis.mesh.castShadow = own
       if (own && vis.lod === 0 && vis.mesh.visible) { vis.mesh.userData.low = vis._geo?.low; this.own.push(vis.mesh) }
+      vis.skin?.shade(own ? this.own : null) // people: src/chars/people/Person.js
       if (vis.weaponMesh) vis.weaponMesh.castShadow = own
       if (cast && !own && d < reach && k < MAX && !(a.vehicle && a.vehicle.kind !== 'bike')) this._put(a, this.shade, this.pose2, k++)
     }
+    crowd?.flush(dt)
     this._flush(this.far, n, this._farParts ||= [this.far.instanceMatrix, this.pose, this.tint, this.tint2])
     if (this.shade) this._flush(this.shade, k, this._shadeParts ||= [this.shade.instanceMatrix, this.pose2])
   }

@@ -1,6 +1,6 @@
 import * as G from './geo.mjs'
 // one light mesh per vehicle; the channel travels in uv.y as (channel + 0.5) / 32
-export const CH = { none: 0, hl: 1, hr: 2, tl: 3, tr: 4, ifl: 5, ifr: 6, irl: 7, irr: 8, rvl: 9, rvr: 10, red: 11, blue: 12, sign: 13, brake: 14, paint: 15, glass: 16 }
+export const CH = { none: 0, hl: 1, hr: 2, tl: 3, tr: 4, ifl: 5, ifr: 6, irl: 7, irr: 8, rvl: 9, rvr: 10, red: 11, blue: 12, sign: 13, brake: 14, paint: 15, glass: 16, tinted: 22 }
 
 export function assignLamps(tris, cfg = {}) {
   const box = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]

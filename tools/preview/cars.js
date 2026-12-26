@@ -144,11 +144,11 @@ function throwPart(c, name) {
 
 const base = params.get('base') || '/cars/'
 await loadCarCatalog(base)
-await lib.allVehiclesReady()
+await lib.everyVehicleReady()
 const catalog = listCars('all')
-const rowOf = { car: 0, bike: 4, truck: 5, bus: 5, boat: 6, heli: 6 }
+const rowOf = { car: 0, bike: 6, truck: 7, bus: 7, boat: 8, heli: 8 }
 const rows = []
-catalog.forEach(def => { const r = def.service ? 7 : def.kind === 'car' ? Math.floor(catalog.filter(d => d.kind === 'car' && !d.service).indexOf(def) / 6) : rowOf[def.kind] - 2; (rows[r] ??= []).push(def) })
+catalog.forEach(def => { const r = def.service ? 9 : def.kind === 'car' ? Math.floor(catalog.filter(d => d.kind === 'car' && !d.service).indexOf(def) / 6) : rowOf[def.kind] - 2; (rows[r] ??= []).push(def) })
 let z = -26
 for (const row of rows.filter(Boolean)) {
   const depth = Math.max(...row.map(d => Math.max(d.length, (d.rotorRadius || 0) * 2))), gap = 1.6

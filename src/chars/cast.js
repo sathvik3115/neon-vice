@@ -29,4 +29,4 @@ export const CAST_LOOKS = {
     top: 'suit', topColor: 0x15151c, topColor2: 0x8a3ff0, gloss: 0.3, sleeve: 'long', bottomColor: 0x15151c, belt: 0x8a3ff0, gloves: true, gloveColor: 0x0c0c10, shoeColor: 0x0c0c10 },
 }
 
-export function castLook(id) { const l = CAST_LOOKS[id]; return l ? { ...BASE, ...l } : null }
+export function castLook(id) { const l = CAST_LOOKS[id]; return l ? { ...BASE, ...l, cast: id } : null }

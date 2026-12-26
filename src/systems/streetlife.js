@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { walkGrid } from './peds/grid.js'
 import { CHUNK, placeChunk } from './streetlife/place.js'
+import { PACKED, SHEET, loadPack, whenPacked } from './props/pack.js'
 import { TYPES } from './streetlife/models.js'
 
 // structures stay part of the solid world; the rest can be knocked loose, so the props solver must not see it as scenery
@@ -31,7 +32,10 @@ export default class StreetLife {
     this.meshes = null
   }
 
-  async init() { this.grid = walkGrid(this.game); await this.grid.building }
+  async init() {
+    loadPack(this.game.manifest?.v).catch((e) => console.warn('[props pack]', e?.message || e))
+    this.grid = walkGrid(this.game); await this.grid.building
+  }
 
   start() {
     this.on = true
@@ -50,7 +54,7 @@ export default class StreetLife {
   }
 
   _createMeshes() {
-    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true })
+    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: SHEET }) // prop pack: one sheet for all
     // white parts take the tint of the item; after dark things keep a little of their own colour, like the rest of the city
     this.mat.onBeforeCompile = (s) => { s.uniforms.uGlow = this.glow; s.vertexShader = s.vertexShader.replace('#include <color_vertex>', 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\nif ( min( color.r, min( color.g, color.b ) ) > 0.995 ) vColor *= instanceColor.rgb;\n#endif'); s.fragmentShader = 'uniform float uGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uGlow;') }
     this.glow = { value: 0 }
@@ -66,10 +70,21 @@ export default class StreetLife {
       this.game.renderer.instances.add(this.game.scene, mesh)
       this.meshes[id] = mesh
     }
+    this.undress = whenPacked(() => this._redress())
+  }
+  // the models of the prop pack came in after the match had begun
+  _redress() {
+    const I = this.game.renderer.instances
+    for (const id of PACKED) {
+      const m = this.meshes?.[id]
+      if (!m) continue
+      I.remove(m); m.geometry.dispose(); m.geometry = TYPES[id].make(); I.add(this.game.scene, m)
+    }
   }
 
   _disposeMeshes() {
     if (!this.meshes) return
+    this.undress?.()
     for (const id in this.meshes) { const m = this.meshes[id]; this.game.renderer.instances.remove(m); m.geometry.dispose(); m.dispose() }
     this.mat.dispose()
     this.meshes = null

@@ -2,16 +2,22 @@ import * as K from './kit.mjs'
 import { toMesh } from '../process.mjs'
 const { G, CH, detail, painted, box, rbox, both, tube, cyl, curve, lampMat, glassMat, blob, loft, ellipse, body } = K
 const r3 = x => +x.toFixed(3)
-const byGroup = tris => { const m = new Map(); for (const t of tris) { const g = t.group === 'lights_x' ? 'lights' : t.group; if (!m.has(g)) m.set(g, []); m.get(g).push({ ...t, group: g }) } return [...m].map(([group, l]) => ({ group, mesh: toMesh(l, null, 4000) })) }
+const byGroup = (tris, cap = 4000) => { const m = new Map(); for (const t of tris) { const g = t.group === 'lights_x' ? 'lights' : t.group; if (!m.has(g)) m.set(g, []); m.get(g).push({ ...t, group: g }) } return [...m].map(([group, l]) => ({ group, mesh: toMesh(l, null, Math.max(60, Math.round(cap * l.length / tris.length)), { maxError: 0.06, flags: ['Prune'] }) })).filter(i => i.mesh.idx.length) }
 
 // the fork turns about the raked steering axis: steer (tilted) > fork > wheel_f
-function steering(forkTris, head, rake, wf) {
+function steering(forkTris, head, rake, wf, cap) {
   const local = p => { const d = G.sub(p, head), c = Math.cos(rake), s = Math.sin(rake); return [d[0], d[1] * c - d[2] * s, d[1] * s + d[2] * c] }
   const L = forkTris.map(t => ({ ...t, v: t.v.map(v => { const n = local(G.sub(v.n, head.map(x => -x))); return G.vert(local(v.p), n, v.uv) }) }))
-  return { nodes: [{ name: 'steer', pos: head, rotX: -rake, items: [] }, { name: 'fork', parent: 'steer', pos: [0, 0, 0], items: byGroup(L) }], at: local(wf) }
+  return { nodes: [{ name: 'steer', pos: head, rotX: -rake, items: [] }, { name: 'fork', parent: 'steer', pos: [0, 0, 0], items: byGroup(L, cap) }], at: local(wf) }
 }
-function finish(tris, fork, { f, r, head, rake, WF, WR, def }) {
-  const S = steering(fork, head, rake, f), wf = toMesh(WF, null, 1400), wr = toMesh(WR, null, 1400)
+const wheelOf = (tris) => {
+  const tyre = tris.filter(t => t.tone === 'rubber'), rest = tris.filter(t => t.tone !== 'rubber')
+  if (tyre.length > 700 || !rest.length) return toMesh(tris, null, 1800, { maxError: 0.06, flags: ['Prune'] })
+  const a = toMesh(tyre, null, 9999), b = toMesh(rest, null, 1000, { maxError: 0.06, flags: ['Prune'] }), n = a.pos.length / 3
+  return { pos: [...a.pos, ...b.pos], nor: [...a.nor, ...b.nor], uv: [...a.uv, ...b.uv], col: [...a.col, ...b.col], idx: [...a.idx, ...b.idx.map(i => i + n)] }
+}
+export function finish(tris, fork, { f, r, head, rake, WF, WR, def, cap }) {
+  const S = steering(fork, head, rake, f, cap), wf = wheelOf(WF), wr = wheelOf(WR)
   const nodes = [...S.nodes, { name: 'wheel_f', parent: 'fork', pos: S.at, items: [{ group: 'tyre', mesh: wf }] }, { name: 'wheel_r', pos: r, items: [{ group: 'tyre', mesh: wr }] }]
   const hl = fork.filter(t => t.ch === CH.hl)
   const b = G.bounds([...tris, ...fork, ...K.move(WF, f), ...K.move(WR, r)])

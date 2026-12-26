@@ -7,10 +7,10 @@ import * as G from './geo.mjs'
 
 // Distance levels: one opaque mesh per level. uv.x is the palette tone, uv.y the channel (paint, lamp or glass zone).
 export const LOD_TRIS = { lod1: { paint: 2300, glass: 170, lamps: 260, mark: 420, trim: 650 }, lod2: { paint: 420, glass: 60, lamps: 60, mark: 60, trim: 110 } }
-const kindOf = t => (t.ch === CH.paint ? 'paint' : t.ch >= CH.glass ? 'glass' : t.ch > 0 ? 'lamps' : t.mark ? 'mark' : 'trim')
+const kindOf = t => (t.ch === CH.paint ? 'paint' : t.ch === CH.tinted ? 'mark' : t.ch >= CH.glass ? 'glass' : t.ch > 0 ? 'lamps' : t.mark ? 'mark' : 'trim')
 
-const wheelDisc = (c, r, w, n, extra, hub = 'grey') => {
-  const out = [], s = Math.sign(c[0]) || 1, P = (k, rr, x) => [c[0] + s * x, c[1] + rr * Math.cos(k * 2 * Math.PI / n), c[2] + rr * Math.sin(k * 2 * Math.PI / n)]
+const wheelDisc = (c, r, w, n, extra, hub = 'grey', turn = 1) => {
+  const out = [], s = (Math.sign(c[0]) || 1) * turn, P = (k, rr, x) => [c[0] + s * x, c[1] + rr * Math.cos(k * 2 * Math.PI / n), c[2] + rr * Math.sin(k * 2 * Math.PI / n)]
   const tri = (a, b, d, m, tone) => { let v = [a, b, d]; const f = G.norm(G.cross(G.sub(b, a), G.sub(d, a))); const flip = G.dot(f, m) < 0; if (flip) v = [a, d, b]; out.push({ v: v.map(p => G.vert(p, m)), tone, ch: 0, ...extra }) }
   for (let k = 0; k < n; k++) {
     const a = (k + 0.5) * 2 * Math.PI / n, m = [0, Math.cos(a), Math.sin(a)]
@@ -22,12 +22,12 @@ const wheelDisc = (c, r, w, n, extra, hub = 'grey') => {
 }
 
 // each material is thinned on its own so that windows and lamps never lose out to panels
-function reduce(tris, targets, far, keep) {
+function reduce(tris, targets, far, keep, limit, prune, mid) {
   const out = new Map()
   for (const kind of ['paint', 'glass', 'lamps', 'mark', 'trim']) {
     const l = tris.filter(t => kindOf(t) === kind)
     if (!l.length) continue
-    for (const { part, mesh: m } of thin(l, targets[kind], far, kind === 'trim' && keep ? 'mark' : kind)) {
+    for (const { part, mesh: m } of thin(l, targets[kind], far, kind === 'trim' && keep ? 'mark' : kind, limit, prune && kind === 'trim' || undefined, prune, mid)) {
       if (!out.has(part)) out.set(part, { pos: [], nor: [], uv: [], idx: [] })
       const o = out.get(part), b = o.pos.length / 3
       for (const k of ['pos', 'nor', 'uv']) for (const x of m[k]) o[k].push(x)
@@ -37,7 +37,7 @@ function reduce(tris, targets, far, keep) {
   return [...out].map(([part, mesh]) => ({ part, mesh }))
 }
 
-function thin(tris, target, far, kind) {
+function thin(tris, target, far, kind, limit = 0.4, prune = kind === 'trim', loose = false, mid = 0) {
   const map = new Map(), pos = [], att = [], meta = [], idx = []
   const parts = [...new Set(tris.map(t => t.part || ''))].sort()
   for (const t of tris) {
@@ -50,19 +50,25 @@ function thin(tris, target, far, kind) {
     }
   }
   const P = new Float32Array(pos), A = new Float32Array(att), k = far ? 0.12 : 0.3
-  let I = new Uint32Array(idx)
+  let I = new Uint32Array(idx), flat = false
   if (I.length > target * 3) {
     let e = 0.01, best = I
     while (true) {
-      best = MeshoptSimplifier.simplifyWithAttributes(I, P, 3, A, 6, [k, k, k, far ? 0.4 : 1, far ? 0.4 : 1, 0.2], null, target * 3, e, kind === 'trim' ? ['Prune'] : [])[0]
-      if (best.length <= target * 3 * 1.08 || e > (far ? 0.4 : kind === 'trim' ? 0.12 : 0.05)) break
+      best = MeshoptSimplifier.simplifyWithAttributes(I, P, 3, A, 6, [k, k, k, far ? 0.4 : 1, far ? 0.4 : 1, 0.2], null, target * 3, e, prune ? ['Prune'] : [])[0]
+      if (best.length <= target * 3 * 1.08 || e > (far ? limit : mid || (kind === 'trim' || prune ? 0.12 : 0.05))) break
       e *= 1.5
     }
     I = best
+    // hundreds of loose pieces do not get simpler one by one: melted together they do
+    if (far && loose && I.length > target * 3 * 1.4) { flat = true; I = MeshoptSimplifier.simplifySloppy(I, P, 3, null, target * 3, 0.1)[0] }
   }
   const out = new Map(parts.map(p => [p, { re: new Map(), pos: [], nor: [], uv: [], idx: [] }]))
   for (let t = 0; t < I.length; t += 3) {
     const o = out.get(parts[meta[I[t]][3]])
+    if (flat) { // one tone per triangle, whatever melted together
+      for (let j = 0; j < 3; j++) { const i = I[t + j]; o.idx.push(o.pos.length / 3); o.re.set('f' + o.idx.length, 0); o.pos.push(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]); o.nor.push(...meta[i][0]); o.uv.push(meta[I[t]][1], meta[I[t]][2]) }
+      continue
+    }
     for (let j = 0; j < 3; j++) {
       const i = I[t + j]
       if (!o.re.has(i)) { o.re.set(i, o.re.size); o.pos.push(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]); o.nor.push(...meta[i][0]); o.uv.push(meta[i][1], meta[i][2]) }
@@ -147,9 +153,9 @@ function plain(tris) {
 export function lodMeshes(cfg, tris, nodes, def) {
   const list = [], src = []
   for (const t of tris) {
-    if (t.jamb || t.lining || t.bay || t.late || (t.ext !== undefined && t.ext < 0.03) || t.near === 0) continue
+    if (t.group === 'decal' || t.jamb || t.lining || t.bay || t.late || (t.ext !== undefined && t.ext < 0.03) || t.near === 0) continue
     const c = { v: t.v, part: t.part, comp: t.comp, mark: t.mark, letter: t.mark && t.stay }
-    if (t.sill) { const n = G.smoothNormal(t); c.tone = 'glass'; c.ch = CH.glass + (Math.abs(n[0]) > 0.55 ? (n[0] > 0 ? 2 : 3) : n[2] > 0 ? 0 : 1) } else if (t.group === 'paint') { const dark = t.color && t.color[0] < 0.2; c.tone = dark ? 'plastic' : 'white'; c.ch = dark ? 0 : CH.paint } else if (t.group === 'glass') { c.tone = 'glass'; c.ch = CH.glass + (t.zone ?? 4) } else { c.tone = t.tone; c.ch = t.ch || 0 }
+    if (t.sill) { const n = G.smoothNormal(t); c.tone = 'glass'; c.ch = CH.glass + (Math.abs(n[0]) > 0.55 ? (n[0] > 0 ? 2 : 3) : n[2] > 0 ? 0 : 1) } else if (t.far && t.far !== 'paint') { c.tone = t.far; c.ch = CH.tinted; c.mark = 1 } else if (t.group === 'paint') { const dark = t.color && t.color[0] < 0.2; c.tone = dark && !t.far ? 'plastic' : 'white'; c.ch = dark && !t.far ? 0 : CH.paint } else if (t.group === 'glass') { c.tone = 'glass'; c.ch = CH.glass + (t.zone ?? 4) } else { c.tone = t.tone; c.ch = t.ch || 0 }
     src.push(c)
   }
   const extra = (cfg.lodExtra || []).map(t => t.group === 'paint' ? { v: t.v, tone: 'white', ch: CH.paint, comp: t.comp } : { v: t.v, tone: t.tone, ch: t.ch || 0, comp: t.comp })
@@ -162,24 +168,25 @@ export function lodMeshes(cfg, tris, nodes, def) {
     if (nose.length) { const top = Math.min(...nose.filter(t => G.centroid(t)[1] > paint.c[1] * 0.75).map(t => Math.min(...t.v.map(v => v.p[1])))) - 0.03, lo = paint.mn[1] + 0.08; if (top > lo && top < 9) core.push(...G.box([0, (top + lo) / 2, zf], [paint.s[0] * 0.72, top - lo, 0.02], { tone: 'plastic', ch: 0 })) }
     core.push(...G.box([0, (y0 + g.mn[1]) / 2, g.c[2]], [paint.s[0] * 0.66, g.mn[1] - y0, g.s[2] * 0.72], { tone: 'cabin', ch: 0 }))
   }
-  for (const [name, big, far] of [['lod1', bike ? 0.06 : 0.12, false], ['lod2', 0.22, true]]) {
+  for (const [name, big, far] of [['lod1', bike ? 0.06 : 0.12, false], ['lod2', cfg.prune ? 0.17 : 0.22, true]]) {
     let body = src.filter(t => (!t.comp || Math.max(...t.comp.s) > big || t.ch) && !(far && t.letter))
     if (far) body = body.map(t => (t.ch === 0 && ['silver', 'chrome', 'grey', 'dark', 'cabin'].includes(t.tone) ? { ...t, tone: ['silver', 'chrome'].includes(t.tone) ? 'silver' : 'plastic' } : t))
     const wheels = []
     for (const nd of nodes) {
       if (!nd.name.startsWith('wheel_')) continue
-      const p = def.wheels[nd.name.slice(6)], m = nd.items[0].mesh.pos
+      const p = def.quad ? nd.pos : def.wheels[nd.name.slice(6)] || nd.pos, m = nd.items[0].mesh.pos
       let r = 0, w0 = 1e9, w1 = -1e9
       for (let i = 0; i < m.length; i += 3) { r = Math.max(r, Math.hypot(m[i + 1], m[i + 2])); w0 = Math.min(w0, m[i]); w1 = Math.max(w1, m[i]) }
-      for (const x of bike ? [1e-6, -1e-6] : [p[0] + (nd.rotY ? -1 : 1) * (w0 + w1) / 2]) wheels.push(...wheelDisc([x, p[1], p[2]], r, w1 - w0, far ? 7 : 12, {}, bike ? 'dark' : 'grey'))
+      for (const x of bike && !def.quad ? [1e-6, -1e-6] : [p[0] + (nd.rotY ? -1 : 1) * (w0 + w1) / 2]) wheels.push(...wheelDisc([x, p[1], p[2]], r, w1 - w0, far ? 7 : 12, {}, bike && !cfg.prune ? 'dark' : 'grey'))
     }
-    if (bike && far) {
+    if (def.quad) for (const nd of nodes) if (nd.name.startsWith('wheel_')) { const p = nd.pos, r = p[1]; wheels.push(...wheelDisc(p, r * 1.02, 0.2, far ? 7 : 12, {}, 'dark', -1)) }
+    if (bike && far && (!cfg.prune || cfg.src.plate)) {
       const h = nodes.find(n => n.name === 'steer').pos, a = def.wheels.f, N = [0, 0.5, 0.86], P = (p, x) => G.vert([x, p[1], p[2] + 0.02], N), q = [[P(h, -0.1), P(a, -0.1), P(a, 0.1)], [P(h, -0.1), P(a, 0.1), P(h, 0.1)]]
       for (const v of q) wheels.push({ v, tone: 'silver', ch: 0 }, { v: [v[0], v[2], v[1]].map(p => G.vert(p.p, [0, -0.5, -0.86])), tone: 'grey', ch: 0 })
     }
     const target = { ...LOD_TRIS[name], ...cfg.lodTris?.[name] }
     if (far && (cfg.far || 'hull') === 'hull') { list.push({ part: '', group: name, mesh: plain([...hull([...body, ...extra], cfg.hull), ...wheels, ...lampFaces(src)]) }); continue }
-    const all = reduce([...body, ...extra.filter(t => !t.comp || Math.max(...t.comp.s) > (far ? 0.2 : 0.05) || t.ch)], target, far, bike)
+    const all = reduce([...body, ...extra.filter(t => !t.comp || Math.max(...t.comp.s) > (far ? cfg.prune ? 0.12 : 0.2 : 0.05) || t.ch)], target, far, bike, cfg.farError, cfg.prune || undefined, cfg.midError)
     const shell = all.find(m => m.part === '') || (all.push({ part: '', mesh: { pos: [], nor: [], uv: [], idx: [] } }), all[all.length - 1])
     for (const t of [...wheels, ...core]) for (const v of t.v) { shell.mesh.idx.push(shell.mesh.pos.length / 3); shell.mesh.pos.push(...v.p); shell.mesh.nor.push(...v.n); shell.mesh.uv.push(toneU(t.tone), (t.ch + 0.5) / 32) }
     for (const m of all) list.push({ part: m.part, group: name, mesh: m.mesh })

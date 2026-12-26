@@ -4,9 +4,9 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { field, O, unpackBody, densify, deform } from './bend.js'
 import { shiny, CARS } from '../world/materials/cars.js'
 
-const BODY = ['paint', 'trim', 'glass', 'lights']
-const LEVELS = [BODY, ['lod1'], ['lod2']]
-const GROUPS = LEVELS.flat()
+const BODY = ['paint', 'trim', 'glass', 'lights', 'decal']
+const LEVELS = [BODY, ['lod1', 'decal'], ['lod2']]
+const GROUPS = [...new Set(LEVELS.flat())]
 const CH = { hl: 1, hr: 2, tl: 3, tr: 4, ifl: 5, ifr: 6, irl: 7, irr: 8, rvl: 9, rvr: 10, red: 11, blue: 12, sign: 13, brake: 14 }
 const ZONES = ['front', 'rear', 'left', 'right', 'roof']
 const GLASS = ['windscreen', 'rear', 'left', 'right']
@@ -16,6 +16,7 @@ const templates = new Map()
 let catalog = []
 let loading = null
 let shared = null
+const palettes = new Map() // by number of tones: files of different age carry a shorter or a longer one
 let seeds = 0
 
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x)
@@ -75,10 +76,11 @@ function farShader(shader) {
       bool isPaint = ch == 15;
       float lampLevel = ch < 15 ? uLamp[ch] : 0.0;
       if (isPaint) diffuseColor.rgb = uPaint;
+      else if (ch == 22) diffuseColor.rgb *= uPaint; // a second colour, tinted like the paint it lies on
       else if (lampLevel < 0.0) diffuseColor.rgb *= 0.1;
       else if (ch > 15) { float g = uGlass[min(ch - 16, 4)]; if (g > 1.5) diffuseColor.rgb = vec3(0.006); else if (g > 0.5) diffuseColor.rgb = vec3(0.17, 0.19, 0.2); }`)
-    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nif (isPaint) roughnessFactor = ${CARS.level ? '0.22' : '0.35'};`)
-    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (isPaint) metalnessFactor = 0.6;')
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nif (isPaint || ch == 22) roughnessFactor = ${CARS.level ? '0.22' : '0.35'};`)
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (isPaint || ch == 22) metalnessFactor = 0.6;')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (lampLevel > 0.0) totalEmissiveRadiance = diffuseColor.rgb * diffuseColor.rgb * lampLevel;')
 }
 
@@ -89,10 +91,22 @@ const wear = (m, car, dents) => {
 
 // under a clear coat the paint itself is softer: flakes below, a sharp mirror on top
 const paintMaterial = (t) => wear(CARS.level ? new THREE.MeshPhysicalMaterial({ name: 'paint', metalness: 0.5, roughness: 0.42, vertexColors: t.colored }) : new THREE.MeshStandardMaterial({ name: 'paint', metalness: 0.6, roughness: 0.35, vertexColors: t.colored }), t.car, true)
-const trimMaterial = car => wear(new THREE.MeshStandardMaterial({ name: 'trim', map: shared.map, metalnessMap: shared.orm, roughnessMap: shared.orm, metalness: 1, roughness: 1 }), car, false)
+const trimMaterial = t => wear(new THREE.MeshStandardMaterial({ name: 'trim', map: t.tones.map, metalnessMap: t.tones.orm, roughnessMap: t.tones.orm, metalness: 1, roughness: 1 }), t.car, false)
+
+// lettering and badges, a picture of their own just in front of the panels
+function decalMaterial(t) {
+  const m = new THREE.MeshStandardMaterial({ name: 'decal', map: t.livery, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30, metalness: 0, roughness: 0.4 })
+  wear(m, t.car, false)
+  // held a little nearer to the eye, more so on bent metal, or it would sink into the panel it lies on
+  const lift = m.userData.fx.uLift = { value: 0.012 }, base = m.onBeforeCompile
+  m.onBeforeCompile = (s) => { base(s); s.uniforms.uLift = lift; s.vertexShader = 'uniform float uLift;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 - uLift / max( length( mvPosition.xyz ), 0.5 );\ngl_Position = projectionMatrix * mvPosition;') }
+  const key = m.customProgramCacheKey
+  m.customProgramCacheKey = () => key() + '-decal'
+  return m
+}
 
 function farMaterial(t, paint, lights) {
-  const m = new THREE.MeshStandardMaterial({ name: 'far', map: shared.map, metalnessMap: shared.orm, roughnessMap: shared.orm, metalness: 1, roughness: 1 })
+  const m = new THREE.MeshStandardMaterial({ name: 'far', map: t.tones.map, metalnessMap: t.tones.orm, roughnessMap: t.tones.orm, metalness: 1, roughness: 1 })
   m.userData.fx = { uCar: { value: t.car }, uDirt: { value: 0 }, uBurnt: { value: 0 } }
   m.userData.far = true
   Object.assign(m.userData.fx, { uPaint: { value: paint.color }, uLamp: lights ? lights.userData.lamp : { value: new Float32Array(16) }, uGlass: { value: [0, 0, 0, 0, 0] } })
@@ -132,8 +146,8 @@ function glassMaterial(t) {
   }, 'car-glass')
 }
 
-function lightMaterial() {
-  const m = new THREE.MeshStandardMaterial({ name: 'lights', map: shared.map, metalnessMap: shared.orm, roughnessMap: shared.orm, metalness: 1, roughness: 1 })
+function lightMaterial(t) {
+  const m = new THREE.MeshStandardMaterial({ name: 'lights', map: t.tones.map, metalnessMap: t.tones.orm, roughnessMap: t.tones.orm, metalness: 1, roughness: 1 })
   m.userData.lamp = { value: new Float32Array(16) }
   m.onBeforeCompile = s => {
     s.uniforms.uLamp = m.userData.lamp
@@ -243,7 +257,8 @@ function prepare(raw, scene, scale = 1) {
   root.position.set(0, 0, 0)
   root.updateMatrixWorld(true)
   const pieces = {}, moving = []
-  const take = (o, part) => (pieces[o.material.name] ??= []).push({ part, geo: o.geometry, matrix: o.matrixWorld.clone() })
+  let livery = null
+  const take = (o, part) => { if (o.material.name === 'decal') livery ??= o.material.map; (pieces[o.material.name] ??= []).push({ part, geo: o.geometry, matrix: o.matrixWorld.clone() }) }
   for (const o of [...root.children]) {
     if (o.isMesh && GROUPS.includes(o.name)) take(o, '')
     else if (raw.parts?.[o.name]) o.children.forEach(c => take(c, o.name))
@@ -253,11 +268,13 @@ function prepare(raw, scene, scale = 1) {
   const t = { raw, def, scale, pieces: null, sets: {}, moving, bits: {}, names: Object.keys(raw.parts || {}), partSphere: {}, matrix: new THREE.Matrix4().fromArray(first), car: new THREE.Vector4(first[12], first[13], first[14], first[0]) }
   t.names.forEach((n, i) => { t.bits[n] = 1 << i })
   if (!shared) {
-    const src = Object.values(pieces).flat().length && [...root.children].find(o => o.isMesh && o.material.name === 'trim')
     const glass = new THREE.MeshStandardMaterial({ name: 'glass', color: new THREE.Color(0.02, 0.028, 0.035), opacity: 0.55, transparent: true, metalness: 0.1, roughness: 0.06, depthWrite: false })
     shiny(glass, 'glass', null, 'car-glass-whole')
-    shared = { map: src.material.map, orm: src.material.metalnessMap, glass }
+    shared = { glass }
   }
+  const own = [...root.children].find(o => o.isMesh && o.material.name === 'trim')?.material, size = own?.map.image.width
+  if (own && !palettes.has(size)) palettes.set(size, { map: own.map, orm: own.metalnessMap })
+  t.tones = palettes.get(size) || [...palettes.values()][0]
   for (const g of GROUPS) if (pieces[g]) {
     const list = pieces[g].sort((a, b) => (a.part < b.part ? -1 : 1))
     if (list.some(p => p.matrix.elements.some((x, i) => Math.abs(x - first[i]) > 1e-4))) throw new Error(`${raw.id}: ${g} pieces use different quantisation`)
@@ -265,7 +282,8 @@ function prepare(raw, scene, scale = 1) {
   }
   brightRims(t)
   t.colored = !!t.sets.paint?.attrs.color
-  t.trim = trimMaterial(t.car)
+  t.trim = trimMaterial(t)
+  if (livery) { t.livery = livery; livery.anisotropy = 4; t.decal = decalMaterial(t) }
   const box = new THREE.Box3(), v = new THREE.Vector3(), boxes = {}
   for (const g of BODY) if (t.sets[g]) {
     const { attrs, topo } = t.sets[g]
@@ -290,7 +308,7 @@ const metre = (t, attr, i, out) => out.fromBufferAttribute(attr, i).applyMatrix4
 // real ones, so a car next to a fully detailed one does not stand out.
 const GREY = 2, RIM = 6
 function brightRims(t) {
-  const L = t.sets.lod1, r = (t.raw.wheelRadius || 0) * 0.72, hubs = Object.values(t.raw.wheels || {}), tones = shared.map.image.width, v = new THREE.Vector3()
+  const L = t.sets.lod1, r = (t.raw.wheelRadius || 0) * 0.72, hubs = Object.values(t.raw.wheels || {}), tones = t.tones.map.image.width, v = new THREE.Vector3()
   if (!L || !r || t.raw.kind === 'bike') return
   const { position, uv } = L.attrs
   for (let i = 0; i < uv.count; i++) {
@@ -438,16 +456,28 @@ export function loadCarCatalog(baseUrl = '/cars/', { restart = false, scale = 1 
     const res = await fetch(baseUrl + 'cars.json')
     if (!res.ok) throw new Error(`Car catalog: HTTP ${res.status}`)
     const defs = await res.json(), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-    const get = async def => { templates.set(def.id, prepare(def, (await loader.loadAsync(baseUrl + def.file)).scene, scale)); catalog = defs.filter(d => templates.has(d.id)).map(d => templates.get(d.id).def) }
+    let old = null
+    const get = async def => {
+      const load = async d => templates.set(d.id, prepare(d, (await loader.loadAsync(baseUrl + d.file)).scene, scale))
+      try { await load(def) } catch (err) {
+        // the model that stood here before is still there for this
+        old ??= fetch(baseUrl + 'old.json').then(r => (r.ok ? r.json() : [])).catch(() => [])
+        const d = (await old).find(o => o.id === def.id)
+        if (!d) throw err
+        console.warn('[vehicle]', def.id, 'uses the earlier model:', err.message)
+        await load(d)
+      }
+      catalog = defs.filter(d => templates.has(d.id)).map(d => templates.get(d.id).def)
+    }
     const first = defs.filter(isPlainCar)
     await Promise.all(first.map(get))
     rest = (async () => {
-      for (const d of defs) if (!isPlainCar(d) && d.group !== 'works') try { await get(d) } catch (err) { console.warn('[vehicle]', d.id, err.message) }
+      for (const d of defs) if (!isPlainCar(d) && !isLate(d)) try { await get(d) } catch (err) { console.warn('[vehicle]', d.id, err.message) }
       return catalog
     })()
-    // building machines and maintenance vehicles come last: nobody waits for them but the road works
+    // building machines, maintenance vehicles and the cars of the 1950s come last: nobody waits for them
     last = rest.then(async () => {
-      for (const d of defs) if (d.group === 'works') try { await get(d) } catch (err) { console.warn('[vehicle]', d.id, err.message) }
+      for (const d of defs) if (isLate(d)) try { await get(d) } catch (err) { console.warn('[vehicle]', d.id, err.message) }
       return catalog
     })
     return catalog
@@ -455,7 +485,8 @@ export function loadCarCatalog(baseUrl = '/cars/', { restart = false, scale = 1 
   return loading
 }
 
-const isPlainCar = d => d.kind === 'car' && !d.service
+const isLate = d => d.group === 'works' || d.class === 'classic'
+const isPlainCar = d => d.kind === 'car' && !d.service && d.class !== 'classic'
 
 // Resolves with every definition once bikes, trucks, boats, helicopters and service vehicles are loaded too.
 export async function allVehiclesReady() { await loading; return rest }
@@ -475,7 +506,7 @@ function bodyMesh(group, geometry, material, matrix) {
   const m = new THREE.Mesh(geometry, material)
   m.name = group
   matrix.decompose(m.position, m.quaternion, m.scale)
-  m.castShadow = group !== 'glass'
+  m.castShadow = group !== 'glass' && group !== 'decal'
   m.receiveShadow = group !== 'glass'
   if (group === 'glass') m.renderOrder = 1
   return m
@@ -490,8 +521,8 @@ export function createCarVisual(id, { color, seed } = {}) {
   model.name = id
   model.scale.setScalar(t.scale)
   visual.add(model)
-  const paint = paintMaterial(t), lights = t.sets.lights || t.moving.some(o => { let l = false; o.traverse(m => { l ||= m.userData.lights }); return l }) ? lightMaterial() : null
-  const rt = { t, model, seed: seed ?? (seeds = (seeds + 1) % 97) * 1.37, sets: { ...t.sets }, own: null, zones: null, level: 0, mask: 0, open: {}, gone: new Set(), parts: {}, mats: { paint, trim: t.trim, glass: shared.glass, lights, lod1: null, lod2: null }, meshes: {}, movers: [], hubs: {}, lamps: {}, damage: {}, key: '' }
+  const paint = paintMaterial(t), lights = t.sets.lights || t.moving.some(o => { let l = false; o.traverse(m => { l ||= m.userData.lights }); return l }) ? lightMaterial(t) : null
+  const rt = { t, model, seed: seed ?? (seeds = (seeds + 1) % 97) * 1.37, sets: { ...t.sets }, own: null, zones: null, level: 0, mask: 0, open: {}, gone: new Set(), parts: {}, mats: { paint, trim: t.trim, glass: shared.glass, lights, decal: t.decal, lod1: null, lod2: null }, meshes: {}, movers: [], hubs: {}, lamps: {}, damage: {}, key: '' }
   const nodes = {}, wheels = {}
   for (const o of t.moving) {
     const c = o.clone(true)
@@ -513,6 +544,10 @@ export function createCarVisual(id, { color, seed } = {}) {
       wheels[k] = w; rt.hubs[k] = hub
     }
   }
+  // axles beyond the four wheels the game knows turn with the rear pair
+  const follow = t.raw.follow || {}
+  for (const k in wheels) if (k[0] === 'x') { const w = wheels[k], lead = wheels[follow[k] || 'r' + k[k.length - 1]]; w.updateMatrix = function () { if (lead) this.quaternion.copy(lead.quaternion); THREE.Object3D.prototype.updateMatrix.call(this) } }
+  if (t.raw.quad) { const w = wheels.f; w.rotation.order = 'YXZ'; w.updateMatrix = function () { this.rotation.y = nodes.fork.rotation.y; THREE.Object3D.prototype.updateMatrix.call(this) } }
   visual.userData = { def: t.def, kind: t.def.kind, wheels, nodes, paint, headlights: t.headlights.map(v => v.clone()), taillights: t.taillights.map(v => v.clone()), rt }
   sync(rt)
   setCarPaint(visual, color ?? t.def.colors[0])
@@ -520,7 +555,20 @@ export function createCarVisual(id, { color, seed } = {}) {
   return visual
 }
 
-export function setCarPaint(visual, color) { visual.userData.paint.color.set(color) }
+const _c = new THREE.Color()
+export function setCarPaint(visual, color) {
+  const { rt, paint } = visual.userData
+  paint.color.set(color)
+  // a company's name belongs on the company's colour: painted over, a van is just a van
+  const own = rt.t.raw.plain
+  if (own) rt.blank = !own.some(c => { _c.set(c); return Math.abs(_c.r - paint.color.r) + Math.abs(_c.g - paint.color.g) + Math.abs(_c.b - paint.color.b) < 0.02 })
+  showDecals(rt)
+}
+function showDecals(rt) {
+  const on = !rt.blank && !rt.damage.burnt && LEVELS[rt.level].includes('decal')
+  if (rt.meshes.decal) rt.meshes.decal.visible = on
+  for (const n in rt.parts) if (rt.parts[n].meshes.decal) rt.parts[n].meshes.decal.visible = on
+}
 
 // Full state on every call. beacon: 0 off, 1 red, 2 blue, 3 both. Signs and marker lamps follow head.
 export function setCarLights(visual, { head = false, brake = false, reverse = false, left = false, right = false, beacon = 0 } = {}) {
@@ -585,7 +633,7 @@ function sync(rt) {
       if (rt.own.keys[g] !== rt.key) { if (bender) (late ??= []).push(g); else bendNow(rt, g) }
       rt.sets[g] = rt.own.sets[g] || t.sets[g]
     } else rt.sets[g] = t.sets[g]
-    if (level && !rt.mats[g]) rt.mats.lod1 = rt.mats.lod2 = farState(rt, farMaterial(t, rt.mats.paint, rt.mats.lights))
+    if (level && g !== 'decal' && !rt.mats[g]) rt.mats.lod1 = rt.mats.lod2 = farState(rt, farMaterial(t, rt.mats.paint, rt.mats.lights))
     const geo = shellView(rt, g, rt.mask)
     if (rt.meshes[g]) rt.meshes[g].geometry = geo
     else { rt.model.add(rt.meshes[g] = bodyMesh(g, geo, rt.mats[g], t.matrix)); if (rt.shade) rt.meshes[g].castShadow = false }
@@ -593,6 +641,7 @@ function sync(rt) {
   for (const g in rt.meshes) rt.meshes[g].visible = active.includes(g)
   for (const n in rt.parts) partMeshes(rt, n)
   for (const m of rt.movers) m.visible = !level || m.userData.far
+  if (t.decal) showDecals(rt)
   if (late) bendLater(rt, late)
 }
 
@@ -620,8 +669,9 @@ function buildPart(rt, name) {
   pivot.name = name
   pivot.position.fromArray(def.pivot)
   rt.model.add(pivot)
-  rt.parts[name] = { pivot, meshes: {}, axis: new THREE.Vector3().fromArray(def.axis), angle: def.angle }
+  rt.parts[name] = { pivot, meshes: {}, axis: new THREE.Vector3().fromArray(def.axis), angle: def.angle, scale: def.scale }
   partMeshes(rt, name)
+  if (rt.t.decal) showDecals(rt)
   return rt.parts[name]
 }
 
@@ -637,6 +687,8 @@ export function setCarPart(visual, name, open) {
   if (!bit || rt.gone.has(name)) return false
   open = clamp(open)
   rt.open[name] = open
+  const twin = rt.t.raw.parts[name].pair
+  if (twin) setCarPart(visual, twin, open)
   if (open < 0.001) {
     if (rt.parts[name]) rt.parts[name].pivot.visible = false
     setMask(rt, rt.mask & ~bit)
@@ -645,6 +697,7 @@ export function setCarPart(visual, name, open) {
   const p = rt.parts[name] || buildPart(rt, name)
   p.pivot.visible = true
   p.pivot.quaternion.setFromAxisAngle(p.axis, p.angle * open)
+  if (p.scale) p.pivot.scale.set(...p.scale.map(k => 1 + (k - 1) * open))
   setMask(rt, rt.mask | bit)
   return true
 }
@@ -731,20 +784,25 @@ export function setCarDamage(visual, d = {}) {
 
   const dirt = clamp(d.dirt || 0)
   if (dirt || burnt) {
-    if (rt.mats.trim === t.trim) setMaterial(rt, 'trim', trimMaterial(t.car))
+    if (rt.mats.trim === t.trim) setMaterial(rt, 'trim', trimMaterial(t))
   } else if (rt.mats.trim !== t.trim) { const m = rt.mats.trim; setMaterial(rt, 'trim', t.trim); m.dispose() }
-  for (const m of [rt.mats.paint, rt.mats.trim]) if (m !== t.trim) { m.userData.fx.uDirt.value = dirt; m.userData.fx.uBurnt.value = burnt ? 1 : 0 }
+  if (t.decal) {
+    if (dirt || burnt || rt.zones) { if (rt.mats.decal === t.decal) setMaterial(rt, 'decal', decalMaterial(t)); rt.mats.decal.userData.fx.uLift.value = rt.zones ? 0.05 : 0.012 } else if (rt.mats.decal !== t.decal) { const m = rt.mats.decal; setMaterial(rt, 'decal', t.decal); m.dispose() }
+  }
+  for (const m of [rt.mats.paint, rt.mats.trim, rt.mats.decal]) if (m && m !== t.trim && m !== t.decal) { m.userData.fx.uDirt.value = dirt; m.userData.fx.uBurnt.value = burnt ? 1 : 0 }
 
   if (rt.mats.lod1) farState(rt, rt.mats.lod1)
   setTyres(visual, burnt ? [true, true, true, true] : d.tyres || [])
   setCarLights(visual, rt.lamps)
+  if (t.decal) showDecals(rt)
 }
 
 function setTyres(visual, flat) {
   const { rt, wheels } = visual.userData, { t } = rt, keys = t.wheelKeys
   if (!keys.length) return
   const pos = keys.map(k => t.raw.wheels[k]), drop = keys.map((k, i) => {
-    const mesh = wheels[k].children.find(o => o.isMesh)
+    const mesh = wheels[k]?.children.find(o => o.isMesh)
+    if (!mesh) return 0 // one axle only: a caravan
     mesh.userData.round ??= mesh.geometry
     if (!flat[i]) { mesh.geometry = mesh.userData.round; return 0 }
     mesh.geometry = mesh.userData.round
@@ -758,7 +816,7 @@ function setTyres(visual, flat) {
   bx /= xx; cz /= zz
   rt.model.position.y = -(a - cz * zm) * t.scale
   rt.model.rotation.set(cz, 0, -bx)
-  keys.forEach((k, i) => { rt.hubs[k].position.y = -(drop[i] - (a + bx * pos[i][0] + cz * (pos[i][2] - zm))) })
+  keys.forEach((k, i) => { if (rt.hubs[k]) rt.hubs[k].position.y = -(drop[i] - (a + bx * pos[i][0] + cz * (pos[i][2] - zm))) })
 }
 
 // Zone of a point in the visual's local space: front, rear, left, right or roof.
@@ -795,8 +853,8 @@ export function carLooks() {
   const t = [...templates.values()][0], g = new THREE.PlaneGeometry(0.01, 0.01)
   if (!t) return []
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3))
-  const paint = paintMaterial({ ...t, colored: true }), lights = lightMaterial()
-  return [paint, paintMaterial({ ...t, colored: false }), trimMaterial(t.car), lights, glassMaterial(t), shared.glass, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), farMaterial(t, paint, lights)].map((m) => new THREE.Mesh(g, m))
+  const paint = paintMaterial({ ...t, colored: true }), lights = lightMaterial(t)
+  return [paint, paintMaterial({ ...t, colored: false }), trimMaterial(t), lights, glassMaterial(t), shared.glass, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), farMaterial(t, paint, lights)].map((m) => new THREE.Mesh(g, m))
 }
 
 // Bytes of vertex data this visual holds on its own (0 until it is dented).
@@ -823,6 +881,7 @@ export function disposeCarVisual(visual) {
   rt.mats.lights?.dispose()
   rt.mats.lod1?.dispose()
   if (rt.mats.trim !== rt.t.trim) rt.mats.trim.dispose()
+  if (rt.mats.decal !== rt.t.decal) rt.mats.decal.dispose()
   if (rt.mats.glass !== shared.glass) rt.mats.glass.dispose()
   if (rt.own) { releaseOwn(rt.own); rt.own = null }
 }

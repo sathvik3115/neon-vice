@@ -3,7 +3,7 @@
 import { h, btn, clear, reveal } from '../dom.js'
 import { t } from '../i18n.js'
 import { icon } from '../icons.js'
-import { GROUPS, SLOTS, current, decode, encode } from '../../chars/custom.js'
+import { GROUPS, SLOTS, current, decode, encode, shows } from '../../chars/custom.js'
 import { characterLook } from '../../chars/presets.js'
 import { optionName, slotName } from '../../chars/customStrings.js'
 import { lookFor } from '../../systems/economy/outfits.js'
@@ -29,7 +29,8 @@ export class Customiser {
   close() { this.el.hidden = true; this.ui.stage.look(this.ui.character); this.ui.stage.view('body') }
 
   get id() { return this.ui.characterId }
-  slots() { return SLOTS.filter((s) => s.group === this.group) }
+  slots(g = this.group) { const l = characterLook(this.id); return SLOTS.filter((s) => s.group === g && shows(l, s.id)) } // people: only what the model can show
+  groups() { return GROUPS.filter((g) => this.slots(g).length) }
 
   // the choices of a slot: null first when the character's own is not on the list
   choices(s) {
@@ -45,7 +46,7 @@ export class Customiser {
   }
 
   tab(g) { this.group = g; this.sel = 0; this.render() }
-  stepTab(d) { this.tab(GROUPS[(GROUPS.indexOf(this.group) + d + GROUPS.length) % GROUPS.length]) }
+  stepTab(d) { const l = this.groups(); this.tab(l[(l.indexOf(this.group) + d + l.length) % l.length]) }
 
   move(dx, dy) {
     const l = this.slots()
@@ -72,7 +73,9 @@ export class Customiser {
   _dress() { const c = this.ui.character; this.ui.stage.look(this.group === 'ink' ? lookFor(characterLook(c), { o: 'swim' }) : c) }
 
   render() {
-    this.tabs.forEach((b, i) => { b.classList.toggle('nv-on', GROUPS[i] === this.group); b.setAttribute('aria-selected', String(GROUPS[i] === this.group)) })
+    if (!this.slots().length) { this.group = GROUPS[0]; this.sel = 0 }
+    this.sel = Math.min(this.sel, this.slots().length - 1)
+    this.tabs.forEach((b, i) => { b.hidden = !this.slots(GROUPS[i]).length; b.classList.toggle('nv-on', GROUPS[i] === this.group); b.setAttribute('aria-selected', String(GROUPS[i] === this.group)) })
     const l = this.slots(), top = this.list.scrollTop
     clear(this.list)
     this.rows = l.map((s, i) => {

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { fetchAsset } from '../core/assets.js'
 
 // Weapon space: origin at the centre of the grip, +Z along the barrel, +Y up, metres.
 // The bat runs along +Y because its handle is held the way a pistol grip is.
@@ -171,11 +172,73 @@ function cached(key, make) {
   return g
 }
 
-export function createWeaponModel(type) {
-  if (!BUILD[type]) throw new Error(`Unknown weapon type: ${type}`)
-  const m = new THREE.Mesh(cached(`w:${type}`, BUILD[type]), weaponMaterial())
-  m.name = `weapon-${type}`
+// ---- models from files (tools/weapons). Each is another shape in one of the five holds above; until its file has come, and
+// when it never comes, the hold's own shape is drawn. A model that sits differently carries its points in mesh.userData.grip.
+const HOLD = {
+  knife: 'bat', machete: 'bat', sword: 'bat', axe: 'bat', hammer: 'bat', spade: 'bat', baton: 'bat', pan: 'bat',
+  revolver: 'pistol', heavy: 'pistol', sawnoff: 'pistol', service: 'pistol', sniper: 'rifle', patrol: 'rifle', militia: 'rifle', marksman: 'rifle', carbine: 'rifle',
+}
+export const holdOf = (shape) => (BUILD[shape] ? shape : HOLD[shape] || null)
+const AIM = { smg: [-0.1, 0.05, 0.37], shotgun: [-0.1, 0.09, 0.29], rifle: [-0.1, 0.07, 0.28] } // the sights lie higher above the hand than before
+const inCore = (shape) => !!BUILD[shape] || shape === 'knife'
+const shapes = new Map(), files = {}, waiting = new Set(), VERSION = 1
+let open = false
+
+function read(file) {
+  return files[file] ||= Promise.all([
+    fetchAsset(`weapons/${file}.glb?v=${VERSION}`), import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/libs/meshopt_decoder.module.js'),
+  ]).then(([buf, { GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf, '')).then(({ scene }) => {
+    scene.updateMatrixWorld(true)
+    scene.traverse((o) => {
+      if (!o.isMesh) return
+      const from = o.geometry, p = from.attributes.position, g = new THREE.BufferGeometry(), at = new Float32Array(p.count * 3), v = new THREE.Vector3()
+      for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).toArray(at, i * 3)
+      g.setAttribute('position', new THREE.BufferAttribute(at, 3))
+      g.setAttribute('normal', from.attributes.normal)
+      g.setAttribute('color', from.attributes.color)
+      g.setIndex(from.index)
+      g.computeBoundingSphere()
+      const hold = holdOf(o.name), { muzzle, support, mag } = o.userData, grip = { ...WEAPON_GRIP[hold], ...(AIM[hold] && { aim: AIM[hold] }), muzzle, ...(support && { support }), ...(mag && { mag }) }
+      if (hold === o.name) Object.assign(WEAPON_GRIP[hold], grip)
+      shapes.set(o.name, { g, grip })
+    })
+    for (const w of waiting) { const m = w.deref(); if (!m || put(m)) waiting.delete(w) }
+  }).catch((e) => console.warn('[weapons]', file, 'keeps the simple shapes:', e.message))
+}
+
+// true once the mesh has the shape it asked for
+function put(mesh) {
+  const u = mesh.userData, own = shapes.get(u.shape), hold = holdOf(u.shape), s = own || (hold !== 'bat' && shapes.get(hold))
+  mesh.geometry = s ? s.g : u.spare?.() || cached(`w:${hold}`, BUILD[hold])
+  u.grip = s ? s.grip : null
+  u.onShape?.(mesh)
+  return !!own
+}
+
+// `spare` makes the shape to draw while there is none from the files (otherwise that of the hold)
+export function setShape(mesh, shape, spare = null) {
+  const u = mesh.userData
+  u.shape = shape; u.spare = spare
+  if (put(mesh)) return
+  if (!u.waits) { u.waits = true; waiting.add(new WeakRef(mesh)) }
+  if (open) read(inCore(shape) ? 'core' : 'more')
+}
+
+// Called when the game runs: nothing is fetched before the first picture.
+export function openWeapons() {
+  if (open) return
+  open = true
+  setTimeout(() => { read('core').then(() => { for (const w of waiting) { const m = w.deref(); if (m && !inCore(m.userData.shape)) return read('more') } }) }, 3000)
+}
+
+export function createWeaponModel(shape) {
+  const hold = holdOf(shape)
+  if (!hold) throw new Error(`Unknown weapon type: ${shape}`)
+  const m = new THREE.Mesh(undefined, weaponMaterial())
+  m.geometry.dispose()
+  m.name = `weapon-${shape}`
   m.castShadow = true
+  setShape(m, shape)
   return m
 }
 
@@ -240,14 +303,14 @@ export function createPickupModel(kind) {
   let body
   if (isWeapon) {
     body = createWeaponModel(type)
-    const { center } = body.geometry.boundingSphere
-    const s = type === 'pistol' ? 1.9 : type === 'smg' ? 1.35 : 1
-    body.scale.setScalar(s)
-    body.position.copy(center).multiplyScalar(-s)
-    if (type === 'bat') {
-      body.rotation.x = 0.7
-      body.position.applyAxisAngle(new THREE.Vector3(1, 0, 0), 0.7)
+    // turned about its middle and about as large as the halo, also when the real model comes later
+    body.userData.onShape = (m) => {
+      const { center, radius } = m.geometry.boundingSphere, s = Math.max(0.85, Math.min(1.9, 0.4 / radius)), a = holdOf(type) === 'bat' ? 0.7 : 0
+      m.scale.setScalar(s)
+      m.rotation.x = a
+      m.position.copy(center).multiplyScalar(-s).applyAxisAngle(new THREE.Vector3(1, 0, 0), a)
     }
+    body.userData.onShape(body)
   } else {
     if (!PICKUP[type]) throw new Error(`Unknown pickup kind: ${kind}`)
     body = new THREE.Mesh(cached(`p:${type}`, PICKUP[type]), weaponMaterial())

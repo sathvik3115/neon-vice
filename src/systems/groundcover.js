@@ -4,6 +4,7 @@
 // Not on low (quality.surface 0). Switch: ?fx=-groundcover.
 import * as THREE from 'three'
 import { SURF, WORLD_FX } from '../world/World.js'
+import { fetchAsset } from '../core/assets.js'
 
 // cells of two sizes: small ones close by, larger ones out to 40 m. n: how many cells each way, m: metres, k: plants in one
 const RINGS = { 1: [{ n: 12, m: 2, k: 17, reach: 11.5 }, { n: 20, m: 4, k: 6, reach: 39 }], 2: [{ n: 14, m: 2, k: 32, reach: 13.5 }, { n: 20, m: 4, k: 11, reach: 39 }] }
@@ -77,11 +78,26 @@ export default class GroundCover {
     this.level = level
     if (!level) return
     this.plants = plants()
+    this._tufts(this.plants)
     this.rings = RINGS[this.level].map((r) => ({ ...r, key: new Int32Array(r.n * r.n * 2).fill(0x7fffffff), from: 0 }))
     this.rings[1].from = this.rings[0].n ** 2 * this.rings[0].k
     this.grown = this._cards(this.rings[1].from + this.rings[1].n ** 2 * this.rings[1].k)
     this.lying = this._stones(this.rings[0].n ** 2 * STONES[this.level])
     for (const m of [this.grown, this.lying]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.visible = false; m.raycast = () => {}; game.scene.add(m) }
+  }
+
+  // the grass of the owner's plant pack over three of the four pictures; without it the drawn ones stay
+  async _tufts(t) {
+    try {
+      const im = new Image(), url = URL.createObjectURL(await fetchAsset('plants/ground.webp?v=' + (this.game.manifest?.v || ''), { as: 'blob' }))
+      im.src = url
+      await im.decode()
+      URL.revokeObjectURL(url)
+      if (this.plants !== t) return
+      const x = t.image.getContext('2d')
+      for (const p of [0, 1, 3]) x.drawImage(im, p * 128, 0, 128, 128, p * 128, 0, 128, 128)
+      t.needsUpdate = true
+    } catch (e) { console.warn('[groundcover]', e?.message || e) }
   }
 
   start() { this.on = true; if (this.level) for (const r of this.rings) r.key.fill(0x7fffffff) }

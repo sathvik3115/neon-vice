@@ -1,0 +1,41 @@
+// The modelled people (src/chars/people): how many of them in full detail, their shaders on the loading screen, and the bodies of the
+// street fetched before the first of them comes round the corner.
+import { personOf } from '../chars/people/who.js'
+
+const FIRST = ['01', '13', '07', '08', '05', '09', '11', '06', '10', '02', '12', '14', '15', '17', '03', '16', '18', '04', '19', '20']
+
+export default class People {
+  static id = 'people'
+  static order = 3
+  constructor(game) { this.game = game; this.m = null }
+
+  init() { return (this.ready = this._load()) }
+  async _load() {
+    if (!personOf({ person: undefined, kind: 'civilian', seed: 1 })) return
+    this.m = await import('../chars/people/Person.js').catch(() => null)
+    this._limits()
+    this.game.events.on('quality', () => this._limits())
+  }
+  _limits() {
+    const n = this.game.quality.name
+    if (this.m) Object.assign(this.m.LIMITS, { low: { full: 1, cloth: 1, garment: 1, reach: 6, fine: false }, medium: { full: 3, cloth: 3, garment: 1, reach: 8, fine: false }, high: { full: 5, cloth: 3, garment: 0, reach: 12, fine: false } }[n])
+  }
+  async _crowd() {
+    const { Crowd } = await import('../chars/people/Crowd.js')
+    this.crowd = await Crowd.make(this.game)
+    this.game.crowdFrom = 27
+  }
+  stop() { this.crowd?.clear() }
+  warm() { return this.m ? this.m.samples() : [] }
+
+  // one after the other, once the game runs: 1.5 MB
+  async start() {
+    if (this.done) return
+    this.done = true
+    await this.ready // a match can begin before this is here
+    if (!this.m) return
+    await new Promise((r) => setTimeout(r, 800))
+    await this._crowd().catch((e) => console.warn('crowd: ' + e.message)) // without it the old figures stay
+    for (const id of FIRST) await this.m.loadBody(id, 'far').catch(() => {})
+  }
+}

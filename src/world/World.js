@@ -402,19 +402,9 @@ export class World {
     this.pool.run('tile', { url, key: def.key }).then((r) => {
       this.stats.loading--
       if (def.state !== 1) return
-      const drawn = this.batches.add(r)
-      let collider = null
-      if (r.collision) {
-        const g = new THREE.BufferGeometry()
-        g.setAttribute('position', new THREE.BufferAttribute(r.collision.pos, 3))
-        const bvh = MeshBVH.deserialize({ roots: r.collision.roots, index: r.collision.index }, g, { setIndex: true })
-        g.boundsTree = bvh
-        const box = new THREE.Box3()
-        bvh.getBoundingBox(box)
-        collider = { bvh, geometry: g, box, surf: r.collision.surf, index: g.index.array, key: def.key }
-        this.colliders.push(collider)
-      }
-      this.tiles.set(def.key, { def, drawn, collider })
+      const t = { def, ...this.place(r) }
+      this.tiles.set(def.key, t)
+      this.onTile?.(def.key, t, true) // plants: src/systems/plants.js
       def.state = 2
       this.stats.loaded++
       this._lastShadowUpdate = 0
@@ -426,17 +416,38 @@ export class World {
     })
   }
 
-  _unloadTile(def) {
-    const t = this.tiles.get(def.key)
-    def.state = 0
-    if (!t) return
+  // what a loaded tile adds to the picture and to what is solid
+  place(r) {
+    const drawn = this.batches.add(r)
+    let collider = null
+    if (r.collision) {
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.BufferAttribute(r.collision.pos, 3))
+      const bvh = MeshBVH.deserialize({ roots: r.collision.roots, index: r.collision.index }, g, { setIndex: true })
+      g.boundsTree = bvh
+      const box = new THREE.Box3()
+      bvh.getBoundingBox(box)
+      collider = { bvh, geometry: g, box, surf: r.collision.surf, index: g.index.array, key: r.key }
+      this.colliders.push(collider)
+    }
+    return { drawn, collider }
+  }
+  unplace(t) {
     this.batches.remove(t.drawn)
     if (t.collider) {
       const i = this.colliders.indexOf(t.collider)
       if (i >= 0) { this.colliders.splice(i, 1); this._ver++ }
       t.collider.geometry.dispose()
     }
+  }
+
+  _unloadTile(def) {
+    const t = this.tiles.get(def.key)
+    def.state = 0
+    if (!t) return
+    this.unplace(t)
     this.tiles.delete(def.key)
+    this.onTile?.(def.key, t, false)
     this.stats.loaded--
   }
 

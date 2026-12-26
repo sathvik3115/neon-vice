@@ -1,5 +1,7 @@
 // Street furniture in metres, origin on the ground, front along +Z. Vertex colours; white parts take the item's tint.
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Build } from './build.js'
+import { packed, plain } from '../props/pack.js'
 
 const WOOD = 0x9a6a3e, IRON = 0x2f4a48, STEEL = 0x9aa3ab, DARK = 0x23262d, CREAM = 0xf2e8d2, WHITE = 0xffffff
 
@@ -127,6 +129,58 @@ export const TYPES = {
     boxes: [[0.08, 2.2, 0.08, 0, 1.1, 0]],
     slots: [['sand', 0.5, 0.2, 0, 'ground', 0]],
   },
+  // new with the prop packs; they stand fast. Placed by more() in place.js
+  postbox: {
+    max: 14, range: 0.9,
+    make: () => { const b = new Build().box(0.6, 0.75, 0.6, 0x243a78, 0, 0.62, 0).cyl(0.3, 0.3, 0.6, 0x243a78, 0, 0.98, 0, 12, 0, 0, Math.PI / 2); for (const x of [-0.25, 0.25]) for (const z of [-0.25, 0.25]) b.box(0.05, 0.26, 0.05, 0x243a78, x, 0.13, z); return b.done() },
+    boxes: [[0.6, 1.2, 0.6, 0, 0.6, 0]],
+    slots: [],
+  },
+  planter: {
+    max: 26, range: 1.1,
+    make: () => new Build().box(1.05, 0.72, 1.05, 0xa9a8a2, 0, 0.36, 0).box(0.9, 0.02, 0.9, 0x6b5140, 0, 0.72, 0).done(),
+    more: (b) => blades(b, 0.6, 17, 0.95),
+    boxes: [[1.05, 0.72, 1.05, 0, 0.36, 0]],
+    slots: [],
+  },
+  bowl: {
+    max: 26, range: 1.2,
+    make: () => new Build().cyl(0.62, 0.42, 0.5, 0xb0aea6, 0, 0.36, 0, 14).cyl(0.4, 0.42, 0.12, 0xb0aea6, 0, 0.06, 0, 14).done(),
+    more: (b) => { blades(b, 0.5, 11, 0.5); for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 0.13 + (i % 4) * 0.1; b.ball(0.06, [0xff5c93, 0xffd23f, 0xfff4ee][i % 3], Math.sin(a) * r, 0.74 + (i % 3) * 0.06, Math.cos(a) * r, 1, 0.7, 1, 5) } },
+    boxes: [[1, 0.62, 1, 0, 0.31, 0]],
+    slots: [],
+  },
+  bollard: {
+    max: 60, range: 0.6,
+    make: () => new Build().cyl(0.12, 0.12, 0.95, 0xb9b8b2, 0, 0.475, 0, 10).done(),
+    boxes: [[0.22, 0.95, 0.22, 0, 0.47, 0]],
+    slots: [],
+  },
+}
+// what is not in the pack's bus stop: the pole with the sign, and the frame that adverts.js hangs its posters in
+TYPES.busstop.more = (b) => b.box(1.05, 1.5, 0.05, 0x23262d, 1.1, 1.45, -0.6).box(0.95, 1.38, 0.06, (t) => (t < 4 ? 0xff7a59 : t < 8 ? 0xffd166 : 0x2ec4b6), 1.1, 1.45, -0.585)
+  .cyl(0.035, 0.035, 2.9, STEEL, 2.35, 1.45, 0.6, 6).box(0.5, 0.5, 0.04, 0x1f5fd0, 2.35, 2.65, 0.6).box(0.3, 0.16, 0.05, WHITE, 2.35, 2.67, 0.6).box(0.42, 0.6, 0.03, 0xf4f4ee, 2.35, 1.6, 0.6)
+TYPES.busstop.boxes.push([0.1, 1.9, 1.2, -1.76, 1.25, 0])
+
+// the pack's model where there is one, else the one made here
+for (const id in TYPES) {
+  const T = TYPES[id], own = T.make
+  T.make = () => {
+    const g = plain(packed(id) || own())
+    if (!T.more || (!packed(id) && id === 'busstop')) return g
+    const b = new Build(); T.more(b)
+    const all = mergeGeometries([g, plain(b.done())]); all.computeBoundingSphere()
+    return all
+  }
+}
+
+// stiff leaves that rise and lean out of a pot whose rim is at y
+function blades(b, y, n, h) {
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4, c = Math.cos(a), s = Math.sin(a), out = 0.12 + (i % 5) * 0.09, w = 0.055, t = h * (0.75 + (i * 7 % 5) * 0.09), k = [0x3f7a35, 0x4f8f3c, 0x5f9c46][i % 3], P = (r, u, q) => [s * r + c * q, y + u, c * r - s * q]
+    const p0 = P(0.05, 0, -w), p1 = P(0.05, 0, w), p2 = P(0.05 + out * 0.45, t * 0.62, -w), p3 = P(0.05 + out * 0.45, t * 0.62, w), tip = P(0.05 + out * 1.5, t, 0)
+    b.tri(p0, p1, p3, k).tri(p0, p3, p2, k).tri(p2, p3, tip, 0x6fab50)
+  }
 }
 
 function canopy(b, r, y, h) {

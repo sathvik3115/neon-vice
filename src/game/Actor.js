@@ -18,6 +18,7 @@ export class Actor {
     this.name = name
     this.isPlayer = kind === 'player'
     this.look = look || randomLook(seed, kind === 'enemy' ? 'gang_a' : kind)
+    Humanoid.stage = [game.renderer.three, game.scene, game.camera, () => game.renderer.post?.scene || game.renderer.plain?.target || null] // people: shaders are built beside the game
     this.vis = new Humanoid({ ...this.look, height: (this.look.height ?? 1.8) * CHAR_SCALE })
     if (team && this.isPlayer) this.vis.setTeamColor(TEAM_COLOR[team])
     // lets deaths and knock-downs fall as a ragdoll onto the real floor
@@ -102,7 +103,9 @@ export class Actor {
     if (cam) {
       // a zoomed view counts as standing closer; a little slack keeps people from switching back and forth
       const d = _v.copy(v.root.position).sub(cam.position).lengthSq() * this.game.zoom, [a, b] = this.game.quality.body, up = v.lod
-      const n = a * (up > 0 ? 0.94 : 1), f = b * (up > 1 ? 0.95 : 1)
+      // people: whoever just walks or stands joins the crowd early (src/chars/people/Crowd.js)
+      const c = this.game.crowdFrom && !this.weapon && this.alive && !this.vehicle && !this.isPlayer && !this.sit && !this.downT && !v.ragdollActive ? Math.min(b, this.game.crowdFrom) : b
+      const n = Math.min(a, c) * (up > 0 ? 0.94 : 1), f = c * (up > 1 ? 0.95 : 1)
       v.setLOD(d < n * n ? 0 : d < f * f ? 1 : 2)
       v.root.visible = d < 260 * 260
     }

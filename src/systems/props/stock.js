@@ -1,6 +1,7 @@
 // Drawing of props: one instanced mesh per kind, grown when needed. A resting prop costs nothing here.
 import * as THREE from 'three'
 import { KINDS, geometryOf } from './kinds.js'
+import { PACKED, whenPacked } from './pack.js'
 
 const _c = new THREE.Color()
 
@@ -9,6 +10,7 @@ export class Stock {
     this.game = game; this.mat = mat
     this.kinds = {}
     this.dirty = new Set()
+    this.off = whenPacked(() => this.redress())
     this.glass = new THREE.MeshLambertMaterial({ color: 0xb8dde4, transparent: true, opacity: 0.32, depthWrite: false, emissive: 0x16262a })
   }
   _mesh(k, cap, old) {
@@ -22,6 +24,16 @@ export class Stock {
     if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); m.instanceColor.array.set(old.instanceColor.array); this.game.renderer.instances.remove(old); old.dispose() }
     this.game.renderer.instances.add(this.game.scene, m)
     return m
+  }
+  // the models of the prop pack have come in: what was drawn with others is drawn anew
+  redress() {
+    for (const k in this.kinds) {
+      const s = this.kinds[k]
+      if (!PACKED.includes(KINDS[k].from || k)) continue
+      this.game.renderer.instances.remove(s.mesh)
+      s.mesh.geometry.dispose(); s.mesh.geometry = geometryOf(k)
+      this.game.renderer.instances.add(this.game.scene, s.mesh)
+    }
   }
   show(p) {
     if (p.slot >= 0) return
@@ -52,6 +64,7 @@ export class Stock {
   }
   flush() { for (const m of this.dirty) m.instanceMatrix.needsUpdate = true; this.dirty.clear() }
   dispose() {
+    this.off()
     for (const k in this.kinds) { const m = this.kinds[k].mesh; this.game.renderer.instances.remove(m); m.geometry.dispose(); m.dispose() }
     this.kinds = {}
     this.glass.dispose()

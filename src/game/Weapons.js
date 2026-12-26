@@ -2,6 +2,7 @@ import * as THREE from 'three'
 
 // kick: view climb per shot; bloom: spread added per shot, up to bloomMax; thru: thickness (m) of thin things a bullet passes.
 // `model` is what the character rig holds, `skin` another shape in the same grip (src/systems/combat/skins.js).
+// `like`: handled and heard as that weapon. `zoom`: degrees the view narrows while aiming.
 // `price` and `ammoPrice` (one magazine or piece) in dollars, for shops.
 export const WEAPONS = {
   fist: { id: 'fist', slot: 0, model: null, melee: true, dmg: 16, rate: 0.42, range: 1.9, clip: 0, auto: true, price: 0 },
@@ -13,8 +14,22 @@ export const WEAPONS = {
   rifle: { id: 'rifle', slot: 4, model: 'rifle', dmg: 29, rate: 0.105, clip: 30, spread: 0.010, bloom: 0.008, bloomMax: 0.06, range: 220, auto: true, kick: 0.0085, thru: 0.3, sound: 'rifle', ammo: 120, price: 2800, ammoPrice: 90 },
   grenade: { id: 'grenade', slot: 5, model: 'bat', skin: 'grenade', thrown: true, dmg: 120, rate: 0.9, clip: 8, range: 40, auto: false, ammo: 3, price: 300, ammoPrice: 300 },
   molotov: { id: 'molotov', slot: 5, model: 'bat', skin: 'molotov', thrown: true, dmg: 14, rate: 0.9, clip: 8, range: 35, auto: false, ammo: 3, price: 150, ammoPrice: 150 },
+  revolver: { id: 'revolver', like: 'pistol', slot: 1, model: 'pistol', skin: 'revolver', dmg: 46, rate: 0.42, clip: 6, spread: 0.008, bloom: 0.03, bloomMax: 0.07, range: 140, auto: false, kick: 0.026, thru: 0.18, sound: 'pistol', ammo: 36, price: 650, ammoPrice: 25, driveBy: true },
+  heavy: { id: 'heavy', like: 'pistol', slot: 1, model: 'pistol', skin: 'heavy', dmg: 39, rate: 0.31, clip: 8, spread: 0.012, bloom: 0.022, bloomMax: 0.065, range: 130, auto: false, kick: 0.02, thru: 0.16, sound: 'pistol', ammo: 48, price: 1100, ammoPrice: 35, driveBy: true },
+  sawnoff: { id: 'sawnoff', like: 'shotgun', slot: 3, model: 'pistol', skin: 'sawnoff', dmg: 13, pellets: 10, rate: 0.34, clip: 2, spread: 0.13, bloom: 0.03, bloomMax: 0.05, range: 26, auto: false, kick: 0.05, thru: 0.04, shells: true, sound: 'shotgun', ammo: 20, price: 700, ammoPrice: 20 },
+  sniper: { id: 'sniper', like: 'rifle', slot: 4, model: 'rifle', skin: 'sniper', dmg: 115, rate: 1.35, clip: 5, spread: 0.0015, bloom: 0.04, bloomMax: 0.06, range: 450, auto: false, kick: 0.045, thru: 0.45, zoom: 24, sound: 'rifle', ammo: 20, price: 5200, ammoPrice: 120 },
+  machete: { id: 'machete', like: 'knife', slot: 0, model: 'bat', skin: 'machete', melee: true, dmg: 38, rate: 0.45, range: 2.1, clip: 0, auto: true, price: 180 },
+  sword: { id: 'sword', like: 'knife', slot: 0, model: 'bat', skin: 'sword', melee: true, dmg: 48, rate: 0.5, range: 2.5, clip: 0, auto: true, price: 1500 },
+  axe: { id: 'axe', like: 'bat', slot: 0, model: 'bat', skin: 'axe', melee: true, dmg: 46, rate: 0.6, range: 2.2, clip: 0, auto: true, price: 140 },
+  hammer: { id: 'hammer', like: 'bat', slot: 0, model: 'bat', skin: 'hammer', melee: true, dmg: 32, rate: 0.5, range: 1.95, clip: 0, auto: true, price: 35 },
+  spade: { id: 'spade', like: 'bat', slot: 0, model: 'bat', skin: 'spade', melee: true, dmg: 36, rate: 0.6, range: 2.4, clip: 0, auto: true, price: 40 },
+  baton: { id: 'baton', like: 'bat', slot: 0, model: 'bat', skin: 'baton', melee: true, dmg: 28, rate: 0.45, range: 2.1, clip: 0, auto: true, price: 75 },
+  pan: { id: 'pan', like: 'bat', slot: 0, model: 'bat', skin: 'pan', melee: true, dmg: 24, rate: 0.5, range: 1.95, clip: 0, auto: true, price: 15, find: true }, // not in the shops: somebody left it somewhere
 }
-export const WEAPON_ORDER = ['fist', 'knife', 'bat', 'pistol', 'smg', 'shotgun', 'rifle', 'grenade', 'molotov']
+// on the wire by place: add at the end only
+export const WEAPON_ORDER = ['fist', 'knife', 'bat', 'pistol', 'smg', 'shotgun', 'rifle', 'grenade', 'molotov', 'revolver', 'heavy', 'sawnoff', 'sniper', 'machete', 'sword', 'axe', 'hammer', 'spade', 'baton', 'pan']
+// the weapon whose blows, sounds and places another one shares
+export const likeOf = (id) => WEAPONS[id]?.like || id
 
 export class Inventory {
   constructor() {

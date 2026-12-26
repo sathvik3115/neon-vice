@@ -118,7 +118,48 @@ export function* placeChunk(grid, cx, cz) {
       beach++
     }
   }
+  more(grid, cx, cz, order, { add, free, spaced, flat })
   return out
+}
+
+// What came with the prop packs: post boxes and rows of bollards at the kerb, planters at shop fronts. Last, and with
+// dice of its own, so that everything above stands where it always stood.
+const MORE = {
+  //          post box     bollards      planters
+  beach: [0.3, 0.55, 0.3], strip: [0.35, 0.3, 0.45], downtown: [0.4, 0.12, 0.55], havana: [0.3, 0, 0.12], docks: [0.12, 0, 0],
+  rich: [0.2, 0, 0.35], airport: [0.15, 0.3, 0.4], suburb: [0.25, 0, 0.05],
+}
+function more(grid, cx, cz, order, { add, free, spaced, flat }) {
+  const x0 = cx * CHUNK, z0 = cz * CHUNK, r = seeded('street-extra', cx, cz), N = CHUNK / 2 - 2
+  const [post, row, pots] = MORE[districtAt(grid.nav, x0 + CHUNK / 2, z0 + CHUNK / 2)] || MORE.suburb
+  let mail = r() < post, line = r() < row, left = r() < pots ? 1 + Math.floor(r() * 3) : 0
+  for (let i = 0; i < 220 && (mail || line || left); i++) {
+    const o = order[i], x = x0 + 3 + (o % N) * 2, z = z0 + 3 + Math.floor(o / N) * 2
+    if (!isPave(grid.baseAt(x, z)) || !flat(x, z, 2)) continue
+    const road = grid.pull(x, z, 3, isRoad)
+    if (road.n > 0.12 && road.n < 0.55 && (mail || line)) {
+      let e = 0
+      while (e < 5 && !isRoad(grid.baseAt(x + road.x * (e + 0.5), z + road.z * (e + 0.5)))) e += 0.5
+      if (e > 4) continue
+      const tx = -road.z, tz = road.x, at = (s, back) => [x + road.x * (e - back) + tx * s, z + road.z * (e - back) + tz * s]
+      // the kerb runs straight here: no corner, no crossing
+      if (![-8, -4, 4, 8].every((s) => { const [a, b] = at(s, 0.6), [c, d] = at(s, -3); return isPave(grid.baseAt(a, b)) && isRoad(grid.baseAt(c, d)) })) continue
+      const [kx, kz] = at(0, 1.05)
+      if (depth(grid, kx, kz, -road.x, -road.z) < 2.5) continue
+      if (line) {
+        const l = [-3.6, -1.8, 0, 1.8, 3.6].map((s) => at(s, 0.65))
+        if (l.every(([a, b]) => isPave(grid.baseAt(a, b)) && free(a, b, 0.7))) { for (const [a, b] of l) add('bollard', a, b, 0, 0.3); line = false; continue }
+      }
+      if (mail && isPave(grid.baseAt(kx, kz)) && free(kx, kz, 1.1)) { add('postbox', kx, kz, Math.atan2(-road.x, -road.z), 0.8); mail = false }
+    } else if (left && road.n < 0.05) {
+      const shut = grid.pull(x, z, 2, isShut)
+      if (shut.n < 0.12 || shut.n > 0.5 || !spaced('planter', x, z, 7) || !spaced('bowl', x, z, 7) || !free(x, z, 1.8) || depth(grid, x, z, -shut.x, -shut.z) < 4) continue
+      const px = x + shut.x * 0.5, pz = z + shut.z * 0.5
+      if (!isPave(grid.baseAt(px, pz))) continue
+      add(r() < 0.5 ? 'planter' : 'bowl', px, pz, Math.atan2(-shut.x, -shut.z), 1)
+      left--
+    }
+  }
 }
 
 function depth(grid, x, z, dx, dz) {

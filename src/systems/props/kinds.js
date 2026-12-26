@@ -4,6 +4,7 @@ import { Build } from '../streetlife/build.js'
 import { TYPES } from '../streetlife/models.js'
 import { BALL, BOX, CYL } from './solver.js'
 import { CARTS } from '../vendors/models.js'
+import { packed, plain } from './pack.js'
 
 const WOOD = 0xa9793f, DARKWOOD = 0x7d5730, STEEL = 0x9aa3ab, DARK = 0x23262d, WHITE = 0xffffff, CARD = 0xc79a63, CARD2 = 0xb58752
 
@@ -75,7 +76,8 @@ export function geometryOf(k) {
   const at = K.at || [0, K.h[1], 0]
   let g
   if (K.from) g = TYPES[K.from].make()
-  else { const b = new Build(); K.make(b); g = b.done() }
+  else if (!(g = packed(k))) { const b = new Build(); K.make(b); g = b.done() }
+  plain(g)
   g.translate(-at[0], -at[1], -at[2])
   g.computeBoundingSphere()
   return g

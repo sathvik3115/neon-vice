@@ -1,9 +1,12 @@
+// build.mjs [ids]: every vehicle into public/cars. CARS_OUT=<folder> for a trial; JOBS=3 at once.
+// The packs of the assets wave must be unpacked first (OBJ and PNG, into .cache/w): 'Bikes Pack.zip' to bikes, 'FREE 1950s Car Variety Pack.zip'
+// to fifties; then in this folder: python3 pack.py load bikes fifties; python3 bikes.py; python3 fifties.py. SERVICE_DIR: the seven service vehicles.
 import fs from 'node:fs'
 import os from 'node:os'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { CARS } from './cars.config.mjs'
-import { MODELS } from './models/index.mjs'
+import { MODELS, EARLIER } from './models/index.mjs'
 import { PARTS } from './parts.config.mjs'
 import { processCar, wheelMesh, toMesh } from './process.mjs'
 import { ensureExtracted } from './source.mjs'
@@ -13,7 +16,7 @@ import * as extras from './extras.mjs'
 
 const OUT = process.env.CARS_OUT || new URL('../../public/cars/', import.meta.url).pathname
 const DEFS = new URL('./.cache/defs/', import.meta.url).pathname
-const ALL = [...CARS, ...MODELS]
+const ALL = [...CARS, ...MODELS, ...EARLIER]
 const worker = process.argv[2] === '--worker'
 const only = process.argv.slice(worker ? 3 : 2)
 fs.mkdirSync(OUT, { recursive: true }); fs.mkdirSync(DEFS, { recursive: true })
@@ -22,39 +25,42 @@ if (!worker) { await buildParallel(); process.exit(0) }
 async function buildParallel() {
   for (const c of CARS) for (const i of [c.body, c.detail, ...(c.extra || []), ...c.shared]) if (i != null) ensureExtracted(c.pack, [`model_${i}.obj`])
   const ids = ALL.map(c => c.id).filter(id => !only.length || only.includes(id)), queue = [...ids]
-  const run = id => new Promise((ok, no) => spawn(process.execPath, [fileURLToPath(import.meta.url), '--worker', id], { stdio: 'inherit' }).on('exit', c => c ? no(new Error(`${id} failed`)) : ok()))
+  const run = id => new Promise((ok, no) => spawn(process.execPath, [fileURLToPath(import.meta.url), '--worker', id], { stdio: 'inherit', env: { ...process.env, PALETTE: ALL.find(c => c.id === id).src?.paint || ALL.find(c => c.id === id).src?.look ? '' : '30' } }).on('exit', c => c ? no(new Error(`${id} failed`)) : ok()))
   await Promise.all(Array.from({ length: Math.max(1, Math.min(+process.env.JOBS || 3, os.cpus().length - 2)) }, async () => { while (queue.length) await run(queue.shift()) }))
   const all = ALL.map(c => DEFS + c.id + '.json').filter(f => fs.existsSync(f)).map(f => JSON.parse(fs.readFileSync(f)))
   if (!only.length) for (const f of fs.readdirSync(OUT)) if (f.endsWith('.glb') && !ALL.some(c => c.id + '.glb' === f)) fs.rmSync(OUT + f)
-  const tmp = OUT + '.cars.tmp'
-  fs.writeFileSync(tmp, JSON.stringify(all.map(a => a.def), null, 1)); fs.renameSync(tmp, OUT + 'cars.json')
-  console.table(all.filter(a => ids.includes(a.def.id)).map(a => a.stats))
+  const write = (name, list) => { fs.writeFileSync(OUT + '.cars.tmp', JSON.stringify(list, null, 1)); fs.renameSync(OUT + '.cars.tmp', OUT + name) }, isOld = a => a.def.file.startsWith('old-')
+  write('cars.json', all.filter(a => !isOld(a)).map(a => a.def)); write('old.json', all.filter(isOld).map(a => a.def))
+  console.table(all.filter(a => ids.includes(a.def.file.slice(0, -4))).map(a => a.stats))
 }
 
-const { bodyMeshes, writeModel, BUDGET } = await import('./export.mjs')
+const { bodyMeshes, decalMeshes, writeModel, BUDGET } = await import('./export.mjs')
 const { lodMeshes } = await import('./lod.mjs')
 const r3 = x => +x.toFixed(3)
 const R3 = a => a.map(r3)
 const T = m => m.idx.length / 3
 
-async function save(cfg, tris, parts, nodes, def, stats) {
+async function save(cfg, tris, parts, nodes, def, stats, livery) {
   tris = assignLamps(tris, cfg.lamps)
   glassZones(tris)
   const lods = lodMeshes(cfg, tris, nodes, def)
-  const list = [...bodyMeshes(tris, cfg.budget), ...lods.list], color = tris.some(t => t.color)
-  const file = OUT + cfg.id + '.glb', bytes = await writeModel(cfg.id, { list, color }, parts, nodes, file + '.tmp')
+  const list = [...bodyMeshes(tris.filter(t => t.group !== 'decal'), cfg.budget, cfg.prune), ...decalMeshes(tris), ...lods.list], color = tris.some(t => t.color)
+  for (let i = list.length; i--;) if (!list[i].mesh.idx.length) list.splice(i, 1)
+  // measured on what is really drawn: thinning can take a tail pipe or an aerial away
+  if (cfg.class === 'classic') { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const { group, mesh } of list) if (!group.startsWith('lod')) for (let i = 0; i < mesh.pos.length; i++) { lo[i % 3] = Math.min(lo[i % 3], mesh.pos[i]); hi[i % 3] = Math.max(hi[i % 3], mesh.pos[i]) } Object.assign(def, { length: r3(hi[2] - lo[2]), width: r3(hi[0] - lo[0]), height: r3(hi[1]) }) }
+  const file = OUT + cfg.id + '.glb', bytes = await writeModel(cfg.id, { list, color, livery }, parts, nodes, file + '.tmp')
   fs.renameSync(file + '.tmp', file)
   const by = {}; let n = 0
   for (const { group, part, mesh } of list) { if (group.startsWith('lod')) { by[group] = (by[group] || 0) + T(mesh); continue } n += T(mesh); by[group] = (by[group] || 0) + T(mesh); if (part) by.parts = (by.parts || 0) + T(mesh) }
   for (const nd of nodes) for (const it of nd.items) n += T(it.mesh)
-  if (Object.keys(parts).length) def.parts = Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, { pivot: R3(p.pivot), axis: p.axis, angle: r3(p.angle) }]))
+  if (Object.keys(parts).length) def.parts = Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, { pivot: R3(p.pivot), axis: p.axis, angle: r3(p.angle), ...(p.scale ? { scale: p.scale } : {}), ...(p.pair ? { pair: p.pair } : {}) }]))
   const xs = tris.filter(t => t.group === 'paint' || t.role === 'body').flatMap(t => t.v.map(v => Math.abs(v.p[0]))).sort((a, b) => a - b)
   def.bodyWidth ??= cfg.kind === 'bike' ? def.width : r3(Math.min(def.width, 2 * (cfg.make && cfg.kind !== 'heli' ? Math.max(...tris.filter(t => t.role === 'body').map(t => Math.abs(G.centroid(t)[0]))) : xs[Math.floor(xs.length * 0.97)])))
   fs.writeFileSync(DEFS + cfg.id + '.json', JSON.stringify({ def, stats: { id: cfg.id, kB: Math.round(bytes / 1024), tris: n, ...by, ...stats } }))
 }
 
 const common = cfg => ({
-  id: cfg.id, name: cfg.name, kind: cfg.kind || 'car', class: cfg.class, file: cfg.id + '.glb',
+  id: cfg.as || cfg.id, name: cfg.name, kind: cfg.kind || 'car', class: cfg.class, file: cfg.id + '.glb',
   ...(cfg.variant && !cfg.service ? { variant: cfg.variant } : {}), ...(cfg.service ? { service: cfg.service } : {}), ...(cfg.group ? { group: cfg.group } : {}),
 })
 const handling = cfg => ({ mass: cfg.mass, topSpeed: cfg.topSpeed, accel: cfg.accel, grip: cfg.grip, colors: cfg.colors })
@@ -88,5 +94,5 @@ const cfg = ALL.find(c => c.id === only[0])
 if (cfg.make) {
   const m = await cfg.make(cfg)
   if (m.lodExtra) cfg.lodExtra = m.lodExtra
-  await save(cfg, m.tris, m.parts || {}, m.nodes, { ...common(cfg), ...m.def, ...handling(cfg) }, {})
+  await save(cfg, m.tris, m.parts || {}, m.nodes, { ...common(cfg), ...m.def, ...handling(cfg) }, {}, m.livery)
 } else await buildCar(cfg)

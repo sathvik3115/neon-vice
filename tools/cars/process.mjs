@@ -318,8 +318,9 @@ export function wheelMesh(res, key, rimTone = 'rim') {
 export function toMesh(tris, locked, target, { normalWeight = 0.4, maxError = 0.02, flags = [] } = {}) {
   const map = new Map(), pos = [], nor = [], uv = [], col = [], lock = [], idx = []
   for (const t of tris) {
-    const u = t.zone !== undefined ? (t.zone + 0.5) / 8 : t.tone ? toneU(t.tone) : 0, w = t.ch !== undefined ? (t.ch + 0.5) / 32 : 0.5 / 32, c = t.color || null
+    const u = t.zone !== undefined ? (t.zone + 0.5) / 8 : t.tone ? toneU(t.tone) : 0, w = t.ch !== undefined ? (t.ch + 0.5) / 32 : 0.5 / 32, flat = t.color || null
     for (const v of t.v) {
+      const c = v.c || flat
       const pk = G.posKey(v.p), k = pk + '|' + v.n.map(x => Math.round(x * 50)).join() + '|' + u + '|' + w + '|' + (c ? c.join() : '')
       let i = map.get(k)
       if (i === undefined) { i = map.size; map.set(k, i); pos.push(...v.p.map(x => +x.toFixed(4))); nor.push(...v.n); uv.push(u, w); col.push(...(c || [1, 1, 1])); lock.push(locked && locked.has(pk) ? 1 : 0) }

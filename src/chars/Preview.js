@@ -95,7 +95,9 @@ export class CharacterPreview {
     look = typeof look === 'string' || look == null ? characterLook(look) : look.look ?? look
     this._clear()
     this.look = look
-    const h = (this.char = new Humanoid(look))
+    const h = (this.char = new Humanoid({ ...look, full: true }))
+    h.stage = [this.renderer, this.scene, this.camera]
+    h.onSkin = () => { if (!this.raf && this.char === h) this._frame(0) }
     h.mesh.material = this.bodyMat
     h.lookAt(this.camera.position)
     this.scene.add(h.root)

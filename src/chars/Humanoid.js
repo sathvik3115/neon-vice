@@ -5,6 +5,7 @@ import { createWeaponModel, patchVertexRoughness, WEAPON_GRIP } from './WeaponMo
 import { randomLook, KINDS } from './looks.js'
 import { createPropModel } from './Props.js'
 import { Ragdoll, RB, COM } from './Ragdoll.js'
+import { personOf } from './people/who.js'
 import { MODES, SHOTS, O, SIZE, track, rollAngle, ANKLE, RIDE, SIT_HEIGHT, REACHES } from './poses.js'
 
 export { randomLook, KINDS, WEAPON_GRIP, RIDE, SIT_HEIGHT, REACHES }
@@ -159,9 +160,18 @@ function armState() {
   return { w: 0, pos: new THREE.Vector3(0, -0.4, 0.2), q: Q(), pole: new THREE.Vector3(0, -1, -0.3), curl: 0.4, tw: 0, tpos: V(), tq: Q(), tpole: V(), tcurl: 0.4, point: 0, tpoint: 0, prev: [Q(), Q(), Q()] }
 }
 
+// The modelled people (people/Person.js) come with their own code and files; until they are here, or if they never come, the body
+// made in bodyMesh.js is drawn.
+let people = null
+const askPeople = () => (people ??= import('./people/Person.js').catch((e) => { people = null; throw e }))
+
+// src/game/Actor.js tells which renderer the game draws with
+// Humanoid.stage = [WebGLRenderer, scene, camera, () => the target the scene is drawn into, or null for the screen]
+
 const BODY_NAMES = { head: B.head, chest: B.chest, handR: B.handR, handL: B.handL, hips: B.hips }
 
 export class Humanoid {
+  static stage = null
   constructor(look = randomLook(0, 'civilian')) {
     this.look = { ...look }
     this.root = new THREE.Group()
@@ -180,6 +190,10 @@ export class Humanoid {
       sit: null, seatHeight: null, ride: null, lean: 0,
     }
     this.lod = 0
+    this.full = !!look.full // always in every detail, for the menus
+    this.stage = Humanoid.stage // where shaders are made ready for
+    this._ask = !!personOf(this.look)
+    this._patience = this._ask ? Infinity : 0 // until when the old body is held back: nobody changes shape before the player's eyes
     this.stale = false // nobody has looked at the pose since the state changed
     this.gone = false
     this._shown = () => this._show() // the mesh has arrived from the worker
@@ -244,6 +258,7 @@ export class Humanoid {
     this._acc = 0
     this._skip = (Math.random() * 2) | 0
     this._capsules = ['head', 'torso', 'legs'].map((name) => ({ name, a: V(), b: V(), r: 0.2 }))
+    this.skin = null
     this.snap()
   }
 
@@ -479,7 +494,8 @@ export class Humanoid {
     const e = this._geo
     if (!e) return
     const g = this.lod === 0 ? e.high || e.low : lowBody(e) || e.high
-    this.mesh.visible = !!g && this.lod < 2
+    this.mesh.visible = !!g && this.lod < 2 && !this.skin?.on && !(this._patience > performance.now())
+    this.skin?.show()
     if (g) this.mesh.geometry = g
   }
 
@@ -487,6 +503,7 @@ export class Humanoid {
     const team = hex ?? null
     if (team === (this.look.team ?? null)) return
     this.look.team = team
+    this.skin?.dress()
     const old = this._geo
     this._geo = takeBody(this.look, this._shown)
     if (this._geo.high) this._show()
@@ -531,6 +548,7 @@ export class Humanoid {
     dropBody(this._geo, this._shown)
     this._geo = null
     this.skeleton.dispose()
+    this.skin?.dispose()
     this._setProp(null)
   }
 
@@ -1730,7 +1748,17 @@ export class Humanoid {
     this._muzzle.fromArray(WEAPON_GRIP[this.weapon].muzzle).applyMatrix4(this.weaponMesh.matrix)
   }
 
+  // somebody in the scene and near enough to be drawn: now the model is worth having
+  _callPerson() {
+    this._ask = false
+    this._patience = performance.now() + 2500
+    setTimeout(() => { if (!this.gone) this._show() }, 2520)
+    askPeople().then((m) => { if (!this.gone) this.skin = new m.Skin(this) }).catch((e) => { this._patience = 0; this._show(); console.warn('people: ' + e.message) })
+  }
+
   _write() {
+    if (this._ask && this.root.parent && this.lod < 2) this._callPerson()
+    if (this.skin?.on) { this.skin.write(); this._writeWeapon(); this._writeProp(); return }
     const m = this.skeleton.boneMatrices, s = this.scale
     for (let i = 0, o = 0; i < BONE_COUNT; i++, o += 16) {
       const { x, y, z, w } = this.q[i], P = this.p[i], b = this.bind[i]

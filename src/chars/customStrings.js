@@ -6,6 +6,8 @@ const S = {
   own: ['Own', 'Eigen'], none: ['None', 'Geen'], cm: ['{n} cm', '{n} cm'], pct: ['{n}%', '{n}%'],
 
   skin: ['Skin tone', 'Huidskleur'], ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['skin.s' + n, ['Tone ' + n, 'Tint ' + n]])),
+  outfit: ['Outfit', 'Kleding'], ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => ['outfit.o' + n, ['Outfit ' + n, 'Outfit ' + n]])),
+  clothColour: ['Clothes colour', 'Kleur kleding'], ...Object.fromEntries([['red', 'Red', 'Rood'], ['pink', 'Pink', 'Roze'], ['orange', 'Orange', 'Oranje'], ['yellow', 'Yellow', 'Geel'], ['teal', 'Teal', 'Zeegroen'], ['blue', 'Blue', 'Blauw'], ['purple', 'Purple', 'Paars'], ['black', 'Black', 'Zwart'], ['white', 'White', 'Wit'], ['sand', 'Sand', 'Zand']].map(([k, a, b]) => ['clothColour.' + k, [a, b]])),
   height: ['Height', 'Lengte'], build: ['Build', 'Postuur'],
   shoulders: ['Shoulders', 'Schouders'], 'shoulders.narrow': ['Narrow', 'Smal'], 'shoulders.normal': ['Normal', 'Normaal'], 'shoulders.broad': ['Broad', 'Breed'], 'shoulders.wide': ['Very broad', 'Heel breed'],
   face: ['Face shape', 'Gezichtsvorm'], 'face.oval': ['Oval', 'Ovaal'], 'face.round': ['Round', 'Rond'], 'face.square': ['Square', 'Vierkant'], 'face.long': ['Long', 'Lang'], 'face.heart': ['Heart', 'Hart'], 'face.chiselled': ['Chiselled', 'Markant'],

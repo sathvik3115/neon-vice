@@ -1,6 +1,6 @@
 // The shape of damage: how a car body gives way, worked out on plain arrays so that a worker can do it.
 // A body is split once per model (long edges get vertices to bend), then bent for every new state of damage.
-const LEVELS = [['paint', 'trim', 'glass', 'lights'], ['lod1'], ['lod2']]
+const LEVELS = [['paint', 'trim', 'glass', 'lights', 'decal'], ['lod1'], ['lod2']]
 const BEND = [{ edge: 0.2, max: 26000 }, { edge: 0.5, max: 5000 }, { edge: 1.2, max: 1300 }]
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x)
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
@@ -111,7 +111,7 @@ export function densify(src, g) {
     if (m === undefined) {
       m = pos.length / 3; mids.set(k, m)
       for (let c = 0; c < 3; c++) { pos.push((pos[3 * a + c] + pos[3 * b + c]) / 2); nor.push((nor[3 * a + c] + nor[3 * b + c]) / 2) }
-      if (uv) uv.push(uv[2 * a], uv[2 * a + 1])
+      if (uv) { const w = g === 'decal' ? 0.5 : 0; uv.push(uv[2 * a] * (1 - w) + uv[2 * b] * w, uv[2 * a + 1] * (1 - w) + uv[2 * b + 1] * w) }
       if (col) for (let c = 0; c < 3; c++) col.push(col[3 * a + c])
     }
     return m
@@ -146,7 +146,7 @@ export function densify(src, g) {
 // D from densify; body: { F, c, slab, hubs, wr }. Returns packed positions and normals, and how far the paint is dented.
 export function deform(D, g, body, seed, d) {
   const { F, c, slab, hubs, wr } = body, E = 0.012, P = new Int16Array(D.count * 4), N = new Int16Array(D.count * 4), A = g === 'paint' ? new Uint8Array(D.count * 4) : null
-  const I = D.pos, J = D.nor, U = D.uv, trim = g === 'trim', far = g.startsWith('lod')
+  const I = D.pos, J = D.nor, U = D.uv, trim = g === 'trim' || g === 'decal', far = g.startsWith('lod')
   for (let i = 0; i < D.count; i++) {
     const x = I[3 * i], y = I[3 * i + 1], z = I[3 * i + 2]
     let nx = J[3 * i], ny = J[3 * i + 1], nz = J[3 * i + 2]
@@ -163,7 +163,7 @@ export function deform(D, g, body, seed, d) {
     }
     const o = i * 4
     // lettering, shutters and stripes ride a little proud of a bent panel
-    if (slab && m > 1e-5 && (trim || (far && U[2 * i + 1] < 2048)) && Math.max(Math.abs(J[3 * i]), Math.abs(J[3 * i + 2])) > 0.985 && !hubs.some(h => (y - h[1]) ** 2 + (z - h[2]) ** 2 < wr)) { const q = Math.min(0.035, m * 0.2); X += nx * q; Y += ny * q; Z += nz * q }
+    if (slab && m > 1e-5 && (trim || (far && U[2 * i + 1] < 2048)) && Math.max(Math.abs(J[3 * i]), Math.abs(J[3 * i + 2])) > 0.985 && !hubs.some(h => (y - h[1]) ** 2 + (z - h[2]) ** 2 < wr)) { const q = Math.min(0.035, m * 0.2) * (g === 'decal' ? 1.9 : 1); X += nx * q; Y += ny * q; Z += nz * q }
     P[o] = clamp((X - c.x) / c.w, -1, 1) * 32767; P[o + 1] = clamp((Y - c.y) / c.w, -1, 1) * 32767; P[o + 2] = clamp((Z - c.z) / c.w, -1, 1) * 32767
     N[o] = nx * 32767; N[o + 1] = ny * 32767; N[o + 2] = nz * 32767
     if (A) A[o] = clamp(m * 4.2) * 255
