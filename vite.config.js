@@ -12,7 +12,8 @@ const warmMirror = () => ({
   apply: 'build',
   async closeBundle() {
     if (!cdn || process.env.NV_CDN !== undefined) return
-    const files = ['world/manifest.json', 'world/nav.png', 'world/roads.json', 'world/doors.json', 'world/places.json', 'world/atlas.json', 'cars/cars.json']
+    const files = ['world/manifest.json', 'world/nav.png', 'world/roads.json', 'world/doors.json', 'world/places.json', 'world/atlas.json', 'cars/cars.json',
+      'plants/plants.bin', 'plants/sheet_lo.webp', 'props/props.bin', 'props/sheet.webp', 'weapons/core.glb', 'people/13.nvp', 'people/crowd.nvp']
     const t0 = Date.now()
     const got = await Promise.all(files.map(async (f) => {
       for (let i = 0; i < 4; i++) {

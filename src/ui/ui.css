@@ -155,7 +155,9 @@
 .nv-mlist:has(.nv-mitem.nv-on) .nv-first:not(.nv-on, :hover)::before { opacity: 0; }
 .nv-mitem.nv-first:hover { filter: brightness(1.12); }
 .nv-mitem.nv-first small { color: #fff; }
-.nv-mpair { display: grid; grid-template-columns: 1fr 1fr; gap: .6em; }
+.nv-mpair { display: grid; grid-template-columns: repeat(3, auto); gap: .4em; }
+.nv-mpair .nv-mitem { min-width: 0; padding-left: .8em; padding-right: .5em; font-size: .94em; }
+.nv-credits h3 { margin: 1.1em 0 .3em; } .nv-credits p { margin: 0 0 .5em; line-height: 1.5; max-width: 46em; } .nv-credits .nv-small { opacity: .7; margin-top: 1.4em; }
 .nv-mpair .nv-mitem:hover { transform: none; }
 .nv-joinrow { display: flex; gap: .5em; }
 .nv-joinrow .nv-input { flex: 1; min-width: 0; }

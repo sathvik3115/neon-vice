@@ -1,4 +1,5 @@
 import { h, btn, clear, tx } from '../dom.js'
+import { creditsPanel } from '../credits.js'
 import { t } from '../i18n.js'
 import { icon } from '../icons.js'
 import { SubPanel } from './subpanel.js'
@@ -35,6 +36,7 @@ export class MenuScreen {
       join: item('join', 'menu.join', 'menu.joinHint', () => this._toggleJoin(), 'big'),
       settings: item('settings', 'menu.settings', null, () => this.sub.open('settings', 'settings.title')),
       controls: item('controls', 'menu.controls', null, () => this.sub.open('controls', 'controls.title')),
+      credits: item('credits', 'menu.credits', null, () => this.sub.open('credits', 'menu.credits', creditsPanel())),
     }
     this.items.continue.hidden = true
     this.oldLabel = h('span')
@@ -47,7 +49,7 @@ export class MenuScreen {
         h('label.namerow', null, h('span', { t: 'menu.name' }), this.name),
         h('nav.mlist', null,
           this.items.continue, this.old, this.items.solo, this.items.host, this.items.join, this.joinRow,
-          h('div.mpair', null, this.items.settings, this.items.controls)),
+          h('div.mpair', null, this.items.settings, this.items.controls, this.items.credits)),
         this.status),
       this.sub.el)
   }
