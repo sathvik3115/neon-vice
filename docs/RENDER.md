@@ -95,3 +95,44 @@ Wind is `game.sky.wx.wind` (Vector2, metres a second) for everybody.
 - User-facing strings in English and Dutch.
 - Commit nothing. Stop your own servers. Report: what works and how it was checked, measured costs, what is not
   checked, every file touched, every hook outside your column, new data files.
+
+## Additions after the owner's review (27 December 2026)
+
+### Audit of ten further features
+
+| Feature | In the game before this wave | Decision |
+| --- | --- | --- |
+| Ambient occlusion from the depth picture | no | **Add** (A, effect `ao`): half size, normals from depth, 6 to 8 samples on medium, depth-aware blur, darkens sky light only, applied before fog. 0.8 ms on medium or it moves to high only. |
+| Screen-space reflections | no | **Add, narrowly** (C with a hook from A, effect `ssr`): wet streets, puddles and polished floors only, high only, read from the previous frame (`renderer.post.last`). Never a full-screen pass over everything. |
+| Mirror picture (planar) | no | **Sea only**, high only, drawn only while the sea is in view. Streets do not get one: they are not one plane. |
+| Temporal anti-aliasing | no; the frame has 4x multisampling on medium and high, the canvas its own on low | **Not as the anti-aliasing.** People and cars have no motion vectors, so it would smear them; multisampling stays. Allowed instead: blending half-size effects (occlusion, fog, shafts) over time by re-projecting with the camera only, with rejection by depth. |
+| Contact shadows | no | Already in A: high, and medium if it fits. People and cars must stand on the ground, not float. |
+| Day and night | yes: one game minute a second, key colours | B makes light, sky and environment follow one model, without steps. |
+| Foliage in the wind | no | Already in C. |
+| Weather transitions | yes: cross-fades with easing, the same for guests | Keep. Every new effect reads the blended values in `sky.wx`, never the name of the state, so nothing switches hard. |
+| Heat haze and distortion | no | **Add** (A gives a layer with `blend: 'distort'`: red and green are the shift in pixels; D emits into it: explosions, fires, hot exhausts, and the road on hot afternoons). Costs nothing while nothing emits. Medium and high. |
+| Motion blur | no | **Add, modest** (A, effect `motion`): camera movement only, from depth, only above a speed (fast driving, falling), 4 to 6 samples, strength in the settings, off on low. 0.4 ms on medium or high only. |
+| Depth of field | no | **Add for staged moments only** (A, `renderer.focus({ distance, range, strength })`, null ends it): story talks, the character screen, results and wasted cameras. Never in ordinary play. Costs nothing while off. |
+
+### One pipeline: rules for integration
+
+1. **Order of a frame**, owned by A, everybody else fits in: shadow maps; mirror picture (when in view); solid things; copy of solid depth (and half-size depth, once, shared: `ctx.halfDepth`); transparent things and particles; then layers in this order: occlusion (multiplies), fog and volumetrics (over), light shafts (add), distortion; bloom; motion blur and depth of field; grading and tone mapping; interface.
+2. **Nothing twice.** One half-size depth, one copy of the previous frame, one set of noise textures (`renderer.post.noise`), one shadow set-up, one sky map. Who needs one of these asks A's interface; nobody makes a private copy.
+3. **Lifecycle.** Every render target, texture, geometry and material a package creates follows the frame size (`layer` does this for you), is released when its effect is switched off for good or the level changes, and survives a lost graphics context (`webglcontextlost` and `restored`).
+4. **Settings are real.** Each graphics setting switches or scales the effect it names, and a test proves it (cost or picture differs).
+5. **Levels change while playing.** `renderer.setQuality(level)` (A) applies a new level without leaving the match and emits `game.events` `quality`; every package rebuilds what depends on the level when it hears that. A short hitch at the moment of switching is acceptable; a reload is not.
+6. **Local cost.** Effects run only where they show: the mirror while the sea is in view, volumetric fog while there is fog to march, splashes near the player, reflections while streets are wet, depth of field in staged moments, distortion while something emits.
+7. **Particles are simulated on the graphics card**: motion is computed in the shader from the start state and age. No loop over live particles on the processor each frame; D proves it by showing processor time stays flat from 1,000 to 20,000 particles.
+8. **Volumetric fog stays cheap**: quarter or half size, at most 12 steps on medium, jittered with noise and blended over time, joined back with depth in mind. A grid of cells (froxels) only if measured cheaper.
+
+### Targets, measured by the main session at the end with everything else stopped
+
+Machine: Intel UHD 730, 1920x1080. Scenes: dense city (Downtown), open road with distant scenery (causeway and airport), fast driving, heavy rain at night, many particle effects at once (firefight and explosion in rain), many reflecting surfaces (wet Ocean Drive at night, the shore).
+
+| Level | Target |
+| --- | --- |
+| Low | within 1 fps of before the wave in every scene, under 90 draw calls |
+| Medium | average 55 fps or more and the slowest 1 percent of frames no longer than 25 ms in every scene; resolution scale not below 0.8; processor time per frame at most 1 ms above before the wave |
+| High | runs without errors and looks right; its numbers are recorded, not promised, because no strong card is available here |
+
+Results, with the numbers from before the wave beside them, go to `docs/RENDER-RESULTS.md`. No statement about speed without a measurement.
