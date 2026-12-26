@@ -1,7 +1,7 @@
 import { h, clear } from './dom.js'
 import { LANGS } from './i18n.js'
 import { icon } from './icons.js'
-import { QUALITIES, DIFFICULTIES, DENSITIES, RANGES } from './settings.js'
+import { EFFECTS /* gfx: */, QUALITIES, DIFFICULTIES, DENSITIES, RANGES } from './settings.js'
 
 function segmented(options, value, onPick, label) {
   const el = h('div.seg', { role: 'radiogroup', aria: label })
@@ -49,6 +49,7 @@ export function settingsPanel(ui) {
     h('div.setcol', null,
       group('video',
         choice('quality', QUALITIES, 'settings.quality.'),
+        choice('gfxEffects', EFFECTS, 'settings.gfxEffects.'), slider('gfxBloom', 'settings.gfxBloom', pct), slider('gfxFilm', 'settings.gfxFilm', pct), slider('gfxMotion', 'settings.gfxMotion', pct), // gfx:
         slider('fov', 'settings.fov', (v) => v + '°')),
       group('input',
         slider('sensitivity', 'settings.sensitivity', (v) => v.toFixed(2)),

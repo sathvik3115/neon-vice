@@ -2,7 +2,6 @@
 import * as THREE from 'three'
 import { setCarLights, setCarPart } from '../../vehicles/CarModels.js'
 import { SMOKE, OVERHEAT } from './Damage.js'
-import { SURF } from '../../world/World.js'
 
 const _p = new THREE.Vector3(), _v = new THREE.Vector3()
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
@@ -102,11 +101,7 @@ export class Body {
     }
     this._fire(v.near && (d.fire > 0 || (v.wrecked && v.wreckT < 18)))
     if (v.kind !== 'boat' && v.kind !== 'heli' && v.near && v.grounded) {
-      if (v.slip > 4 && (Math.abs(v.speed) > 4 || v.burn) && Math.random() < 0.5) {
-        const f = v.def.feet[Math.random() < 0.5 ? 2 : 3]
-        _p.set(f[0], 0.1, f[2]).applyQuaternion(v.quat).add(v.pos)
-        fx.dust(_p, v.vel.x, v.vel.z, v.surf === SURF.sand ? 0xd8cfae : v.surf === SURF.grass ? 0x8a7a55 : 0xbdbdbd)
-      }
+      // gfx: tyre smoke, dust and spray come from core/particles/vehicles.js
       // bare rims throw sparks
       if (d.flat && Math.abs(v.speed) > 9 && Math.random() < dt * 9) {
         const n = v.kind === 'bike' ? 2 : 4

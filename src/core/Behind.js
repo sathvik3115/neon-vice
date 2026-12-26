@@ -8,6 +8,8 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 const W = 128, H = 72, SPAN = 1300, EDGE = 1.008
 const _p = new THREE.Vector3()
 
+const LOST = ['webglcontextlost', 'webglcontextrestored']
+
 export class Behind {
   constructor(three, depth) {
     this.r = three; this.gl = three.getContext()
@@ -23,7 +25,9 @@ export class Behind {
     this.last = new THREE.Vector3(1e9, 0, 0); this.pace = 0; this.slip = 0; this.fresh = 15
     this.wait = null; this.buffer = null
     this.target = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
-    three.domElement.addEventListener('webglcontextlost', () => { this.wait = this.buffer = null; this.drop() })
+    // again when it is back: what was made in between belongs to nobody
+    this._gone = () => { this.wait = this.buffer = null; this.drop() }
+    for (const e of LOST) three.domElement.addEventListener(e, this._gone)
     this.uniforms = { tDepth: { value: depth }, uSize: { value: new THREE.Vector2() }, uNear: { value: 0.1 }, uFar: { value: 1000 } }
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       name: 'behind', uniforms: this.uniforms, depthTest: false, depthWrite: false,
@@ -38,6 +42,13 @@ export class Behind {
   }
 
   drop() { this.n = 0; this.cut = true }
+
+  dispose() {
+    for (const e of LOST) this.r.domElement.removeEventListener(e, this._gone)
+    if (this.wait) this.gl.deleteSync(this.wait)
+    if (this.buffer) this.gl.deleteBuffer(this.buffer)
+    this._gone(); this.target.dispose(); this.quad.material.dispose(); this.quad.dispose()
+  }
 
   // before a picture: is a map ready?
   update(camera) {

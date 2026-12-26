@@ -24,8 +24,14 @@ function prepare(seed) {
   } })
 }
 
-export async function open({ pos = '676,1000', hour = 16.5, quality = 'medium', w = 1280, h = 720, seed = 7, extra = '', solo = 'freeroam', touch = false, throttle = 0, settings = {}, dpr = 1 } = {}) {
-  const browser = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc'] })
+// GPU=nvidia: the laptop's second card instead of the Intel one. The first page of a run says which card it really got.
+const CARD = { nvidia: { __NV_PRIME_RENDER_OFFLOAD: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', __EGL_VENDOR_LIBRARY_FILENAMES: '/usr/share/glvnd/egl_vendor.d/10_nvidia.json' } }
+let told = false
+
+export async function open({ pos = '676,1000', hour = 16.5, quality = 'medium', w = 1280, h = 720, seed = 7, extra = '', solo = 'freeroam', touch = false, throttle = 0, settings = {}, dpr = 1, url = null } = {}) {
+  const want = process.env.GPU || ''
+  if (want && !CARD[want]) { console.log(`GPU=${want} is not known, only: ${Object.keys(CARD)}`); process.exit(2) }
+  const browser = await chromium.launch({ env: { ...process.env, ...CARD[want] }, executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc', ...(process.env.FREE ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] })
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: dpr })
   const page = await ctx.newPage()
   await page.addInitScript((q) => localStorage.setItem('nv.settings', JSON.stringify(q)), { quality, ...settings })
@@ -34,11 +40,14 @@ export async function open({ pos = '676,1000', hour = 16.5, quality = 'medium', 
   page.on('console', m => { if (['error', 'warning'].includes(m.type())) { const s = `[${m.type()}] ${m.text().slice(0, 400)}`; if (!logs.includes(s)) logs.push(s) } })
   page.on('pageerror', e => logs.push('[pageerror] ' + e.message + '\n' + (e.stack || '').split('\n').slice(1, 4).join('\n')))
   if (throttle) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setCPUThrottlingRate', { rate: throttle }) }
-  await page.goto(`${URL0}?solo=${solo}&god=1&pos=${pos}&hour=${hour}&nocheck=1${extra}`, { waitUntil: 'domcontentloaded', timeout: 90000 })
+  await page.goto(`${url || URL0}?solo=${solo}&god=1&pos=${pos}&hour=${hour}${process.env.CHECK ? '' : '&nocheck=1'}${extra}`, { waitUntil: 'domcontentloaded', timeout: 90000 })
   let ok = false
   for (let i = 0; i < 160 && !ok; i++) { await page.waitForTimeout(400); ok = await page.evaluate(() => window.__nv?.game?.state === 'playing') }
   if (!ok) { console.log('NEVER STARTED\n' + logs.join('\n')); await browser.close(); process.exit(2) }
-  return { browser, page, ctx, logs, sleep: (ms) => page.waitForTimeout(ms), ev: (f, a) => page.evaluate(f, a), shot: (n) => page.screenshot({ path: OUT + n, type: 'jpeg', quality: 82 }) }
+  const card = await page.evaluate(() => { const gl = window.__nv.game.renderer.three.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) })
+  if (!told) { told = true; console.log('card: ' + card) }
+  if (want && !card.toLowerCase().includes(want)) { console.log(`asked for ${want} but the page runs on: ${card}`); await browser.close(); process.exit(6) }
+  return { browser, page, ctx, logs, card, sleep: (ms) => page.waitForTimeout(ms), ev: (f, a) => page.evaluate(f, a), shot: (n) => page.screenshot({ path: OUT + n, type: 'jpeg', quality: 82 }) }
 }
 
 // Counts draws and triangles per owner by listening to the renderer's own draw call. Use with ev().

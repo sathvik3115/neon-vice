@@ -31,6 +31,7 @@ export default class CityLights {
     })
     WORLD_FX.uNvLamps.value = bakeLamps(nav, this.lamps, quality.name === 'low' ? 4 : 3)
     this.game.water.uniforms.uLamps.value = WORLD_FX.uNvLamps.value
+    await this.game.surfaces.lights(this.lamps, LAMP)
     this._build()
   }
 
@@ -65,11 +66,11 @@ export default class CityLights {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     geo.setAttribute('tone', new THREE.BufferAttribute(col, 3))
     geo.setAttribute('info', new THREE.BufferAttribute(info, 4))
-    this.glowU = { uOn: { value: 0 }, uTime: WORLD_FX.uNvTime, uDark: WORLD_FX.uNvDark, uScale: { value: 600 }, uHaze: { value: 0 }, uFar: { value: 500 }, uSpin: { value: 0 } }
+    this.glowU = { uOn: { value: 0 }, uTime: WORLD_FX.uNvTime, uDark: WORLD_FX.uNvDark, uScale: { value: 600 }, uHaze: { value: 0 }, uFar: { value: 500 }, uSpin: { value: 0 }, uReal: { value: 0 } } // uReal: the picture chain makes the glow, so here only the bright lamp itself
     this.glow = new THREE.Points(geo, new THREE.ShaderMaterial({
       uniforms: this.glowU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       vertexShader: `
-        attribute vec3 tone; attribute vec4 info; uniform float uOn, uTime, uScale, uHaze, uFar, uSpin; uniform vec4 uDark;
+        attribute vec3 tone; attribute vec4 info; uniform float uOn, uTime, uScale, uHaze, uFar, uSpin, uReal; uniform vec4 uDark;
         varying vec3 vC; varying float vCore;
         void main() {
           vec4 mv = viewMatrix * vec4( position, 1.0 );
@@ -90,12 +91,13 @@ export default class CityLights {
           gl_Position = on < 0.01 ? vec4( 2.0, 2.0, 2.0, 1.0 ) : projectionMatrix * mv;
         }`,
       fragmentShader: `
+        uniform float uReal;
         varying vec3 vC; varying float vCore;
         void main() {
           float r = length( gl_PointCoord - 0.5 ) * 2.0;
           if ( r > 1.0 ) discard;
-          float halo = pow( 1.0 - r, 2.6 ) * 0.5, core = smoothstep( 0.24, 0.05, r );
-          gl_FragColor = vec4( vC * halo + ( vC * 0.6 + 0.4 ) * core * 1.7 * vCore * step( 0.01, vC.r ), 1.0 );
+          float halo = pow( 1.0 - r, 2.6 ) * mix( 0.5, 0.2, uReal ), core = smoothstep( 0.24, 0.05, r );
+          gl_FragColor = vec4( vC * halo + ( vC * 0.6 + 0.4 ) * core * mix( 1.7, 3.6, uReal ) * vCore * step( 0.01, vC.r ), 1.0 );
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -146,6 +148,7 @@ export default class CityLights {
   _uniforms() {
     const g = this.game, u = this.glowU, w = g.sky.wx, cam = g.camera
     u.uOn.value = g.sky.lights
+    u.uReal.value = g.renderer.effects.has('bloom') ? Math.min(1, g.renderer.post.glow) : 0
     u.uScale.value = g.renderer.height / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)))
     u.uHaze.value = Math.min(1, w.mist + w.rain * 0.45)
     u.uFar.value = g.scene.fog.far * 1.15

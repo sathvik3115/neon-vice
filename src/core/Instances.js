@@ -23,7 +23,7 @@ export class Instances {
     if (!g.boundingSphere) g.computeBoundingSphere()
     const r = g.boundingSphere.radius, k = q.small
     const e = {
-      src, scene, view: null, shade: null, kind: null, dark: null, seen: -1, seenC: -1, n: -1, r,
+      src, scene, opts: { far, reach }, view: null, shade: null, kind: null, dark: null, seen: -1, seenC: -1, n: -1, r,
       far: far || Math.min(230, Math.max(34, r * 170 + 20)) * k, reach: reach || q.propShade + Math.min(40, r * 10),
     }
     const together = fits(src), cap = src.instanceMatrix.count
@@ -85,6 +85,15 @@ export class Instances {
     this.list.delete(src)
     for (const v of [e.view, e.shade]) if (v) { v.removeFromParent(); this.renderer.stand.delete(v); v.dispose() }
     for (const k of [e.kind, e.dark]) if (k) this._leave(k)
+  }
+
+  // another quality level: other distances, and shadows for what was made without them on low
+  refit(casts) {
+    for (const [src, e] of [...this.list]) {
+      const m = src.material
+      if (casts?.test(src.name) && e.r > 0.35 && !m.transparent) src.castShadow = true
+      this.remove(src); this.add(e.scene, src, { ...e.opts, cast: src.castShadow })
+    }
   }
 
   // before every picture

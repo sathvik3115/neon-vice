@@ -55,7 +55,7 @@ export default class Weather {
     this._hit = {}
   }
 
-  async init() { buildFields(this.game.nav, this.game.water) }
+  async init() { buildFields(this.game.nav, this.game.water, this.game.sky, this.game.renderer.three.domElement) }
 
   // a hurricane is a storm to everybody who asks
   get state() { return this._state === 'hurricane' ? 'storm' : this._state }
@@ -63,6 +63,9 @@ export default class Weather {
 
   start() {
     this.fx = new Rain(this.game.scene, this.game.quality)
+    const sky = this.game.sky, fit = () => { if (sky.quality !== this.game.quality) sky.setQuality(this.game.quality) }
+    fit() // picked in the menu
+    this._off = this.game.events.on('quality', fit)
     this.time = 0
     this._left = 200 + Math.random() * 200
     this._gap = 4
@@ -81,6 +84,7 @@ export default class Weather {
   stop() {
     this.fx?.dispose()
     this.fx = null
+    this._off?.(); this._off = null
     this._apply('clear', 0)
     this.wetness = 0
     this._flash = 0
@@ -157,7 +161,7 @@ export default class Weather {
     else this.wetness = Math.max(0, this.wetness - dt / (100 + 90 * now.dark + 40 * g.sky.night))
 
     const t = this.time
-    const gust = now.wind * (1 + 0.28 * Math.sin(t * 0.43) + 0.2 * Math.sin(t * 1.13 + 2) + (now.storm > 0.5 ? 0.18 * Math.sin(t * 2.9) : 0))
+    const gust = now.wind * (1 + 0.28 * Math.sin(t * 0.43) + 0.2 * Math.sin(t * 1.13 + 2) + 0.18 * THREE.MathUtils.smoothstep(now.storm, 0.3, 0.7) * Math.sin(t * 2.9))
     const ang = this._ang + 0.25 * Math.sin(t * 0.07)
     this.wind.set(Math.cos(ang) * gust, 0, Math.sin(ang) * gust)
 
@@ -233,7 +237,7 @@ export default class Weather {
   _push(dt) {
     const w = this.game.sky.wx, n = this.now
     w.cloud = n.cloud; w.dark = n.dark; w.storm = n.storm; w.mist = n.mist; w.vis = n.vis
-    w.rain = this.rain; w.wet = this.wetness; w.flash = this._flash || 0
+    w.rain = this.rain; w.wet = this.wetness; w.flash = this._flash || 0; w.heat = this.heat
     // the wind the eye sees is a little slower than the gusts
     const k = dt ? Math.min(1, dt * 0.9) : 1
     w.wind.x += (this.wind.x - w.wind.x) * k

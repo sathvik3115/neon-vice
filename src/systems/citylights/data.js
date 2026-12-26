@@ -1,6 +1,7 @@
 // Turns layers.json and lamps.json into the small textures the world shader reads.
 import * as THREE from 'three'
 import { WORLD_FX } from '../../world/World.js'
+import { materialRows } from '../../world/materials/index.js'
 
 const data = (px, w, h, format, filter) => {
   const t = new THREE.DataTexture(px, w, h, format)
@@ -10,9 +11,9 @@ const data = (px, w, h, format, filter) => {
   return t
 }
 
-// one column per texture layer, two rows per strip: kind, amount, wetness, mode or glass share / pane mask, threshold
+// one column per texture layer, two rows per strip and below them two more with the material: kind, amount, wetness, mode or glass share / pane mask, threshold
 export function applyLayers(world, json) {
-  const W = 256, H = json.strips.length * 2, px = new Uint8Array(W * H * 4)
+  const W = 256, H = json.strips.length * 4, px = new Uint8Array(W * H * 4)
   const G = json.grid, SIDE = G * 32, atlas = new Uint8Array(SIDE * SIDE), share = new Float32Array(json.masks.length)
   json.masks.forEach((s, m) => {
     const ox = (m & 31) * G, oy = (m >> 5) * G
@@ -29,6 +30,7 @@ export function applyLayers(world, json) {
     px[a] = kind; px[a + 1] = amount; px[a + 2] = wet; px[a + 3] = mask ? share[mask - 1] * 255 : mode
     px[b] = mask & 255; px[b + 1] = mask >> 8; px[b + 2] = thr
   }))
+  materialRows(px, W, H / 2, json.strips.length)
   WORLD_FX.uNvLayers.value = data(px, W, H, THREE.RGBAFormat, THREE.NearestFilter)
   WORLD_FX.uNvMasks.value = data(atlas, SIDE, SIDE, THREE.RedFormat, THREE.NearestFilter)
   for (const s of world.strips) if (s.id < json.strips.length) s.material.userData.uStrip.value = s.id

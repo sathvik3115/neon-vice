@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { field, O, unpackBody, densify, deform } from './bend.js'
+import { shiny, CARS } from '../world/materials/cars.js'
 
 const BODY = ['paint', 'trim', 'glass', 'lights']
 const LEVELS = [BODY, ['lod1'], ['lod2']]
@@ -76,34 +77,32 @@ function farShader(shader) {
       if (isPaint) diffuseColor.rgb = uPaint;
       else if (lampLevel < 0.0) diffuseColor.rgb *= 0.1;
       else if (ch > 15) { float g = uGlass[min(ch - 16, 4)]; if (g > 1.5) diffuseColor.rgb = vec3(0.006); else if (g > 0.5) diffuseColor.rgb = vec3(0.17, 0.19, 0.2); }`)
-    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (isPaint) roughnessFactor = 0.35;')
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nif (isPaint) roughnessFactor = ${CARS.level ? '0.22' : '0.35'};`)
     .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (isPaint) metalnessFactor = 0.6;')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (lampLevel > 0.0) totalEmissiveRadiance = diffuseColor.rgb * diffuseColor.rgb * lampLevel;')
 }
 
 const wear = (m, car, dents) => {
   m.userData.fx = { uCar: { value: car }, uDirt: { value: 0 }, uBurnt: { value: 0 } }
-  m.onBeforeCompile = s => wearShader(s, m, dents)
-  m.customProgramCacheKey = () => (dents ? 'car-paint' : 'car-trim')
-  return m
+  return shiny(m, dents ? 'coat' : 'trim', s => wearShader(s, m, dents), dents ? 'car-paint' : 'car-trim')
 }
 
-const paintMaterial = (t) => wear(new THREE.MeshStandardMaterial({ name: 'paint', metalness: 0.6, roughness: 0.35, vertexColors: t.colored }), t.car, true)
+// under a clear coat the paint itself is softer: flakes below, a sharp mirror on top
+const paintMaterial = (t) => wear(CARS.level ? new THREE.MeshPhysicalMaterial({ name: 'paint', metalness: 0.5, roughness: 0.42, vertexColors: t.colored }) : new THREE.MeshStandardMaterial({ name: 'paint', metalness: 0.6, roughness: 0.35, vertexColors: t.colored }), t.car, true)
 const trimMaterial = car => wear(new THREE.MeshStandardMaterial({ name: 'trim', map: shared.map, metalnessMap: shared.orm, roughnessMap: shared.orm, metalness: 1, roughness: 1 }), car, false)
 
 function farMaterial(t, paint, lights) {
   const m = new THREE.MeshStandardMaterial({ name: 'far', map: shared.map, metalnessMap: shared.orm, roughnessMap: shared.orm, metalness: 1, roughness: 1 })
-  wear(m, t.car, false)
+  m.userData.fx = { uCar: { value: t.car }, uDirt: { value: 0 }, uBurnt: { value: 0 } }
   m.userData.far = true
   Object.assign(m.userData.fx, { uPaint: { value: paint.color }, uLamp: lights ? lights.userData.lamp : { value: new Float32Array(16) }, uGlass: { value: [0, 0, 0, 0, 0] } })
-  m.customProgramCacheKey = () => 'car-far'
-  return m
+  return shiny(m, 'far', s => wearShader(s, m, false), 'car-far')
 }
 
 function glassMaterial(t) {
   const m = shared.glass.clone()
   m.userData.fx = { uCar: { value: t.car }, uGlass: { value: [0, 0, 0, 0, 0] }, uHit: { value: t.hits.map(v => v.clone()) } }
-  m.onBeforeCompile = s => {
+  return shiny(m, 'glass', s => {
     Object.assign(s.uniforms, m.userData.fx)
     s.vertexShader = VERT_HEAD + 'varying float vZone;\n' + s.vertexShader.replace('#include <begin_vertex>', VERT_BODY + 'vZone = uv.x * 8.0;')
     s.fragmentShader = 'uniform float uGlass[5];\nuniform vec2 uHit[5];\nvarying vec3 vCar;\nvarying float vZone;\n' + NOISE + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -130,9 +129,7 @@ function glassMaterial(t) {
         diffuseColor.a = max(diffuseColor.a, clamp(crack * 0.9 + frost + 0.55, 0.0, 0.92));
       }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (state > 0.5) roughnessFactor = 0.3;')
-  }
-  m.customProgramCacheKey = () => 'car-glass'
-  return m
+  }, 'car-glass')
 }
 
 function lightMaterial() {
@@ -258,6 +255,7 @@ function prepare(raw, scene, scale = 1) {
   if (!shared) {
     const src = Object.values(pieces).flat().length && [...root.children].find(o => o.isMesh && o.material.name === 'trim')
     const glass = new THREE.MeshStandardMaterial({ name: 'glass', color: new THREE.Color(0.02, 0.028, 0.035), opacity: 0.55, transparent: true, metalness: 0.1, roughness: 0.06, depthWrite: false })
+    shiny(glass, 'glass', null, 'car-glass-whole')
     shared = { map: src.material.map, orm: src.material.metalnessMap, glass }
   }
   for (const g of GROUPS) if (pieces[g]) {

@@ -39,7 +39,6 @@ class Bathers extends Scene {
 
 export class Heat extends Happening {
   static plan(_, __, given, o) { return { until: o?.until ?? 20, cal: !!o?.cal } }
-  show() { this.air = 0 }
   host(dt) {
     const g = this.game, W = g.weather, h = g.sky.hour
     if (!this.set) { this.set = true; W.set('clear', { seconds: 30 }); this.askT = 6 }
@@ -54,14 +53,10 @@ export class Heat extends Happening {
     }
     if (!within(h, 7, this.data.until)) this.over = true
   }
-  // the air shivers over the hot road in front of the camera
   frame(dt) {
     const g = this.game, h = g.sky.hour, want = smooth(8, 11.5, h) * (1 - smooth(17, 20, h))
     g.weather.heat += Math.sign(want - g.weather.heat) * Math.min(Math.abs(want - g.weather.heat), dt * 0.08)
-    if (g.weather.heat < 0.4 || g.quality.name === 'low' || (this.air += dt) < 0.12 || g.interiors?.current) return
-    this.air = 0
-    const c = g.camera.position, a = g.cam.yaw + Math.PI + (R() - 0.5) * 1.1, d = 22 + R() * 45, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d, y = g.nav.heightAt(x, z)
-    if (y !== null && Math.abs(y - c.y) < 8) g.fx.particle(x, y + 0.1, z, 0, 0.5, 0, 2.2, 2.6, 0xfff2d0, 0.055 * g.weather.heat, -0.05, 0.8)
+    // gfx: the air over the hot road shivers by itself, from sky.atmo.uHeat, which follows weather.heat (core/particles/ambience.js)
   }
   end() { const g = this.game; this.beach?.leave(); g.weather.heat = 0; g.seasons?.crowd('heat', 1); if (g.isHost && this.set) g.weather.release() }
 }

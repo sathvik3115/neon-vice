@@ -739,7 +739,7 @@ export default class Props {
 
   _bang(pos, power) {
     const g = this.game
-    g.fx.explosion(_a.set(pos.x, pos.y + 0.2, pos.z))
+    g.fx.explosion(_a.set(pos.x, pos.y + 0.2, pos.z), power) // gfx: a small charge makes a small cloud
     g.audio?.play(power > 0.95 ? 'explosion' : 'explosionSmall', { pos: _a.clone() })
     g.cam.shake = Math.max(g.cam.shake, 0.5 * Math.sqrt(power) * Math.max(0, 1 - g.camera.position.distanceTo(_a) / 50))
     this.debris.splinter(pos.x, pos.y, pos.z, 0.3, 0.3, 0.3, 9, 0.3, 0, 5, 0, [0x2a2a2a, 0x9c231c, 0x44403a], 9)

@@ -1,11 +1,15 @@
-import { detectLang, setLang } from './i18n.js'
+import { addStrings, detectLang, setLang } from './i18n.js'
 import { clamp } from './dom.js'
 
 const KEY = 'nv.settings'
 export const QUALITIES = ['auto', 'low', 'medium', 'high']
 export const DIFFICULTIES = ['relaxed', 'normal', 'hard']
 export const DENSITIES = ['low', 'normal', 'high']
-const CHOICES = { quality: QUALITIES, difficulty: DIFFICULTIES, traffic: DENSITIES, pedestrians: DENSITIES, lang: ['en', 'nl'],
+// gfx: extra light and air effects. auto: fewer when the machine cannot keep up
+export const EFFECTS = ['auto', 'full', 'light', 'off']
+addStrings('en', { 'settings.gfxEffects': 'Visual effects', 'settings.gfxEffects.auto': 'Auto', 'settings.gfxEffects.full': 'All', 'settings.gfxEffects.light': 'Few', 'settings.gfxEffects.off': 'Off', 'settings.gfxBloom': 'Glow', 'settings.gfxFilm': 'Film look', 'settings.gfxMotion': 'Blur at speed' })
+addStrings('nl', { 'settings.gfxEffects': 'Beeldeffecten', 'settings.gfxEffects.auto': 'Auto', 'settings.gfxEffects.full': 'Alle', 'settings.gfxEffects.light': 'Weinig', 'settings.gfxEffects.off': 'Uit', 'settings.gfxBloom': 'Gloed', 'settings.gfxFilm': 'Filmlook', 'settings.gfxMotion': 'Onscherpte bij snelheid' })
+const CHOICES = { quality: QUALITIES, gfxEffects: EFFECTS /* gfx: */, difficulty: DIFFICULTIES, traffic: DENSITIES, pedestrians: DENSITIES, lang: ['en', 'nl'],
   mapStyle: ['atlas', 'aerial'], mapShape: ['round', 'square'], mapSize: ['small', 'normal', 'large'] }
 const FLAGS = ['mapNorth', 'mapFog', 'mapPanel', 'invertY', 'cameraShake', 'subtitles', 'dynamicMusic', 'voicePtt' /* voice: */]
 export const RANGES = {
@@ -15,9 +19,11 @@ export const RANGES = {
   sfx: [0, 1, 0.05],
   music: [0, 1, 0.05],
   voice: [0, 1, 0.05], // voice:
+  gfxBloom: [0, 2, 0.1], gfxFilm: [0, 1.5, 0.1], gfxMotion: [0, 1, 0.1], // gfx:
 }
 
 const defaults = () => ({
+  gfxEffects: 'auto', gfxBloom: 1, gfxFilm: 1, gfxMotion: 0.6, // gfx:
   quality: 'auto', sensitivity: 1, invertY: false, fov: 70,
   master: 0.8, sfx: 0.9, music: 0.6, lang: detectLang(), name: '',
   difficulty: 'normal', traffic: 'normal', pedestrians: 'normal', cameraShake: true, subtitles: true, dynamicMusic: true, character: '',

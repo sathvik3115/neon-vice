@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { BASES, fetchAsset } from '../core/assets.js'
 import { Batches, plainBatch } from './Batches.js'
+import { patchCity } from './materials/city.js'
 
 export const SURF = { other: 0, road: 1, pave: 2, grass: 3, sand: 4, dirt: 5, water: 6, tarmac: 7 }
 
@@ -79,7 +80,24 @@ export const WORLD_FX = {
   uNvLamps: { value: tex1(new Uint8Array([0, 0, 0, 255]), THREE.RGBAFormat) }, // lamplight, ground height, tint
   uNvLayers: { value: tex1(new Uint8Array([0, 0, 0, 0]), THREE.RGBAFormat) }, // per texture layer, see tools/map/layers.mjs
   uNvMasks: { value: tex1(new Uint8Array([0]), THREE.RedFormat) }, // 32 x 32 pane numbers per facade texture
+  // from here on for src/world/materials only, set by Surfaces.js there
+  uNvDetail: { value: new THREE.DataArrayTexture(new Uint8Array([128, 128, 128, 128]), 1, 1, 1) }, // fine relief, eight kinds
+  uNvNoise: { value: tex1(new Uint8Array([128, 128, 128, 128]), THREE.RGBAFormat) }, // the clouds' noise, tiling
+  uNvSky: { value: tex1(new Uint8Array([90, 120, 160, 255]), THREE.RGBAFormat) }, // the sky as a round picture
+  uNvNeon: { value: tex1(new Uint8Array([0, 0, 0, 0]), THREE.RGBAFormat) }, // light of lamps and signs, height of the ground it falls on
+  uNvTown: { value: tex1(new Uint8Array([0]), THREE.RedFormat) }, // height of the skyline / 200, soft
+  uNvBulbs: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, // lamps near the eye: place and strength (Bulbs.js)
+  uNvBulbC: { value: Array.from({ length: 16 }, () => new THREE.Color()) },
+  uNvGust: { value: new THREE.Vector2() }, // how far the wind has carried its gusts
+  uNvMirror: { value: tex1(new Uint8Array([0, 0, 0, 255]), THREE.RGBAFormat) },
+  uNvMirrorM: { value: new THREE.Matrix4() },
+  uNvMirrorK: { value: 0 }, // how much of it the sea shows
+  uNvLast: { value: null }, uNvBehind: { value: null }, uNvWas: { value: new THREE.Matrix4() }, uNvSsr: { value: 0 }, // the picture before this one, for wet ground on high
 }
+WORLD_FX.uNvDetail.value.needsUpdate = true
+// level 0: the plain shader below. 1, 2: the one in materials/city.js, in a version for night and one for rain so that a dry
+// day does not carry them. Surfaces.js sets these.
+export const SURFACE = { level: 0, night: false, wet: false, off: 0 } // off: parts left out, see PARTS in materials/city.js
 WORLD_FX.uNvCover.value.type = THREE.FloatType
 
 const FX_VERT_PARS = `
@@ -91,18 +109,20 @@ uniform vec4 uNvRect;
 varying float vLayer;
 varying vec3 vNvP, vNvN;
 flat varying vec4 vNvA;
-flat varying vec2 vNvB;`
+flat varying vec3 vNvB;`
 
 const FX_VERT = `
 vLayer = layer;
 vNvA = vec4( 0.0, 0.0, 0.3, 0.0 );
-vNvB = vec2( 0.0, 0.5 );
+vNvB = vec3( 0.0, 0.5, 0.0 );
 if ( uNvStrip >= 0.0 ) {
   ivec2 nvC = ivec2( int( layer + 0.5 ), int( uNvStrip + 0.5 ) * 2 );
   vNvA = texelFetch( uNvLayers, nvC, 0 );
   vNvA.x = floor( vNvA.x * 255.0 + 0.5 );
   vec4 nvD = texelFetch( uNvLayers, nvC + ivec2( 0, 1 ), 0 ) * 255.0;
-  vNvB = vec2( floor( nvD.x + 0.5 ) + floor( nvD.y + 0.5 ) * 256.0, nvD.z / 255.0 );
+  // the last one: which wall this is, for its windows. Once per triangle, or walls right on the edge would flicker
+  vec3 nvW0 = floor( normal * 4.0 + 0.5 );
+  vNvB = vec3( floor( nvD.x + 0.5 ) + floor( nvD.y + 0.5 ) * 256.0, nvD.z / 255.0, floor( dot( normal, position ) * 0.25 + 0.3717 ) + nvW0.x * 7.0 + nvW0.z * 13.0 );
   if ( vNvA.x == 7.0 ) {
     // plants bend with the wind, more the further they are above the ground below them
     float nvUp = clamp( position.y - textureLod( uNvCover, ( position.xz - uNvRect.xy ) * uNvRect.zw, 0.0 ).r, 0.0, 11.0 );
@@ -129,7 +149,7 @@ uniform vec3 uNvHorizon, uNvZenith, uNvSunDir, uNvSunCol;
 varying float vLayer;
 varying vec3 vNvP, vNvN;
 flat varying vec4 vNvA;
-flat varying vec2 vNvB;
+flat varying vec3 vNvB;
 float nvH( vec2 p ) { p = fract( p * vec2( 0.12334, 0.45621 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y * 7.31 ); }
 float nvN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
   return mix( mix( nvH( i ), nvH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( nvH( i + vec2( 0.0, 1.0 ) ), nvH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
@@ -160,10 +180,8 @@ if ( nvKind > 0 && nvKind < 7 ) {
       nvGlass = step( 0.5, id ) * ( 1.0 - 0.8 * smoothstep( vNvB.y - 0.01, vNvB.y + 0.12, lumS ) );
       if ( nvOn > 0.001 ) {
         // each pane decides for itself, seeded by the wall it sits in, so no two fronts match
-        vec3 nn = floor( vNvN * 4.0 + 0.5 );
-        float face = floor( dot( vNvN, vNvP ) * 0.25 + 0.37 ) + nn.x * 7.0 + nn.z * 13.0;
         vec2 t = floor( vMapUv );
-        vec2 seed = vec2( id * 3.17 + t.x * 17.3 + face * 1.71, t.y * 9.7 + vLayer * 0.73 + id * 0.31 );
+        vec2 seed = vec2( id * 3.17 + t.x * 17.3 + vNvB.z * 1.71, t.y * 9.7 + floor( vLayer + 0.5 ) * 0.73 + id * 0.31 );
         float h = nvH( seed ), h2 = nvH( seed + 31.7 ), h3 = nvH( seed + 77.1 );
         float on = smoothstep( h2 * 0.7, h2 * 0.7 + 0.3, nvOn );
         vec3 warm = h3 < 0.55 ? vec3( 1.0, 0.66, 0.3 ) : h3 < 0.75 ? vec3( 1.0, 0.8, 0.5 ) : h3 < 0.9 ? vec3( 0.75, 0.9, 1.0 ) : vec3( 1.0, 0.45, 0.4 );
@@ -243,7 +261,8 @@ if ( nvWet * nvRise > 0.01 || nvGlass > 0.0 ) {
 }
 #include <opaque_fragment>`
 
-function makeWorldMaterial(arrayTex, cutout) {
+// as: always this version, whatever SURFACE says (to have them all ready)
+export function makeWorldMaterial(arrayTex, cutout, as = SURFACE) {
   const dummy = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
   dummy.needsUpdate = true
   const mat = new THREE.MeshLambertMaterial({ map: dummy })
@@ -260,6 +279,7 @@ function makeWorldMaterial(arrayTex, cutout) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, WORLD_FX, { uArr: mat.userData.uArr, uNvStrip: mat.userData.uStrip })
     plainBatch(shader)
+    if (as.level > 0) return patchCity(shader, { ...as, cutout })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>' + FX_VERT_PARS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>' + FX_VERT)
@@ -268,7 +288,7 @@ function makeWorldMaterial(arrayTex, cutout) {
       .replace('#include <map_fragment>', FX_MAP)
       .replace('#include <opaque_fragment>', FX_LIGHT)
   }
-  mat.customProgramCacheKey = () => 'nv-world-' + (cutout ? 'c' : 'o')
+  mat.customProgramCacheKey = () => 'nv-world-' + (cutout ? 'c' : 'o') + (as.level ? `${as.level}${as.night ? 'n' : ''}${as.wet ? 'w' : ''}${as.off ? '-' + as.off : ''}` : '')
   return mat
 }
 

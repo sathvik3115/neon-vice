@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { Surfaces } from '../world/materials/Surfaces.js' // gfx: surfaces
+import { Stage } from '../core/Stage.js' // gfx: staged moments, level changes
 import { World, SURF } from '../world/World.js'
 import { Sky } from '../world/Sky.js'
 import { Water } from '../world/Water.js'
@@ -92,8 +94,9 @@ export class Game {
       this.sky.setFog(this.world.loadRadius * 0.28, this.world.loadRadius * 0.98)
     }
     this.sky = new Sky(this.scene, this.renderer.three, { shadows: this.quality.shadows })
+    this.renderer.noise = this.sky.noise // gfx: the one set of soft noise, there before anything that uses it
     this.water = new Water(this.scene, this.sky)
-    this.fx = new FX(this.scene)
+    this.fx = new FX(this.scene, this) // gfx: particles look at weather, vehicles and places
     // a soft pool of light that follows the action after dark, and headlights for the player's car
     this.lamp = new THREE.PointLight(0xffc890, 0, 34, 1.4)
     this.scene.add(this.lamp)
@@ -105,6 +108,8 @@ export class Game {
     this.world.maxAnisotropy = this.quality.aniso
     if (this.quality.shadows) { this.world.castShadows = true; this.renderer.shadowOnly(this.world.batches.shade) }
     this.sky.setFog(this.quality.load * 0.28, this.quality.load * 0.98)
+    this.surfaces = new Surfaces(this); this.mirror = this.surfaces.mirror // gfx: surfaces
+    this.stage = new Stage(this) // gfx: staged moments, level changes
     onProgress(0.1)
     const manifest = await this.world.init()
     this.manifest = manifest
@@ -132,7 +137,7 @@ export class Game {
     this.systems.init()
     this.state = 'menu'
     this._focus = new THREE.Vector3(...this._menuSpot(0))
-    this.renderer.focus = this._focus
+    this.renderer.around = this._focus // gfx: focus() is the lens now
     onProgress(1)
     requestAnimationFrame(() => this._frame())
   }
@@ -143,6 +148,7 @@ export class Game {
   applySettings() {
     if (!this.cam) return
     const s = this.ui.settings
+    this.renderer.applySettings(s); this.stage?.level(s.get('quality')) // gfx: effects, glow, film look, level
     this.cam.sens = 0.0023 * (s.get('sensitivity') || 1)
     this.cam.invertY = !!s.get('invertY')
     // the setting is a horizontal angle at 4:3, as in Vice City; three.js wants the vertical one
@@ -197,7 +203,7 @@ export class Game {
     // what can be put up behind the loading screen need not cost frames later: systems say when they are done
     const by = performance.now() + 1500
     for (const s of this.systems.list) if (s.settle) try { while (!s.settle() && performance.now() < by) this._begun = performance.now() } catch (e) { console.warn('[system]', s.id, 'settle', e) }
-    await this.renderer.warm(this.scene, this.camera, [...this.vehicles.warm(), ...this.systems.list.flatMap((s) => s.warm?.() || [])])
+    await this.renderer.warm(this.scene, this.camera, [...this.vehicles.warm(), ...this.surfaces.warm() /* gfx: surfaces */, ...this.systems.list.flatMap((s) => s.warm?.() || [])])
     this.state = 'playing'
     this.events.emit('matchStart', { mode, missionId })
     this.ui.showScreen('game')
@@ -659,6 +665,8 @@ export class Game {
     this.sky.update(this.isHost || this.state !== 'playing' ? dt : dt, this._focus)
     this.water.update(dt, this._focus)
     this.fx.update(dt)
+    this.surfaces.update(dt) // gfx: surfaces
+    this.stage.update() // gfx: staged moments
     const cpu = performance.now() - now
     this.renderer.cpuMs = this.renderer.cpuMs ? this.renderer.cpuMs * 0.9 + cpu * 0.1 : cpu
     if (!ui.bigMap?.covers) this.renderer.render(this.scene, this.camera, dt) // ui: nothing to see behind the full map

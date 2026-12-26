@@ -62,7 +62,7 @@ export class Signals {
       const n = this.near[i], st = this.roads.lightState(n.h.junction, n.h.approach)
       if (st === n.st) continue
       n.st = st; dirty = true
-      for (let k = 0; k < 3; k++) { const on = st === LAMPS[k]; this.mesh.setColorAt(i * 3 + k, _c.set((on ? ON : OFF)[LAMPS[k]]).multiplyScalar(on ? 1.7 : 1)) }
+      for (let k = 0; k < 3; k++) { const on = st === LAMPS[k]; this.mesh.setColorAt(i * 3 + k, _c.set((on ? ON : OFF)[LAMPS[k]]).multiplyScalar(on ? 3 : 1)) /* gfx: lit lamps are brighter than 1 so bloom finds them */ }
     }
     if (dirty) this.mesh.instanceColor.needsUpdate = true
   }
