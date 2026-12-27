@@ -56,6 +56,14 @@ export class Car {
     return this
   }
 
+  // comes off its rails at this speed: the wheels already turn, the right gear is in
+  join(v) {
+    const s = this.spec
+    this.speed = v; this.gear = v < -0.5 ? -1 : 1; this.shift = 0; this.still = 0; this.hold = 0; this.push = 0
+    while (this.gear > 0 && this.gear < s.gears && v > s.top[this.gear - 1] * 0.7) this.gear++
+    for (const w of this.wheels) { w.spin = v / s.r; if (!w.c) w.c = s.sag }
+  }
+
   // where the ground under the middle of the car would be, from a state of the body: what the game calls its position
   foot(q, out) {
     const s = this.spec, { qx: x, qy: y, qz: z, qw: w } = q

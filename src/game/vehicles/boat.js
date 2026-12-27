@@ -1,5 +1,6 @@
 // Boats: they float on a gentle swell, climb onto the plane, bank in turns and leave a wake.
 import * as THREE from 'three'
+import { contacts } from '../../physics/contacts.js'
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
@@ -64,16 +65,14 @@ export function simulate(v, dt, ctl) {
   v.yaw = wrap(v.yaw + v.yawRate * dt)
   const nx = Math.sin(v.yaw), nz = Math.cos(v.yaw)
   v.vel.set(nx * vf + nz * vl, 0, nz * vf - nx * vl)
-  v.pos.x += v.vel.x * dt; v.pos.z += v.vel.z * dt
   if (v.onWorld) {
-    v._walls()
     // running onto a beach
     const e = v.halfLen * 0.75, keel = -def.waterline * 0.55
     for (const s of [1, -1]) {
       const h = shore(v, e * s)
       if (h < keel) continue
       const into = v.vel.x * nx * s + v.vel.z * nz * s
-      if (into > 6) { v.damage((into - 6) * 8); v._impact(_p, UP, into) }
+      if (into > 3) contacts.emit({ kind: 'hit', a: v.rb, matB: _hit.surf === 4 ? 'sand' : 'concrete', pos: _p, normal: { x: -nx * s, y: 0, z: -nz * s }, speed: into, impulse: into * def.mass, dvA: into })
       if (into > 0) { v.vel.x -= nx * s * into; v.vel.z -= nz * s * into }
       v.pos.x -= nx * s * dt * clamp((h - keel) * 3, 0.3, 3); v.pos.z -= nz * s * dt * clamp((h - keel) * 3, 0.3, 3)
     }
@@ -93,7 +92,6 @@ export function simulate(v, dt, ctl) {
   v.quat.slerp(_q, Math.min(1, dt * 12))
   v.grounded = true
 }
-const UP = new THREE.Vector3(0, 1, 0)
 
 export function visual(v, dt) {
   const n = v.vis.userData.nodes.propeller, fx = v.game.fx, sp = Math.abs(v.speed)

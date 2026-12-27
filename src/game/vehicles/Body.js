@@ -39,7 +39,7 @@ export class Body {
     for (let i = 0; i < this.names.length && !busy; i++) busy = this.want[i] !== this.open[i] || this.shutAt[i] > 0
     if (!busy) return
     // whatever hangs loose swings with the car
-    this.swingV += (-this.swing * 26 - this.swingV * 2.2 + (v._sus.ay + Math.abs(v._sus.ax) * 0.5) * 0.9) * Math.min(dt, 0.033)
+    this.swingV += (-this.swing * 26 - this.swingV * 2.2 + (v.acc.ay + Math.abs(v.acc.ax) * 0.5) * 0.9) * Math.min(dt, 0.033)
     this.swing = clamp(this.swing + this.swingV * dt, -0.6, 0.6)
     for (let i = 0; i < this.names.length; i++) {
       if (v.dmg.gone & (1 << i)) continue

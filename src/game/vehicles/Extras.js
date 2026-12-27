@@ -17,6 +17,8 @@ export class Extras {
     this.items = [
       I.add({ pos: () => this.lid && this._lidPos(), radius: 1.5, label: () => t(`veh.${this.lid.name}.${this.lid.v.body.isOpen(this.lid.name) ? 'shut' : 'open'}`), canUse: () => !!this.lid, onUse: (a) => this.toggle(this.lid.v, this.lid.name, a), priority: -0.05 }),
       I.add({ pos: (o) => (car() ? o.copy(g.player.pos) : null), radius: 3, inVehicle: true, hold: 1.7, priority: 1, label: () => t('veh.hotwire'), canUse: (a) => !!car()?.hotwire && a.seat === 0, onUse: () => this.started(car()) }),
+      // turned over: heave it back onto its wheels
+      I.add({ pos: () => this.flip && this.flip.pos, radius: 5.5, hold: 0.9, priority: 2, label: () => t('veh.flip'), canUse: () => !!this.flip, onUse: () => { g.vehicles.right(this.flip); this.flip = null } }),
       I.add({ pos: () => this.raft && g.player.pos, radius: 6, label: () => t('veh.board'), canUse: () => !!this.raft, onUse: () => { g.local.entry.start(this.raft) } }),
     ]
     addEventListener('keydown', this.onKey)
@@ -53,12 +55,13 @@ export class Extras {
     }
     if ((this.scan -= dt) > 0) return
     this.scan = 0.12
-    this.lid = null; this.raft = null
+    this.lid = null; this.raft = null; this.flip = null
     if (v || !a.alive || g.local.entry.active) return
     const swim = g.local.mover?.swimming
     let best = 1.5
     for (const c of g.vehicles.list) {
       if (Math.abs(c.pos.x - a.pos.x) + Math.abs(c.pos.z - a.pos.z) > 12 || c.wrecked || c.sunk || c.vel.lengthSq() > 0.5) continue
+      if (c.over > 1.2 || c.motion.mode === 'sleep' && c.motion.car && c.kind !== 'bike' && c.rb.R[4] < 0.45) { if (g.vehicles.distance(c, a.pos) < 2.2) this.flip = c; continue }
       if (c.kind === 'boat') { if (swim && !c.driver && g.vehicles.distance(c, a.pos) < 2.4) this.raft = c; continue }
       if (c.driver || c.ai || c.alarm > 0 || Math.abs(c.pos.y - a.pos.y) > 1.4) continue
       _l.subVectors(a.pos, c.pos).applyQuaternion(_q.copy(c.quat).invert())

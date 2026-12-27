@@ -78,13 +78,16 @@ export class Solver {
     for (const a of all) { a.turn(); a.touch = 0 }
     for (let i = 0; i < all.length; i++) {
       const a = all[i]
-      if (!a.fixed) { if (a.hull) this._hull(a, h); else this._world(a, h) }
+      if (!a.fixed && !a.echo) { if (a.hull) this._hull(a, h); else this._world(a, h) }
       if (a.ghost) continue
       const va = Math.abs(a.V[0]) + Math.abs(a.V[1]) + Math.abs(a.V[2])
       for (let j = i + 1; j < all.length; j++) {
         const b = all[j]
         if (a.fixed && b.fixed || b.ghost) continue
-        if (boxesMeet(a, b, 0.02 + (va + Math.abs(b.V[0]) + Math.abs(b.V[1]) + Math.abs(b.V[2])) * h)) this._pair(a, b)
+        if (!boxesMeet(a, b, 0.02 + (va + Math.abs(b.V[0]) + Math.abs(b.V[1]) + Math.abs(b.V[2])) * h)) continue
+        // a car on rails becomes a real one before anything heavy reaches it
+        if (a.car && b.car) { if (b.fixed) env.stir?.(b, a); else if (a.fixed) env.stir?.(a, b) }
+        this._pair(a, b)
       }
       this.list.length = 0
       env.near?.(a, this.list)
@@ -107,7 +110,7 @@ export class Solver {
     for (let i = 0; i < n; i++) { const c = pool[i]; if (c.woke && c.b && !c.b.asleep) c.b.push(c.px, c.py, c.pz, -c.nx * c.jn, -c.ny * c.jn, -c.nz * c.jn); c.woke = false }
     if (this.contacts) this._report(n)
     this._apart()
-    for (const a of all) if (!a.fixed && !a.asleep) this._move(a, h)
+    for (const a of all) if (!a.fixed && !a.asleep) { if (a.echo) this._echo(a, h); else this._move(a, h) }
   }
 
   // tell what touched: blows, rubbing and rolling; lying still is not news
@@ -318,7 +321,7 @@ export class Solver {
     const { pool, n } = this
     for (const a of this.all) a.sx = a.sy = a.sz = 0
     for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) {
-      const c = pool[i], a = c.a, b = c.b, mb = b && !b.asleep && !b.fixed ? b.im : 0, ma = a.fixed ? 0 : a.im
+      const c = pool[i], a = c.a, b = c.b, mb = b && !b.asleep && !b.fixed && !b.echo ? b.im : 0, ma = a.fixed || a.echo ? 0 : a.im
       if (!(ma + mb)) continue
       let d = c.pen - SLOP - (a.sx * c.nx + a.sy * c.ny + a.sz * c.nz)
       if (mb) d += b.sx * c.nx + b.sy * c.ny + b.sz * c.nz
@@ -328,6 +331,9 @@ export class Solver {
       if (mb) { b.sx -= c.nx * d * mb; b.sy -= c.ny * d * mb; b.sz -= c.nz * d * mb }
     }
   }
+
+  // a body another machine works out: it weighs what it weighs, but only goes where that machine says
+  _echo(a, h) { const E = a.echo; a.V.set(E); a.x += E[0] * h; a.y += E[1] * h; a.z += E[2] * h }
 
   _move(a, h) {
     const v = Math.hypot(a.vx, a.vy, a.vz), w = Math.hypot(a.wx, a.wy, a.wz)
