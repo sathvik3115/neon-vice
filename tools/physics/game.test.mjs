@@ -31,7 +31,7 @@ const N = 14
 { const r = await o.ev(async () => { const M = await import('/src/vehicles/CarModels.js'), g = __nv.game, D = g.vehicles.debris, add = D.add, out = {}, flown = []; D.add = (m) => { flown.push(m.name); m.removeFromParent() }
     const hidden = (v) => Object.entries(v.vis.userData.rt.hubs).filter(([, h]) => !h.visible).map(([k]) => k).join('+') || 'none'
     for (const [id, i, level] of [['regent', 0, 0], ['regent', 1, 1], ['regent', 2, 2], ['gravelback', 2, 1], ['razor', 0, 1]]) {
-      const v = make(id); g.vehicles.list.splice(g.vehicles.list.indexOf(v), 1)      // nobody else sets its level now
+      await M.ensureVehicle(id); const v = make(id); g.vehicles.list.splice(g.vehicles.list.indexOf(v), 1)      // nobody else sets its level now
       M.setCarLod(v.vis, level); v.dmg.inj.off[i] = 1; v.dmg.offW = 0; flown.length = 0; v.dmg.apply(); v.dmg.apply()
       const rt = v.vis.userData.rt, a = [hidden(v), rt.level, flown.length]
       const w = M.createCarVisual(id, {}); M.setCarDamage(w, rt.damage); a.push(hidden({ vis: w })); M.disposeCarVisual(w)

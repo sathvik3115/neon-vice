@@ -14,14 +14,17 @@ On the map +X is east and +Z is south.
 | `src/core/` | `Renderer` (quality tiers, bloom, dynamic resolution), `Input` (keyboard, mouse, touch) |
 | `src/world/` | `World` (tile streaming, array-texture material, collision registry), `worldWorker` (tile and texture decode, BVH build), `Sky` and `Water`, `Nav` (2 m surface grid, zones, A* paths), `Collision` |
 | `src/game/` | `Game` (loop, damage routing, HUD), `Player` (local control, weapons), `Body` (capsule physics), `CameraRig`, `Actor`, `Vehicles`, `NPCs`, `Pickups`, `Wanted`, `Missions`, `Net`, `FX`, `Weapons` |
-| `src/chars/` | Procedural animated humanoid, looks, weapon and pickup models |
-| `src/vehicles/CarModels.js` | Car catalogue and GLB loader |
+| `src/physics/` | One solver, clock, material table and contact event for vehicles, things and people (`docs/PHYSICS.md`) |
+| `src/chars/` | Animated humanoid and the modelled people drawn over it (`people/`), looks, weapon and pickup models |
+| `src/vehicles/CarModels.js` | Vehicle catalogue; models are fetched when first needed and dropped again |
 | `src/ui/` | Menus, lobby, HUD, minimap, big map, scoreboard, touch controls, English and Dutch strings |
 | `src/audio/` | Synthesised sound effects, engines, ambience and radio |
 | `public/world/` | Generated world: `manifest.json`, `tiles/*.bin`, `tex/*.webp`, `map.webp`, `nav.png` |
-| `public/cars/` | Generated car GLBs and `cars.json` |
+| `public/cars/` | Vehicle GLBs, `first.json` (needed to start), `cars.json` |
+| `public/{people,animals,weapons,props,plants,interiors}/` | Converted models of the packs (`docs/ASSETS.md`) |
 | `tools/map/` | Map pipeline (`extract.mjs`, `analyse.mjs`, `build.mjs`) and inspection helpers |
-| `tools/cars/` | Car pipeline |
+| `tools/cars/` | Vehicle pipeline |
+| `tools/physics/`, `tools/perf/` | Physics lab and game tests; speed measurements |
 | `tools/play.mjs`, `tools/mp.mjs`, `tools/shot.mjs` | Headless playtests: single player scenarios, two-browser multiplayer, screenshots |
 
 ## World pipeline

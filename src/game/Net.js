@@ -39,10 +39,17 @@ export class Net {
     this._ps = 0; this._vs = 0; this._ns = 0
   }
 
-  _peer(id) {
+  // the public matchmaking server is at times slow to answer: a second and third knock usually gets through
+  async _peer(make) {
+    for (let i = 0; ; i++) {
+      try { return await this._knock(make?.(), 9000 + i * 4000) } catch (e) { if (!e.slow || i === 2) throw e }
+    }
+  }
+
+  _knock(id, patience) {
     return new Promise((resolve, reject) => {
       const peer = id ? new Peer(id, { debug: 0 }) : new Peer({ debug: 0 })
-      const timer = setTimeout(() => reject(new Error('Could not reach the matchmaking service')), 15000)
+      const timer = setTimeout(() => { peer.destroy(); reject(Object.assign(new Error('Could not reach the matchmaking service'), { slow: true })) }, patience)
       peer.on('open', (pid) => { clearTimeout(timer); this.peer = peer; this.id = pid; this.short = '-' + pid.slice(-3); resolve(peer) })
       peer.on('error', (e) => {
         clearTimeout(timer)
@@ -59,8 +66,11 @@ export class Net {
 
   async host() {
     let code = ''
-    for (let i = 0; i < 5; i++) code += ALPHABET[Math.floor(Math.random() * ALPHABET.length)]
-    const peer = await this._peer(PREFIX + code)
+    const peer = await this._peer(() => { // a new code for every try: the server may still hold the last one
+      code = ''
+      for (let i = 0; i < 5; i++) code += ALPHABET[Math.floor(Math.random() * ALPHABET.length)]
+      return PREFIX + code
+    })
     this.isHost = true
     this.open = true
     this.lobby.code = code

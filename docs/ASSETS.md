@@ -106,3 +106,16 @@ Molotov (bottle with label, liquid that moves, cloth wick with flame) and newspa
 - Start of the game: not one byte more than now. New models are fetched when first needed and dropped again; memory limits per kind. A missing file never breaks the game.
 - Medium at most 10% slower than 705a05f. Hard total for `public/`: 160 MB; largest single file 4 MB.
 - Real brands, badges, plates, agency names and flags of real services are painted out.
+
+# Results (28 December 2026)
+
+| Section | In the game | Left out, with the reason |
+|---|---|---|
+| F cars | 72 new cars; every complete, distinct car of `rr-full`, `rr-hyper`, `rr-wrecked` and `rr-traffic`, 5 more of the 1950s pack, 6 of Traffic Cars. 163 vehicles in all | full 14/46 (same as venado), 38/80 (no sides or roof), 84 (loose tyres); traffic 14 to 19 (copies of 0 to 5), sedan of 5 (same as 8), gun carrier of 4; Traffic Cars: about 15 shells with painted-on windows, one whose picture is a copyrighted photograph, loose parts |
+| G bikes | all 24 complete ones and a bicycle: fork, swing arm, side stand, lamps, wheels move | number 7 is only a wheel |
+| H other vehicles | fire engine, helicopters, boats, yacht, aeroplane, tractor, tuk-tuk, car carrier, 13 working machines with moving arms; tank and jet standing at the airfield | second construction pack (more of the same, lying inside each other), jet packs, yacht cabins (200,000 triangles), Australian off-roader and bus |
+| I animals, grenades, beach | 27 dogs, 14 cats, gulls, pigeons, 8 grenade shapes, loungers, parasols, lifeguard chairs, payphone, cafe tables | beach hut and jetty pieces: the map has its own, baked in. Smoke, flash and five more grenades are shapes only |
+| J rooms | 67 kinds, 104 layouts, 176 places; home garage with the player's own cars | |
+| K own work | molotov, newspaper box | |
+
+How each group is built and rebuilt: headers of `tools/cars/build.mjs`, `tools/animals/`, `tools/weapons/thrown.mjs`, `tools/props/more.py`, `tools/interiors/build.mjs`.

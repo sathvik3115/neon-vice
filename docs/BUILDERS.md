@@ -9,9 +9,9 @@ Read this before adding anything. Several sessions work in this checkout at once
 - No git commands that change state (add, commit, checkout, stash, reset). No `npm install`, no `npm run build`.
   If you truly need a package, stop and say so in your report.
 - Dev server: `npx vite --port <your port> --strictPort`. Ports 3000, 3100 and 3101 belong to the lead.
-- WebGL only works in headless Chromium: `tools/play.mjs` and `tools/shot.mjs` show how (playwright-core,
-  `~/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome`, args `--use-angle=gl --enable-gpu
-  --ignore-gpu-blocklist`). One GPU browser at a time runs well on this machine: keep runs short, always close.
+- WebGL only works in headless Chromium, and only on the Intel card: open every browser through `intel()` in
+  `tools/cars/shot.mjs`. The NVIDIA card has hung the whole machine. Start heavy jobs through `tools/slot.sh`
+  (three at a time, waits for memory; `-x` runs alone, for speed). Serve with `NO_HMR=1` while others edit.
   Frame rates measured here are not reliable (other heavy programs run on this machine); judge cost with
   `performance.now()` around your own update instead.
 - Memory is tight. This machine has 15 GB and its out-of-memory daemon has killed the whole app (and every
@@ -188,3 +188,14 @@ an existing game or a real company.
 
 End with: what works (and how you checked it), what does not, every file you touched, every hook you needed that
 was missing, new sound names and new strings.
+
+## Physics, impacts and damage
+
+One solver, one clock, one material table: `src/physics/`, contract in `docs/PHYSICS.md`, measured in `docs/PHYSICS-RESULTS.md`.
+
+- Report an impact with `contacts.emit({ kind, a, b, matA, matB, pos, normal, speed, impulse })`. Damage, sound and particles listen
+  to that; never play a crash sound or take health for a collision yourself. `v.damage()` is for bullets and blasts.
+- Something new that moves or breaks: give it a material and a strength in newton seconds (`src/systems/props/kinds.js`).
+- Vehicles are bodies on wheels. Lead one along a road with `v.rail = true`; `v.place()` puts one down.
+- `public/world/fixtures.json` lists the posts and fences baked in the map: run `node tools/physics/fixtures.mjs` when tiles change.
+- Tests without a browser: `node tools/physics/vehicles.test.mjs`, `drivers.mjs`, `things.test.mjs`; in the game: `ingame.mjs`, `two.mjs`.
