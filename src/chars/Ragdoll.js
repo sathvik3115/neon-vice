@@ -90,7 +90,9 @@ export class Ragdoll {
     this.ground = ground
     this.floor.fill(floorY)
     for (let i = 0; i < this.contacts.length; i++) { const k = this.contacts[i].i * 3; this.fn[i * 3] = this.fn[i * 3 + 2] = 0; this.fn[i * 3 + 1] = 1; this.fp[i * 2] = this.X[k]; this.fp[i * 2 + 1] = this.X[k + 2] }
-    this.wt.fill(0); this.cars.length = 0; this.hitCar = 0
+    this.wt.fill(0); this.hitCar = 0; this.on = null; this.onT = 0; this.skip = null; this._vehicles()
+    // whoever falls inside a vehicle, or off the saddle of one, is not thrown out by its hull
+    for (const b of this.cars) { const m = b.m, x = this.X[0] - b.x, y = this.X[1] - b.y, z = this.X[2] - b.z, r = b.cab ? 0.3 : 0.02; if (Math.abs(m[0] * x + m[1] * y + m[2] * z) < b.w - r && Math.abs(m[6] * x + m[7] * y + m[8] * z) < b.len - r && m[3] * x + m[4] * y + m[5] * z < b.top) this.skip = b.v }
     this.W.fill(0)
     this.t = 0
     this.calm = 0
@@ -139,6 +141,18 @@ export class Ragdoll {
   _vehicles() {
     this.cars.length = 0
     if (CARS) CARS(this.X[0], this.X[1], this.X[2], NEAR, this.cars)
+    if (this.skip) for (let i = this.cars.length - 1; i >= 0; i--) if (this.cars[i].v === this.skip) this.cars.splice(i, 1)
+  }
+
+  // Whoever comes to rest on top of a vehicle rolls off it over the nearer side. True while that is going on.
+  offCar() {
+    const b = this.on
+    if (!b || this.X[1] - this.floor[0] < 0.5) return false
+    if (!this.settled) return true
+    const m = b.m, side = m[0] * (this.X[0] - b.x) + m[2] * (this.X[2] - b.z) < 0 ? -1 : 1
+    for (let i = 0; i < N; i++) { this.V[i * 3] += m[0] * side * 1.9; this.V[i * 3 + 2] += m[2] * side * 1.9; this.V[i * 3 + 1] += 0.9; this.W[i * 3] -= m[6] * side * 3; this.W[i * 3 + 2] -= m[8] * side * 3 }
+    this.settled = false; this.calm = 0; this.t = 0.5
+    return true
   }
 
   // lying still: does a vehicle drive off under it or into it?
@@ -178,6 +192,7 @@ export class Ragdoll {
       // how the two moved against each other in this step
       const tx = X[k] + rx - PX[k] - ox - b.vx * h, ty = X[k + 1] + ry - PX[k + 1] - oy - b.vy * h, tz = X[k + 2] + rz - PX[k + 2] - oz - b.vz * h, vn = tx * wx + ty * wy + tz * wz
       const n = Math.min(best, Math.max(0, -vn) + 1.5 * h)
+      this.on = b; this.onT = 0.2
       if (-vn / h > this.hitCar) this.hitCar = -vn / h
       this._push(i, -1, rx - wx * c.r, ry - wy * c.r, rz - wz * c.r, 0, 0, 0, wx, wy, wz, n)
       const sx = tx - wx * vn, sy = ty - wy * vn, sz = tz - wz * vn, sl = Math.hypot(sx, sy, sz)
@@ -347,6 +362,7 @@ export class Ragdoll {
     if (!this.active) return
     if (this.settled) { if ((this.tick = (this.tick + 1) & 1023) & 3 || !this._stirred()) return; this.settled = false; this.calm = 0; this.t = Math.min(this.t, 1.1) }
     dt = Math.min(dt, 0.05)
+    if ((this.onT -= dt) < 0) this.on = null
     this._floors(false); this._walls(dt); this._vehicles()
     const n = Math.max(1, Math.round(dt / STEP)), h = dt / n
     for (let i = 0; i < n; i++) { this._sub(h); this.t += h }

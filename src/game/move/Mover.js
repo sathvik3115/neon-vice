@@ -2,6 +2,8 @@
 import * as THREE from 'three'
 import { SURF } from '../../world/World.js'
 import { capsuleFree } from '../../world/Collision.js'
+import { ragdollWorld } from '../../chars/Ragdoll.js'
+import { boxes } from '../../physics/people.js'
 import { findLedge, findBank, edgeAt, findLadder, findCar, carRoof } from './Probe.js'
 
 export const SPEED = { walk: 1.9, jog: 4.6, sprint: 7.4, crouch: 1.9, aim: 2.7, limp: 0.62 }
@@ -28,6 +30,7 @@ export class Mover {
     this.actor = local.actor
     this.pose = { ...NO_POSE }
     this.shot = { seq: 0, type: 0, arg: 0 }   // last one-shot, for other players
+    ragdollWorld(this.game.world, (x, y, z, reach, out) => boxes(this.game.vehicles.list, x, y, z, reach, out))
     this.body.extraGround = (x, z, top, bottom) => carRoof(this.game, x, z, top, bottom)
     this.reset()
   }
@@ -768,7 +771,8 @@ export class Mover {
     this.staggerT = Math.min(seconds, this.play(4, local, seconds))
   }
 
-  ragdoll(impulse, landed = 0) {
+  // impulse: change of speed; landed: how fast the ground was met; point: where a blow landed
+  ragdoll(impulse, landed = 0, point = null) {
     if (this.state === 'ragdoll') return
     const b = this.body, v = this.actor.vis
     if (impulse) { b.vel.add(impulse); if (impulse.y > 0.5) b.grounded = false }
@@ -780,7 +784,7 @@ export class Mover {
     this.go('ragdoll')
     v.setState(this.pose)
     _v.copy(b.vel); _v.y -= Math.min(6, landed * 0.3)
-    v.ragdoll?.({ impulse: _v.clone(), ground: (x, z, y) => this._floor(x, z, y) })
+    v.ragdoll?.({ impulse: _v.clone(), point: point && point.clone(), ground: (x, z, y) => this._floor(x, z, y) })
   }
 
   _floor(x, z, y) {
@@ -813,7 +817,7 @@ export class Mover {
     if (!this.actor.alive || !b.grounded) { this.lie = 0; return }
     this.lie = (this.lie || 0) + dt
     const still = this.rag ? v.ragdollSettled : Math.hypot(b.vel.x, b.vel.z) < 0.3
-    if ((still && this.lie > 0.5) || this.lie > 3.5) this._endRagdoll(false)
+    if (((still && this.lie > 0.5) || this.lie > 3.5) && (this.lie > 9 || !(this.rag && v.rag?.offCar?.()))) this._endRagdoll(false)
   }
 
   // the ragdoll only knows floors: where a wall stopped the body, it stops too
