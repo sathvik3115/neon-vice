@@ -15,10 +15,13 @@ export function shell(c, w, d, H, { floor, ceil = m('ceiltile'), walls = wall(),
   for (const s of windows) { const ww = Math.min(2.6, w / 2 - (door.w || 1.6) / 2 - 0.7); c.window(s * (w / 4 + (door.w || 1.6) / 4), 0, 0, ww, 1.55, 1.0, { frame: win, blinds, power: 7 }) }
 }
 // a lettering board on a wall: strip 0..3 of a town_sign picture; yaw = way it faces
+// boards with a pale ground: the lamps light them enough, a glow of their own would wash the lettering out
+const PALE = { town_sign1: [1], town_sign2: [0, 1, 2, 3], town_sign5: [1, 3], town_sign6: [2] }
 export function board(c, tex, sub, x, y, z, yaw, w, { e = 0.5, frame = 0x2a2420, mat } = {}) {
+  const pale = PALE[tex]?.includes(sub)
   c.at(x, z, yaw, () => {
     if (frame !== null) c.box(-w / 2 - 0.04, y - w / 8 - 0.04, 0, w / 2 + 0.04, y + w / 8 + 0.04, 0.025, m('wood', frame))
-    c.quad([-w / 2, y - w / 8, 0.03], [w, 0, 0], [0, w / 4, 0], c.pm(tex, 0xffffff, { sub, e, ...mat }), { dens: 0.4 })
+    c.quad([-w / 2, y - w / 8, 0.03], [w, 0, 0], [0, w / 4, 0], c.pm(tex, pale ? 0x8e8e8e : 0xffffff, { sub, ...mat, e: (mat?.e ?? e) * (pale ? 0.25 : 1) }), { dens: 0.4 })
   })
 }
 // one of the four pictures on a town_post sheet (0 top left, 1 top right, 2, 3), or the whole picture

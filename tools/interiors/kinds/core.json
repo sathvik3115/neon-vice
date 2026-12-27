@@ -1,1 +1,30 @@
-{}
+{
+ "nightclub": {
+  "strings": {
+   "in.service.pinball": [
+    "Play pinball (${n})",
+    "Flipperen (${n})"
+   ],
+   "in.done.pinball": [
+    "Tilt. The ball is gone.",
+    "Tilt. De bal is weg."
+   ],
+   "in.service.arcade": [
+    "Play a game (${n})",
+    "Een spelletje spelen (${n})"
+   ],
+   "in.done.arcade": [
+    "Game over. New high score: third place.",
+    "Game over. Nieuwe score: derde plaats."
+   ],
+   "in.service.drums": [
+    "Play the drums",
+    "Drummen"
+   ],
+   "in.done.drums": [
+    "The band would like its kit back.",
+    "De band wil zijn drumstel terug."
+   ]
+  }
+ }
+}

@@ -10,6 +10,8 @@ export default (v = 0) => {
   G.shell(c, { x0: -W, x1: W, d: D, h: H, floor: m('tile', v ? 0xd8d0c0 : 0xc8d8d0), wall: m('plaster', 0xf4ecd8, { paint: true }), windows: [[-2.3, 2.0], [2.3, 2.0]], door: 1.5 })
   // the aisle: two units back to back, goods on both faces
   c.item(v ? 'f_aisle_b' : 'f_aisle', -0.55 * s + 0.53, 4.3, 0); c.item(v ? 'f_aisle' : 'f_aisle_b', -0.55 * s - 0.53, 4.3, Math.PI)
+  // stocked end caps: the aisle's bare ends would face the door and the fridges as blank walls
+  for (const [z, yaw, tile] of [[2.11, Math.PI, 'bottles'], [6.49, 0, 'cans']]) F.shelf(c, -0.55 * s, z, yaw, { w: 2.16, h: 2.34, d: 0.28, tile, mat })
   // shelves along the far wall from the till, the fridges at the back
   for (const [i, z] of [1.9, 3.5, 5.1, 6.7].entries()) F.shelf(c, -(W - 0.19) * s, z, s * Math.PI / 2, { w: 1.55, h: 2.2, tile: ['cans', 'boxes', 'bottles', 'boxes'][(i + v) % 4], mat })
   F.cooler(c, -1.5 * s, D - 0.4, Math.PI, { n: 4 }); F.cooler(c, 2.4 * s, D - 0.4, Math.PI, { n: 2, tint: 0xd8e8ff, open: false })

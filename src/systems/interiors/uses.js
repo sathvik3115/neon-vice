@@ -176,6 +176,8 @@ export class Uses {
     if (a) this.sys.call(a)
     const time = u.time || 2
     g.audio?.play(u.sound || (u.price ? 'till' : 'uiPick'), { pos, volume: 0.6 })
+    // a drum kit: beat = how many hits
+    for (let i = 1; i < (u.beat || 0); i++) this.sys.later(i * 0.27, () => { if (this.list.length) g.audio?.play(['thud', 'wood', 'thud', 'metal'][i % 4], { pos, volume: i % 2 ? 0.45 : 0.8 }) })
     this.act(u.emote || 'point', time)
     this.busyT = g.time + time
     this.sys.later(time, () => {

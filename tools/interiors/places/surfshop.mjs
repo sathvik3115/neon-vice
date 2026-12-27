@@ -21,9 +21,10 @@ export default (v = 0) => {
   // boards along one wall in a rail, more at the back
   c.bar([-(W - 0.3) * s, 1.1, 1.4], [-(W - 0.3) * s, 1.1, 6.6], 0.035, bam, 8); c.box(-W * s, 0, 1.4, -(W - 0.45) * s, 0.09, 6.6, dk, { col: true })
   for (let i = 0; i < 8; i++) surfboard(c, -(W - 0.24) * s, 1.75 + i * 0.66, s * Math.PI / 2, (i + v) % 4, { h: 2.0 + (i % 3) * 0.18, lean: 0.13 })
-  c.col(-W, 0, 1.4, -W + 0.4, 2, 6.7)
+  c.col(Math.min(-W * s, -(W - 0.4) * s), 0, 1.4, Math.max(-W * s, -(W - 0.4) * s), 2, 6.7)
   for (const [i, x] of [-3.3, -2.55, 2.55, 3.3].entries()) surfboard(c, x, D - 0.22, Math.PI, (i + 2) % 4, { h: 2.2, lean: -0.12 })
   surfboard(c, 0, D - 0.06, Math.PI, 1, { h: 1.9, lean: 0, y: 0.95 })
+  for (const x of [-2.93, 2.93]) c.col(x - 0.65, 0, D - 0.42, x + 0.65, 2.3, D)   // the camera stays out of the boards
   // wetsuits and shirts
   F.rack(c, (W - 0.55) * s, 2.8, Math.PI / 2, { w: 1.9, pal: [0x141418, 0x1a2a4a, 0x141418, 0xd83858] }); c.item('f_clothes', 0.9 * s, 3.2, Math.PI / 2); c.item('f_clothes', 0.9 * s, 5.2, Math.PI / 2)
   c.item('f_jars', (W - 0.25) * s, 5.0, -s * Math.PI / 2); c.item('f_shoes', (W - 0.3) * s, 7.3, -s * Math.PI / 2, { s: 0.85 })

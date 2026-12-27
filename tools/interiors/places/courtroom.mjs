@@ -11,8 +11,12 @@ export default () => {
   F.entrance(c, { w: 1.8, h: 2.7, mat: wood(0x4a2814) }); c.anchor('entry', 0, 1.4)
   // judge's bench, high and wide, with the seal above
   c.box(-2.4, 0, 11.6, 2.4, 1.45, 12.2, dk, { col: true }); c.box(-2.55, 1.45, 11.5, 2.55, 1.52, 12.3, md, { bot: true }); for (const x of [-1.6, 0, 1.6]) c.box(x - 0.6, 0.25, 11.58, x + 0.6, 1.25, 11.6, { z: panel })
+  // the judge's side of the bench: drawer fronts and a reading light, or it is one black wall from behind
+  for (const x of [-1.6, 0, 1.6]) c.quad([x - 0.72, 0.12, 12.21], [1.44, 0, 0], [0, 1.22, 0], m('drawer', 0xd8b088, { fit: true }), { dens: 0.6 })
+  c.light(-0.9, 2.0, 13.85, { size: [0.4, 0.4], color: 0xffd8a8, power: 1.6, dir: [0.55, -0.35, -0.75], range: 3 })
+  c.light(0, 1.6, 13.0, { size: [3.6, 0.2], color: 0xffd8a8, power: 2.5, dir: [0, -0.3, -1], range: 4 })
   c.quad([0.75, 2.4, 13.92], [-1.5, 0, 0], [0, 1.5, 0], c.pm('town_seal', 0xffffff, { fit: true }), { dens: 1 })
-  c.box(-0.35, 0, 12.7, 0.35, 0.95, 13.3, m('vinyl', 0x2a1a14)); c.box(-0.35, 0.95, 13.2, 0.35, 1.9, 13.35, m('vinyl', 0x2a1a14)); c.col(-0.4, 0, 12.7, 0.4, 1.0, 13.35); c.seat(0, 12.95, Math.PI, 'chair', { exit: [1.2, 13.2] })
+  c.box(-0.35, 0, 12.7, 0.35, 0.95, 13.3, m('vinyl', 0x6a3420)); c.box(-0.3, 0.95, 13.2, 0.3, 1.72, 13.3, m('vinyl', 0x8a4a2c)); c.col(-0.4, 0, 12.7, 0.4, 1.0, 13.35); c.col(-0.34, 1.0, 13.18, 0.34, 1.75, 13.32); c.seat(0, 12.95, Math.PI, 'chair', { exit: [1.2, 13.2] })
   c.npc('boss', 0, 12.95, Math.PI, { does: 'desk', near: [0, 12.95], look: 'office' })
   c.box(-0.12, 1.52, 11.75, 0.12, 1.6, 11.95, dk); c.bar([0.3, 1.55, 11.8], [0.55, 1.57, 11.9], 0.02, md, 6); c.cyl(0.3, 1.52, 11.8, 0.045, 0.07, md)
   // witness box and clerk
@@ -42,7 +46,7 @@ export default () => {
   board(c, 'town_sign4', 3, -6, 2.6, 2.6, Math.PI / 2, 1.9, { e: 0.3 }); c.item('t_clock60', 5.95, 3.4, -Math.PI / 2, { y: 2.6 })
   for (const z of [3.6, 8.8, 12]) c.window(6, z, -Math.PI / 2, 1.6, 2.2, 1.6, { frame: 0x4a2814, blinds: 0.3, power: 6 })
   for (const x of [-3, 3]) for (const z of [3, 7.6, 11]) c.pendant(x, z, H, 0.9, { shade: 0xf0e0c0, power: 7, r: 0.34 })
-  c.down(0, 12.6, H, { power: 5 }); c.down(0, 1.0, H, { power: 3 })
+  c.down(0, 12.6, H, { power: 5 }); for (const x of [-1.2, 1.2]) c.down(x, 13.8, H, { power: 4 }); c.down(0, 1.0, H, { power: 3 })
   c.anchor('counter', 0, 9.6, 0); c.use('service', 0.9, 6.6, 0, { id: 'case_list', price: 0, emote: 'point', time: 2 })
   for (const [x, z] of [[0, 3], [0, 5.4], [0, 9.6], [4.4, 7.4], [-2.6, 9.8]]) c.spot('walk', x, z)
   return c
