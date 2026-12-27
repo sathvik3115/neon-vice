@@ -223,7 +223,7 @@
 | Test | | Result |
 |---|---|---|
 | ten seconds of driving at 30, 60 and 144 pictures a second | pass | ends 0.26 and 0 m apart |
-| nine cars driving in a heap | pass | 0.23 ms a step (with the slow triangle search of the lab) |
+| nine cars driving in a heap | pass | 0.12 ms a step (with the slow triangle search of the lab) |
 <!-- /vehicles -->
 
 <!-- damage -->
@@ -524,36 +524,36 @@ Bots at the wheel, in the real game. A bot drives like an opponent, not like a p
 |---|---|
 | Story, `tools/story.mjs play all` | 19 of 19 missions pass on the final code |
 | Missions heat, runway, sting | played to the results screen |
-| Side jobs | all ten finished at least once; courier and pizza also failed in some runs because the bot rode into a pole and was thrown |
+| Side jobs | all ten finished at least once. On the final code: medic 3 of 3, taxi 1 of 1, pizza 1 of 3 and courier 0 of 2, because the bot falls off the motorcycle (courier was finished in an earlier run) |
 | Races | Neon Mile 2nd of 6, Hotel Loop 3rd of 6, Coast Run 3rd of 6, Bay Buoys 2nd of 4, Sky Rings flown in 81 s. Havana Blocks: not finished in five tries (time, or the engine broke after several crashes). Causeway, downtown, docks, cross and reef not raced in the game; the first four are driven through in the lab |
 | Chase, 2 stars | got away after 33 s |
 | Chase, 3 and 4 stars | not shaken off in 150 s; police within 40 m for 85 % and 58 % of the time, 2 of 3 police cars broken at 3 stars, none at 4 |
-| Traffic near a player, 60 s at three places | 0, 4 and 0 bumps; nothing tipped over |
+| Traffic near a player, 60 s at three places | 0, 4 and 0 bumps, and none at all in a later round of 40 s each; nothing tipped over |
 | Two players | same places to 1 cm, a car that rolls on one machine rolls on the other |
 | Cost alone on the machine, nine cars and 46 things, medium | 1.4 to 1.5 ms on average, 99 % of frames under 4.6 ms, slowest frame 5.3 and 6.1 ms (limit 6). With other work running 9.2 ms was seen once |
 
 ### A person's hands, in the lab
 
-Decides eight times a second, a quarter of a second late, on the Neon Mile course at up to 83 km/h. Keys know only full left, nothing and full right.
+Decides eight times a second, a quarter of a second late, on the Neon Mile course at up to 83 km/h, vehicles at the size of the game. Keys know only full left, nothing and full right.
 
 | Hands | Vehicle | Off its line on average | At most |
 |---|---|---|---|
-| keys | pico | 0.61 m | 3.8 m |
-| keys | regent | 0.68 m | 4.6 m |
-| keys | stallion | 1.61 m | 7.6 m |
-| keys | kestrel | 0.96 m | 4.2 m |
-| keys | navaja | 0.64 m | 4.1 m |
-| keys | hauler | 0.56 m | 1.8 m |
-| keys | gravelback | 0.65 m | 4.9 m |
-| keys | razor | 4.02 m | 20.2 m |
-| keys | scooter | 3.27 m | 15 m |
-| stick | pico | 0.47 m | 1.7 m |
-| stick | regent | 0.53 m | 1.7 m |
-| stick | stallion | 1.15 m | 4.5 m |
-| stick | kestrel | 0.67 m | 3.4 m |
-| stick | navaja | 0.54 m | 4 m |
-| stick | hauler | 0.43 m | 2.1 m |
-| stick | gravelback | 0.34 m | 2.8 m |
-| stick | razor | 3.05 m | 18.7 m |
-| stick | scooter | 2.07 m | 11.5 m |
+| keys | pico | 0.67 m | 4.4 m |
+| keys | regent | 0.75 m | 3.1 m |
+| keys | stallion | 1.36 m | 4.9 m |
+| keys | kestrel | 1 m | 3.6 m |
+| keys | navaja | 0.7 m | 4.1 m |
+| keys | hauler | 0.62 m | 2.9 m |
+| keys | gravelback | 0.71 m | 4.4 m |
+| keys | razor | 3.77 m | 16.8 m |
+| keys | scooter | 2.83 m | 6.8 m |
+| stick | pico | 0.52 m | 1.9 m |
+| stick | regent | 0.59 m | 2.2 m |
+| stick | stallion | 1 m | 4.2 m |
+| stick | kestrel | 0.7 m | 2.8 m |
+| stick | navaja | 0.5 m | 1.9 m |
+| stick | hauler | 0.45 m | 1.8 m |
+| stick | gravelback | 0.28 m | 2.3 m |
+| stick | razor | 1.73 m | 5.3 m |
+| stick | scooter | 1.6 m | 4.9 m |
 <!-- /play -->
