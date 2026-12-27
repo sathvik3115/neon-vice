@@ -124,7 +124,7 @@ export class RoadDriver {
         if (line && d > 8 && d < 30 && !g.nav.isOpen(px, pz, MASK.land, 0.9)) gap = Math.min(gap, d - nose), who = who || v
       }
       const score = gap - Math.abs(line) * 1.5 - Math.abs(line - this.rxT) * 1.2
-      if (score > best) { best = score; this.rxT = line; this.who = who === v ? null : who; this.lead = who ? Math.sqrt(Math.max(0, along) ** 2 + 13 * Math.max(0, gap - 2.5)) : 1e9 }
+      if (score > best) { best = score; this.rxT = line; this.who = who === v ? null : who; this.lead = who ? Math.sqrt(Math.max(0, along) ** 2 + (v.def.heavy ? 8 : 11) * Math.max(0, gap - 3.5)) : 1e9 }
     }
   }
 
@@ -235,10 +235,10 @@ export class RoadDriver {
     let tx, tz, want
     if (this.mode === 'route') {
       this._project()
-      const left = this.end - this.s, quick = clamp((sp - 9) / 8, 0, 1), bike = v.kind === 'bike' && !v.def.quad, look = bike ? clamp(5 + sp * 0.75, 6, 26) : clamp(5 + sp * 0.5, 6, 18) * quick + (3 + Math.max(0, sp) * 0.42 + v.def.wheelBase * 0.25) * (1 - quick)
+      const left = this.end - this.s, quick = clamp((sp - 9) / 8, 0, 1), bike = v.kind === 'bike' && !v.def.quad, look = bike ? clamp(3.5 + sp * 0.6, 4.5, 26) : clamp(5 + sp * 0.5, 6, 18) * quick + (3 + Math.max(0, sp) * 0.42 + v.def.wheelBase * 0.25) * (1 - quick)
       const a = this._at(Math.min(this.end, this.s + look), _o)
       tx = a.x; tz = a.z
-      want = Math.min(this._bendSpeed(specOf(v.def).mu * 7 * (1 - 0.3 * (this.game.weather?.wetness ?? 0))), Math.sqrt(Math.max(0, left - 1) * 11))
+      want = Math.min(this._bendSpeed(specOf(v.def).mu * (bike ? 5 : 7) * (1 - 0.3 * (this.game.weather?.wetness ?? 0))), Math.sqrt(Math.max(0, left - 1) * 11))
       if (left < 5 || (left < 12 && this.stopped)) { this.arrived = true; want = 0 }
       if (this.off > 25) this.planT = 0
     } else {
@@ -279,7 +279,7 @@ export class RoadDriver {
       const lock = steerLock(v.def, sp), fast = clamp((sp - 9) / 8, 0, 1)      // at speed the tyres need more than the arc says
       c.steer = clamp((Math.atan2(2 * wb * Math.sin(clamp(bend, -1.4, 1.4)), Math.hypot(rx, rz)) * 1.05 * (1 - fast) + err * 1.15 * fast) / lock, -1, 1)
     }
-    c.throttle = clamp((want - sp) * 0.45, -1, 1)
+    c.throttle = want < sp ? clamp((want - sp) * 0.8 + 0.3, -1, 0) : clamp((want - sp) * 0.45, 0, 1)
     if (sp > want + 9) c.throttle = -1
     // going nowhere: back off and try another line
     if (want > 3 && Math.abs(sp) < 0.8) this.jam += dt; else if (Math.abs(sp) > 4) { this.jam = 0; this.jams = Math.max(0, this.jams - dt * 0.15) }

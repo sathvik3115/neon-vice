@@ -69,7 +69,8 @@ export class Physics {
   release(b) { if (!b.tri) return; this.free[b.car ? 'car' : 'thing'].push([b.tri, b.ts]); b.tri = b.ts = null; b.nt = 0; b.cx0 = 1; b.cx1 = 0 }
 
   near(b, out) {
-    if (b.hull || !b.fixed) for (const s of this.sleepers) if (s !== b && Math.abs(s.gx - b.gx) < s.rad + b.rad && Math.abs(s.gz - b.gz) < s.rad + b.rad) out.push(s)
+    // cars on rails keep to their line: parked ones beside it are not their business
+    if (!b.fixed) for (const s of this.sleepers) if (s !== b && Math.abs(s.gx - b.gx) < s.rad + b.rad && Math.abs(s.gz - b.gz) < s.rad + b.rad) out.push(s)
     this.things?.near?.(b, out)
   }
   extra(b, solver) { this.things?.extra?.(b, solver) }

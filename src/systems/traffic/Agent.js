@@ -419,6 +419,8 @@ export class Agent {
   _feet() {
     const v = this.v, near = this.away < (REAL[this.game.quality?.name] ?? 45) + (this.tyres ? 12 : 0)
     if (this.state !== 'drive' && this.state !== 'panic') { this.tyres = false; return }
+    // knocked off its rail by something that was no crash: on with it, on wheels
+    if (!v.rail && !this.tyres) { this.tyres = true; this.lostT = 0; v.controller = this; v.active = true }
     const L = this.roads.lanes, next = this.path.length ? L[this.path[0]] : null, tight = this.big && (this.lane.turn || next?.turn && this.lane.length - this.s < v.def.length + 4)
     const want = near && v.onWorld !== false && !tight && v.kind !== 'boat'
     if (v.rail && want && this.game.world.ready(v.pos.x, v.pos.z, 14)) { v.rail = false; v.onWorld = true; v.active = true; v.controller = this; this.tyres = true; this.lostT = 0 } else if (this.tyres && !want && v.grounded) this._board()
