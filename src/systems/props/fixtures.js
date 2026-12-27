@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { fetchAsset } from '../../core/assets.js'
 import { Body } from '../../physics/solver.js'
 import { knee } from './bent.js'
-import { plant } from './strength.js'
+import { TREES, Trees } from './trees.js'
 
 export const FIRST = 2.2e6
 const LIST = ['fix_lamp', 'fix_signal', 'fix_sign', 'fix_pole', 'fix_stub', 'fix_fence', 'fix_rail'], PANEL = 2.4
@@ -20,6 +20,7 @@ export class Fixtures {
     this.first = null; this.t = 0
     this.mats = new Map()
     this.count = { bent: 0, broken: 0 }
+    this.trees = new Trees(props)
     this.load().catch((e) => console.warn('[fixtures]', e?.message || e))
   }
 
@@ -32,10 +33,11 @@ export class Fixtures {
     this.tiles = d.tiles; this.last = id
   }
 
-  stop() { for (const key of [...this.up.keys()]) this.lower(key); for (const m of this.mats.values()) m.dispose(); this.mats.clear() }
+  stop() { this.trees.stop(); for (const key of [...this.up.keys()]) this.lower(key); for (const m of this.mats.values()) m.dispose(); this.mats.clear() }
 
   // the tiles near the players, one more or one less at a time
   update() {
+    this.trees.update()
     if (!this.tiles || (this.t -= 1) > 0) return
     this.t = 12
     const W = this.game.world, l = this.game.playerList()
@@ -104,8 +106,8 @@ export class Fixtures {
   }
 
   // ---- out of the city ------------------------------------------------------------------------------------------------
-  lift(p) { if (p.fix && !p.mesh) this._out(p.fix.run) }
-  broke(p) { this.count.broken++; this._dark(p) }
+  lift(p) { if (!p.fix || p.mesh) return; if (p.fix.tree) this.trees.lift(p); else this._out(p.fix.run) }
+  broke(p) { this.count.broken++; if (p.fix.tree) this.trees.broke(p); else this._dark(p) }
 
   _out(run) {
     if (run.out) return
@@ -179,7 +181,7 @@ export class Fixtures {
   // the knee of a post that leans but still stands
   shape(p) {
     const b = p.body, lean = Math.acos(clamp(b.R[4], -1, 1))
-    if (!p.mesh || p.fix.run.e[0] > 4 || !(b.root > 0) || lean < 0.03) return
+    if (!p.mesh || p.fix.tree || p.fix.run.e[0] > 4 || !(b.root > 0) || lean < 0.03) return
     const x = -b.R[3], z = -b.R[5], l = Math.hypot(x, z) || 1
     for (const m of p.mesh.children) knee(m.geometry, m.userData.base, b.hy, x / l, z / l, lean)
   }
@@ -188,24 +190,29 @@ export class Fixtures {
   _mat(strip) {
     let m = this.mats.get(strip)
     if (m) return m
-    const S = this.game.world.strips[strip], from = S.material
-    m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: S.def.cutout ? 0.45 : 0 })
-    m.name = 'loose-city-' + strip
+    const S = this.game.world.strips[strip]
+    this.mats.set(strip, m = this.sheetMaterial(S.material.userData.uArr, S.def.cutout ? 0.45 : 0, 'city-' + strip))
+    return m
+  }
+  // uArr: the uniform that holds a stack of pictures; each corner says which one with `layer`
+  sheetMaterial(uArr, cut, name) {
+    const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: cut })
+    m.name = 'loose-' + name
     m.onBeforeCompile = (s) => {
-      s.uniforms.uArr = from.userData.uArr
+      s.uniforms.uArr = uArr
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float layer;\nvarying vec3 vSheet;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSheet = vec3( uv, layer );')
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray uArr;\nvarying vec3 vSheet;').replace('#include <map_fragment>', 'vec4 sheet = texture( uArr, vec3( vSheet.xy, floor( vSheet.z + 0.5 ) ) );\ndiffuseColor *= sheet;')
     }
     m.customProgramCacheKey = () => 'nv-loose-city'
-    this.mats.set(strip, m)
     return m
   }
 
   // ---- back to how it was ---------------------------------------------------------------------------------------------
-  home(id) { const key = this._run(id); return key ? { kind: LIST[key.e[0]], x: key.e[1], y: key.e[2], z: key.e[3] } : null }
+  home(id) { if (id >= TREES) return this.trees.home(id); const key = this._run(id); return key ? { kind: LIST[key.e[0]], x: key.e[1], y: key.e[2], z: key.e[3] } : null }
   _run(id) { for (const u of this.up.values()) for (const r of u.list) if (id >= r.e.id && id < r.e.id + r.e.n) return r; return null }
   // all of a fence at once
   reset(id) {
+    if (id >= TREES) return this.trees.reset(id)
     const run = this._run(id), P = this.P
     if (!run) { P.mods.delete(id); return false }
     for (let k = 0; k < run.e.n; k++) { const p = P.byId.get(run.e.id + k); if (p) P.remove(p, true); P.mods.delete(run.e.id + k) }
@@ -221,7 +228,7 @@ export class Fixtures {
     this.game.events.emit('lampBroken', { x: p.home.x, y: p.home.y + p.body.hy, z: p.home.z, off })
   }
 
-  stats() { let n = 0, out = 0; for (const u of this.up.values()) for (const r of u.list) { n += r.props.length; if (r.out) out++ } return { tiles: this.up.size, standing: n, out, ...this.count } }
+  stats() { let n = 0, out = 0; for (const u of this.up.values()) for (const r of u.list) { n += r.props.length; if (r.out) out++ } let young = 0; for (const u of this.trees.up.values()) young += u.list.length; return { tiles: this.up.size, standing: n, out, young, felled: this.trees.felled, ...this.count } }
 }
 
 // triangles of `q` between two upright planes across (dx, dz), `len` apart; the ends of a run stay open

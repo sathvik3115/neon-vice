@@ -23,7 +23,7 @@ export class Bulbs {
   _sort(lamps) {
     this.grid = new Map()
     const put = (o) => { const k = Math.floor(o.x / CELL) + ',' + Math.floor(o.z / CELL); (this.grid.get(k) || this.grid.set(k, []).get(k)).push(o) }
-    for (const l of lamps) { const cold = { street: 0, globe: 0.35, high: 0.75, wall: 0.1, spot: 0.8, pole: 0.05, post: 0 }[l.type] ?? 0, p = { high: 1.5, street: 1, post: 1, globe: 0.55, pole: 0.6 }[l.type] ?? 0.3; put({ x: l.x, y: l.y, z: l.z, c: WARM.map((v, i) => v + (COLD[i] - v) * cold), p }) }
+    for (const l of lamps) { const cold = { street: 0, globe: 0.35, high: 0.75, wall: 0.1, spot: 0.8, pole: 0.05, post: 0 }[l.type] ?? 0, p = { high: 1.5, street: 1, post: 1, globe: 0.55, pole: 0.6 }[l.type] ?? 0.3; put({ lamp: l, x: l.x, y: l.y, z: l.z, c: WARM.map((v, i) => v + (COLD[i] - v) * cold), p }) }
     for (const [x, y, z, c, p] of SIGNS) put({ x, y, z, c: [1, 2, 3].map((i) => (parseInt(c[i], 16) / 15) ** 1.8), p: p * 0.55 })
   }
 
@@ -36,7 +36,7 @@ export class Bulbs {
       this.t = 0.3
       this.still.length = 0
       const cx = Math.floor(eye.x / CELL), cz = Math.floor(eye.z / CELL)
-      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const o of this.grid.get((cx + i) + ',' + (cz + j)) || []) if ((o.x - eye.x) ** 2 + (o.z - eye.z) ** 2 < (FAR + 15) ** 2) this.still.push(o)
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const o of this.grid.get((cx + i) + ',' + (cz + j)) || []) if ((o.x - eye.x) ** 2 + (o.z - eye.z) ** 2 < (FAR + 15) ** 2 && !o.lamp?.off) this.still.push(o) // off: run down (nv-peds)
     }
     const list = this.list
     let n = 0

@@ -601,7 +601,7 @@ export default class Props {
   // it held, but it will never stand straight again: leans away about its foot
   _bend(p, J, x, z) {
     const b = p.body, slim = b.hy > 2.4 * Math.max(b.hx, b.hz) || p.kind.startsWith('fix_')
-    if (!slim || p.item || !this.game.isHost && !p.mine && this.game.net) return
+    if (!slim || p.item || p.fix?.tree || !this.game.isHost && !p.mine && this.game.net) return
     const l = Math.hypot(x, z) || 1, was = Math.acos(clamp(b.R[4], -1, 1)), a = Math.min(leanOf(J, b.root), 0.75 - was)
     p.root = b.root * 0.8
     if (a < 0.02) return

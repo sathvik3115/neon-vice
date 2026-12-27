@@ -68,6 +68,7 @@ Object.assign(KINDS, {
   fix_lamp: { shape: CYL, h: [0.1, 3, 0.1], mass: 130, mat: 'metal', root: 5200, city: true }, fix_signal: { shape: CYL, h: [0.12, 3, 0.12], mass: 170, mat: 'metal', root: 6500, city: true },
   fix_sign: { shape: CYL, h: [0.06, 1.2, 0.06], mass: 16, mat: 'metal', root: 320, city: true }, fix_pole: { shape: CYL, h: [0.12, 4, 0.12], mass: 260, mat: 'wood', root: 11000, city: true },
   fix_stub: { h: [0.12, 0.5, 0.12], mass: 45, mat: 'metal', root: 900, city: true }, fix_fence: { h: [1.2, 0.7, 0.05], mass: 34, mat: 'metal', root: 620, city: true }, fix_rail: { h: [1.2, 0.35, 0.05], mass: 24, mat: 'metal', root: 420, city: true },
+  fix_tree: { shape: CYL, h: [0.12, 2.5, 0.12], mass: 70, mat: 'wood', root: 2300, city: true }, // props/trees.js
 })
 export const NAMES = Object.keys(KINDS)
 NAMES.forEach((k, i) => {
