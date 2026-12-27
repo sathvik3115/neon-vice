@@ -167,12 +167,12 @@ export class Car {
     let rev = Math.abs(spin) * G, slipClutch = 0
     // pulling away the clutch slips: the engine keeps its revs
     const low = redW * (0.2 + 0.3 * gas)
-    if (gas > 0 && rev < low) { slipClutch = 1; rev = low }
+    if (gas > 0 && rev < low && !s.electric) { slipClutch = 1; rev = low }
     let torque = 0
     if (this.shift <= 0 && G) {
       const x = rev / redW, lim = g < 0 ? s.vmax * 0.3 : s.vmax
       const cut = clamp((lim * 1.02 - Math.abs(vf)) / (lim * 0.03), 0, 1)
-      torque = s.torque * (1 - act.gearLoss * 0.6) * torqueAt(x) * this.throttle * G * dir * cut
+      torque = s.torque * (1 - act.gearLoss * 0.6) * torqueAt(x, s.electric) * this.throttle * G * dir * cut
       if (!slipClutch && Math.abs(spin) > 0.5) torque -= Math.sign(spin) * s.torque * 0.16 * x * G * (1 - gas) * (this.power > 0 || this.dead ? 1 : 0.6)
     }
     const revs = Math.max(s.idle, rev * 30 / Math.PI)

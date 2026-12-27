@@ -1,7 +1,7 @@
 // Every vehicle test of docs/PHYSICS.md without a browser: node tools/physics/vehicles.test.mjs [--write]
 // --write puts the numbers into docs/PHYSICS-RESULTS.md, between the marks of this file.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { Lab, CARS, pos, upright, yawOf, speedOf, f, DEG } from './lab.mjs'
+import { Lab, CARS, defOf, pos, upright, yawOf, speedOf, f, DEG } from './lab.mjs'
 import { Clock } from '../../src/physics/clock.js'
 
 const rows = []; let bad = 0, group = ''
@@ -31,6 +31,26 @@ for (const id of MIX) {
 { // nobody is held back: every car and lorry of the game
   const slow = []; for (const { id } of ALL) { const L = new Lab().floor(-300, -300, 300, 9000), c = L.car(id); L.run(0.5); go(c, c.def.topSpeed * 0.85); c.ctl.throttle = 1; L.run(60); if (Math.abs(c.speed / c.def.topSpeed - 1) > 0.06) slow.push(`${id} ${f(c.speed, 0)} of ${c.def.topSpeed}`) }
   test(`top speed of all ${ALL.length} cars and lorries`, !slow.length, slow.join() || 'within 6 % of cars.json')
+}
+
+{ // few gears, and what the definition says goes before the class. Variants of three vehicles, and all such vehicles in the list
+  const few = [], drove = (name, def, bike) => {
+    const L = new Lab().floor(-300, -300, 300, 4000), c = L.car(def.id, 0, 0, 0, 0, def), s = c.spec, off = []; let most = 0, rev = 0
+    if (s.gears !== (def.gears ?? s.gears) || s.drive !== (def.drive ?? s.drive)) off.push(`${s.gears} gears, ${s.drive}`)
+    if (![...s.top, ...s.ratio, s.back, s.torque, s.drag, s.shift].every(v => Number.isFinite(v) && v > 0)) off.push('broken numbers')
+    if (bike) c.ridden = true
+    L.run(1); const rest = c.rpm; c.ctl.throttle = 1; L.run(45, () => { most = Math.max(most, c.gear); rev = Math.max(rev, c.rpm) })
+    if (Math.abs(c.speed / def.topSpeed - 1) > 0.08) off.push(`${f(c.speed, 1)} of ${def.topSpeed} m/s`)
+    if (most !== s.gears) off.push(`reached gear ${most} of ${s.gears}`)
+    if (!(rev > s.red * 0.8 && rev < s.red * 1.12)) off.push(`${f(rev, 0)} rpm, red ${s.red}`)
+    if (s.electric && rest > 5) off.push(`${f(rest, 0)} rpm at rest`)
+    c.ctl.throttle = -1; L.run(25); const back = c.speed; if (!(back < -0.15 * def.topSpeed && back > -0.36 * def.topSpeed) || c.gear !== -1) off.push(`back ${f(back, 1)} m/s`)
+    if (upright(c) < 0.9) off.push('fell'); if (off.length) few.push(`${name}: ${off.join(', ')}`)
+  }
+  let n = 0
+  for (const id of ['regent', 'gravelback', 'razor']) for (const [gears, drive, motor] of [[1, 'rear', 'electric'], [1, 'rear', 'single'], [2, id === 'razor' ? 'rear' : 'all', 'diesel'], [3, id === 'razor' ? 'rear' : 'front', 'v8']]) { n++; drove(`${id} ${gears} ${motor}`, { ...defOf(id), gears, drive, motor }, id === 'razor') }
+  for (const c of CARS) if (c.gears < 4 && !['boat', 'heli', 'plane', 'still'].includes(c.kind)) { n++; drove(c.id, defOf(c.id), c.kind === 'bike') }
+  test(`${n} vehicles with one, two or three gears`, !few.length, few.join('; ') || 'all gears used, top speed within 8 %, revs up to red, reverse')
 }
 
 at('Slopes')

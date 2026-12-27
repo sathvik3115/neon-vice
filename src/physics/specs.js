@@ -6,6 +6,7 @@ import { GRAVITY } from './clock.js'
 // com height of the centre of mass; hz of the body on its springs; damp share of critical; bar anti-roll as a share of the
 // springs; drive front rear all; peak slip angle where a tyre holds best (rad); fall grip lost when sliding; help 0..1 how
 // much traction control and yaw help the driver gets; abs; roll height of the roll centre as a share of `com`
+// drive and gears are for vehicles whose definition does not say: def.drive, def.gears and def.motor come first
 const CLASS = {
   compact: { com: 0.53, hz: 1.45, damp: 0.42, bar: 0.5, drive: 'front', gears: 5, red: 6300, shift: 0.24, peak: 0.13, fall: 0.16, help: 0.8, front: 0.6 },
   sedan:   { com: 0.55, hz: 1.35, damp: 0.42, bar: 0.5, drive: 'rear', gears: 5, red: 6000, shift: 0.26, peak: 0.135, fall: 0.16, help: 0.8, front: 0.54 },
@@ -26,9 +27,12 @@ const lerp = (a, b, k) => a + (b - a) * k
 
 // torque against revs, both as shares of the most
 const TORQUE = [[0, 0.5], [0.16, 0.66], [0.35, 0.9], [0.5, 1], [0.72, 0.98], [0.9, 0.88], [1, 0.76], [1.05, 0]]
-export function torqueAt(x) {
-  if (!(x > 0)) return TORQUE[0][1]
-  for (let i = 1; i < TORQUE.length; i++) if (x <= TORQUE[i][0]) { const [a, p] = TORQUE[i - 1], [b, q] = TORQUE[i]; return lerp(p, q, (x - a) / (b - a)) }
+// an electric motor pulls hardest from standstill, and above a third of its revs with the same power
+const ELECTRIC = [[0, 1], [0.32, 1], [0.45, 0.72], [0.65, 0.5], [0.85, 0.38], [1, 0.32], [1.05, 0]]
+export function torqueAt(x, electric = false) {
+  const T = electric ? ELECTRIC : TORQUE
+  if (!(x > 0)) return T[0][1]
+  for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, p] = T[i - 1], [b, q] = T[i]; return lerp(p, q, (x - a) / (b - a)) }
   return 0
 }
 
@@ -43,7 +47,7 @@ export function specOf(def) {
 
 function make(d) {
   const kind = classOf(d), C = CLASS[kind], m = d.mass, w = d.wheels || {}, quad = kind === 'bike' && (d.quad || d.id === 'quad'), bike = kind === 'bike' && !quad && !w.fl
-  const s = { kind, bike, quad, mass: m, r: d.wheelRadius || 0.4, wheelBase: d.wheelBase || 2.6, drive: DRIVE[d.id] || C.drive, help: C.help, rear: C.rear || 1 + 0.06 * C.help, abs: C.abs !== false, peak: C.peak, fall: C.fall, stop: d.stop || 1 }
+  const s = { kind, bike, quad, mass: m, r: d.wheelRadius || 0.4, wheelBase: d.wheelBase || 2.6, drive: d.drive || DRIVE[d.id] || C.drive, electric: d.motor === 'electric', help: C.help, rear: C.rear || 1 + 0.06 * C.help, abs: C.abs !== false, peak: C.peak, fall: C.fall, stop: d.stop || 1 }
   const W = d.bodyWidth || d.width, H = d.height, L = d.length
   // tall bodies carry their weight higher, but never beyond what still stands on its wheels
   s.com = quad ? 0.44 : kind === 'truck' || kind === 'bus' ? Math.min(1.3, Math.max(0.95, H * 0.35)) : Math.min(H * 0.46, C.com * (kind === 'classic' && H > 1.9 ? 1.35 : 1))
@@ -67,9 +71,9 @@ function make(d) {
   s.down = kind === 'race' ? 2.2 : kind === 'hyper' ? 0.9 : kind === 'sport' ? 0.45 : 0       // newton per (m/s)2 of downforce
 
   // gearbox: speed at the red line in each gear, first to last in even steps
-  const n = s.gears = C.gears, v1 = d.topSpeed * (n > 5 ? 0.24 : n > 4 ? 0.28 : 0.33), last = d.topSpeed * 1.06
-  s.red = C.red * (d.class === 'bike' && m < 130 ? 0.8 : 1); s.idle = C.red < 3000 ? 550 : C.red > 9000 ? 1300 : 850; s.shift = C.shift
-  s.top = Array.from({ length: n }, (_, i) => v1 * Math.pow(last / v1, i / (n - 1)))
+  const n = s.gears = d.gears || C.gears, last = d.topSpeed * 1.06, v1 = n > 1 ? d.topSpeed * ([0.6, 0.42, 0.33, 0.28][n - 2] || 0.24) : last
+  s.red = C.red * (d.class === 'bike' && m < 130 ? 0.8 : 1); s.idle = s.electric ? 0 : C.red < 3000 ? 550 : C.red > 9000 ? 1300 : 850; s.shift = C.shift
+  s.top = Array.from({ length: n }, (_, i) => v1 * Math.pow(last / v1, i / Math.max(1, n - 1)))
   s.ratio = s.top.map(v => s.red * Math.PI / 30 * s.r / v)
   s.back = s.ratio[0] * 0.95
   s.driven = s.feet.map(f => s.drive === 'all' || (f[2] > z0) === (s.drive === 'front'))
@@ -92,7 +96,7 @@ function make(d) {
 }
 
 function drag(s, vm) {
-  const g = s.gears - 1, f = s.torque * torqueAt(vm / s.top[g]) * s.ratio[g] / s.r
+  const g = s.gears - 1, f = s.torque * torqueAt(vm / s.top[g], s.electric) * s.ratio[g] / s.r
   s.drag = Math.min(s.most, Math.max(0.12, (f - 0.013 * s.mass * GRAVITY) / (vm * vm)))
 }
 // share of the weight on the driven wheels
@@ -104,8 +108,8 @@ export function sprint(s, to) {
   const part = share(s)
   let a = 0
   while (v < to && t < 60) {
-    const x = Math.max(v / s.top[g], g ? 0 : 0.42)
-    let f = cut > 0 ? 0 : s.torque * torqueAt(x) * s.ratio[g] / s.r
+    const x = Math.max(v / s.top[g], g || s.electric ? 0 : 0.42)
+    let f = cut > 0 ? 0 : s.torque * torqueAt(x, s.electric) * s.ratio[g] / s.r
     const shift = a * s.com / s.wheelBase / GRAVITY * (s.drive === 'all' ? 0 : s.drive === 'front' ? -1 : 1)
     f = Math.min(f, s.mu * (s.drive === 'front' ? 1 : s.rear) * s.mass * GRAVITY * Math.max(0.1, part + shift))
     a = (f - s.drag * v * v) / s.mass - 0.013 * GRAVITY
