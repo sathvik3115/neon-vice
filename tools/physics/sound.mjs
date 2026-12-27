@@ -26,7 +26,9 @@ if (want('takes')) {
   head('Every sound and its takes')
   let bad = [], same = [], few = [], cutoff = [], seams = [], slow = 0
   for (const [id, d] of Object.entries(MATTER)) {
-    const a = performance.now(), T = takes(id); slow = Math.max(slow, (performance.now() - a) / d.n)
+    // the quickest of three: how long it takes, not how busy the machine is
+    let quick = 1e9; for (let i = 0; i < 3; i++) { const a = performance.now(); drawPad(id, seedOf(id, i), d.rate); quick = Math.min(quick, performance.now() - a) }
+    slow = Math.max(slow, quick); const T = takes(id)
     if (T.some((x) => x.some((v) => !Number.isFinite(v)) || rms(x) < 0.002)) bad.push(id)
     if (d.loop) { let worst = 0; const x = T[0]; for (let i = 1; i < x.length; i++) worst = Math.max(worst, Math.abs(x[i] - x[i - 1])); if (Math.abs(x[0] - x[x.length - 1]) > worst + 0.002) seams.push(id); continue }
     if (slim(d).n < 4) few.push(id)
