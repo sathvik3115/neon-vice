@@ -1,7 +1,8 @@
 // A car, lorry, bus or motorcycle as a real body: wheels on springs, tyres that hold until they slide, an engine with gears.
 // It knows nothing about the game. Local axes: +Z forward, +X left, +Y up; the body's place is its centre of mass.
 //   const car = new Car(specOf(def)); car.put(x, y, z, yaw); solver.cars.push(car.body); solver.region is given by the solver
-// Controls: car.ctl = { throttle -1..1, steer -1..1 (left), handbrake }. Condition: car.act (damage), car.wet, car.power.
+// Controls: car.ctl = { throttle -1..1, steer -1..1 (left), handbrake }. Condition: car.act (what the damage means for
+// driving: Injury.drive in injury.js), car.wet, car.power.
 import { Body } from './body.js'
 import { GRAVITY } from './clock.js'
 import { tyreGrip, tyreRoll } from './materials.js'
@@ -10,14 +11,15 @@ import { torqueAt } from './specs.js'
 const UPPER = 0.45               // the ray of a wheel starts this far above its resting place
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const FREE = { throttle: 0, steer: 0, handbrake: false }
-const HEAL = { grip: 1, spring: 1, drag: 0, toe: 0 }
+const ONE = [1, 1, 1, 1], NONE = [0, 0, 0, 0]
+const WHOLE = { power: 1, topGear: 99, gearLoss: 0, pull: 0, play: 0, lock: 1, drag: 0, grip: ONE, brake: ONE, spring: ONE, damp: ONE, sag: NONE, toe: NONE, wobble: NONE, off: NONE }
 
 // steering angle at the front wheels, radians: at speed no more than the tyres can use
 export function lockOf(s, v) { const q = Math.max(4, Math.abs(v)); return Math.min(s.bike ? 0.55 : 0.61, s.wheelBase * s.mu * GRAVITY * 0.92 / (q * q) + s.peak * 0.62) }
 
 class Wheel {
   constructor(at, i, spec) {
-    this.x = at[0]; this.z = at[2]; this.i = i; this.front = i < spec.n / 2; this.driven = spec.driven[i]
+    this.x = at[0]; this.z = at[2]; this.i = i; this.d = spec.n === 2 ? i * 2 : i; this.front = i < spec.n / 2; this.driven = spec.driven[i]
     this.load = 0; this.travel = 0; this.contact = false; this.slipLong = 0; this.slipLat = 0; this.surf = 1; this.spin = 0; this.turn = 0
     this.c = spec.sag; this.nx = 0; this.ny = 1; this.nz = 0; this.px = this.py = this.pz = 0; this.angle = 0; this.rub = 0
     this.fx = this.fy = 0
@@ -33,12 +35,13 @@ export class Car {
     b.asleep = false; b.wheels = this
     b.drive = (h) => this.step(h)
     this.wheels = spec.feet.map((f, i) => new Wheel(f, i, spec))
-    this.ctl = FREE; this.act = null; this.wet = 0; this.power = 1; this.dead = false
+    this.ctl = FREE; this.act = WHOLE; this.wet = 0; this.power = 1; this.dead = false
     this.inner = 4
     this.steer = 0; this.gear = 1; this.rpm = spec.idle; this.shift = 0; this.hold = 0
     this.speed = 0; this.side = 0; this.beta = 0; this.on = 0; this.burn = 0; this.air = 0; this.brake = false; this.throttle = 0; this.sink = 0
     this.ax = this.ay = 0; this.still = 0; this.drift = 0
-    this.lean = 0; this.leanTo = 0; this.balance = spec.bike; this.ridden = false       // motorcycles
+    this.push = 0; this.pushWay = 0; this.hill = 0
+    this.lean = this.leanTo = 0; this.ridden = false; this.fallen = false; this.nose = this.tail = 1       // motorcycles
     this.floor = -3; this.sea = 0
   }
 
@@ -74,10 +77,11 @@ export class Car {
     const ux = R[1], uy = R[4], uz = R[7], r = s.r, reach = UPPER + r + s.droop
     this.on = 0
     for (const w of this.wheels) {
+      const off = this.act.off[w.d], rr = off ? r * 0.55 : r        // a hub without its wheel hangs lower
       const lx = w.x, ly = r + UPPER - s.com, lz = w.z - s.comZ
       const ox = b.x + R[0] * lx + R[1] * ly + R[2] * lz, oy = b.y + R[3] * lx + R[4] * ly + R[5] * lz, oz = b.z + R[6] * lx + R[7] * ly + R[8] * lz
       const sa = Math.sin(w.angle), ca = Math.cos(w.angle), fx = R[0] * sa + R[2] * ca, fy = R[3] * sa + R[5] * ca, fz = R[6] * sa + R[8] * ca
-      let best = UPPER + s.droop, hit = -1, bn = 0, off = 0
+      let best = UPPER + s.droop, hit = -1, bn = 0, along = 0
       if (T) for (let i = 0, e = b.nt * 12; i < e; i += 12) {
         // quick no: the wheel is not above or beside this triangle at all
         const x0 = T[i], x1 = T[i + 3], x2 = T[i + 6], z0 = T[i + 2], z1 = T[i + 5], z2 = T[i + 8], pad = r + Math.abs(ux) * reach, paz = r + Math.abs(uz) * reach
@@ -89,9 +93,9 @@ export class Car {
           const d = k * r * 0.62, px = ox + fx * d, py = oy + fy * d, pz = oz + fz * d
           const t = ((px - x0) * nx + (py - T[i + 1]) * ny + (pz - z0) * nz) / dn
           if (t < 0 || t > reach + 0.05) continue
-          const c = t - (k ? r * 0.785 : r)
+          const c = t - (k ? rr * 0.785 : rr)
           if (c >= best || !within(T, i, px - ux * t, py - uy * t, pz - uz * t)) continue
-          best = c; hit = i; bn = dn; off = d
+          best = c; hit = i; bn = dn; along = d
         }
       }
       w.contact = hit >= 0
@@ -99,11 +103,11 @@ export class Car {
       this.on++
       const g = bn < 0 ? -1 : 1
       w.nx = T[hit + 9] * g; w.ny = T[hit + 10] * g; w.nz = T[hit + 11] * g
-      w.c = s.sag + UPPER - best
+      w.c = s.sag + UPPER - best - this.act.sag[w.d]
       w.surf = b.ts ? b.ts[hit / 12] : 1
       // where the tyre meets the ground, from the centre of mass
-      const l = best + r * 0.98
-      w.px = ox - ux * l + fx * off * 0.5 - b.x; w.py = oy - uy * l + fy * off * 0.5 - b.y; w.pz = oz - uz * l + fz * off * 0.5 - b.z
+      const l = best + rr * 0.98
+      w.px = ox - ux * l + fx * along * 0.5 - b.x; w.py = oy - uy * l + fy * along * 0.5 - b.y; w.pz = oz - uz * l + fz * along * 0.5 - b.z
     }
   }
 
@@ -119,10 +123,13 @@ export class Car {
     this.beta = fast > 3 ? Math.atan2(vs, Math.abs(vf)) : 0
 
     // steering: heavy cars answer more slowly; a sliding tail is caught a little
-    const want = clamp((c.steer || 0) + (act?.pull || 0) * 0.35 * Math.min(1, fast / 9), -1, 1), light = clamp((2300 - m) / 1300, m > 3000 ? -0.5 : 0, 1)
+    let ask0 = c.steer || 0
+    if (act.play) { const q = act.play * 0.22; ask0 = Math.abs(ask0) < q ? 0 : ask0 - Math.sign(ask0) * q }      // worn steering answers late
+    const want = clamp(ask0 + act.pull * 0.35 * Math.min(1, fast / 9), -1, 1), light = clamp((2300 - m) / 1300, m > 3000 ? -0.5 : 0, 1)
     this.steer += (want - this.steer) * Math.min(1, H * (Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0 ? 9 : 5 + light * 2.5))
-    let angle = this.steer * lockOf(s, vf) * (act?.lock ?? 1)
+    let angle = this.steer * lockOf(s, vf) * act.lock
     if (!s.bike && vf > 5) angle = clamp(angle + this.beta * (c.handbrake ? 0.25 : 0.45) * Math.min(1, (vf - 5) / 6), -0.61, 0.61)
+    if (s.bike) angle = this._ride(H, vf, want)
     this.angle = angle
 
     // engine and gears
@@ -144,30 +151,32 @@ export class Car {
     if (this.shift <= 0 && G) {
       const x = rev / redW, lim = g < 0 ? s.vmax * 0.3 : s.vmax
       const cut = clamp((lim * 1.02 - Math.abs(vf)) / (lim * 0.03), 0, 1)
-      torque = s.torque * torqueAt(x) * this.throttle * G * dir * cut
+      torque = s.torque * (1 - act.gearLoss * 0.6) * torqueAt(x) * this.throttle * G * dir * cut
       if (!slipClutch && Math.abs(spin) > 0.5) torque -= Math.sign(spin) * s.torque * 0.16 * x * G * (1 - gas) * (this.power > 0 || this.dead ? 1 : 0.6)
     }
     const revs = Math.max(s.idle, rev * 30 / Math.PI)
     this.rpm += ((this.shift > 0 ? Math.max(s.idle, this.rpm * 0.8) : this.on ? revs : Math.max(revs, s.idle + gas * (s.red - s.idle))) * (this.power > 0 ? 1 : 0) - this.rpm) * Math.min(1, H * 14)
 
     // brakes: all four about as strong as the tyres, harder in front; the handbrake holds the rear wheels
-    const stop = brake * s.mu * 1.25 * m * GRAVITY * s.r * s.stop * (act?.brake ?? 1)
+    const stop = brake * s.mu * 1.25 * m * GRAVITY * s.r * s.stop
     const ix = I[0], ixy = I[1], ixz = I[2], iy = I[3], iyz = I[4], iz = I[5]
     let burn = 0, weight = 0
+    // a tyre that leans pushes to that side by itself: this is how a motorcycle turns
+    const camber = s.bike && !this.fallen && fast > 4 ? clamp(Math.tan(clamp(-this.lean, -1.1, 1.1)) / s.mu / 1.32, -1, 1) * Math.min(1, (fast - 4) / 3) : 0
     const wheels = this.wheels, nw = wheels.length
-    for (const w of wheels) { w.angle = (w.front ? angle : 0) + (act?.wheels?.[w.i]?.toe || 0); w.sl = 0; w.st = 0 }
+    for (const w of wheels) { w.angle = (w.front ? angle : 0) + act.toe[w.d]; if (act.wobble[w.d]) { w.turn += w.spin * H; w.angle += act.wobble[w.d] * Math.sin(w.turn) } w.sl = 0; w.st = 0 }
 
     for (let k = 0; k < n; k++) {
       V[1] -= GRAVITY * h
       // springs: the load of every wheel first, anti-roll bars between left and right
       for (const w of wheels) {
         if (!w.contact) { w.load = 0; continue }
-        const A = act?.wheels?.[w.i] || HEAL, un = ux * w.nx + uy * w.ny + uz * w.nz
+        const un = ux * w.nx + uy * w.ny + uz * w.nz
         const vx = V[0] + V[4] * w.pz - V[5] * w.py, vy = V[1] + V[5] * w.px - V[3] * w.pz, vz = V[2] + V[3] * w.py - V[4] * w.px
         const dc = -(vx * w.nx + vy * w.ny + vz * w.nz) / Math.max(0.35, un)
         w.c += dc * h
-        const K = s.k[w.i] * (A.spring ?? 1), over = w.c - s.sag - s.bump
-        let N = K * w.c + s.c[w.i] * dc * (dc > 0 ? 0.85 : 1.15)
+        const K = s.k[w.i] * act.spring[w.d], dm = s.c[w.i] * act.damp[w.d], over = w.c - s.sag - s.bump
+        let N = K * w.c + dm * dc * (dc > 0 ? 0.85 : 1.15)
         if (over > 0) N += K * 7 * over + (dc > 0 ? s.c[w.i] * dc * 1.5 : 0)
         w.N = N
       }
@@ -182,9 +191,9 @@ export class Car {
       const V0 = V[0], V1 = V[1], V2 = V[2], V3 = V[3], V4 = V[4], V5 = V[5]
       let a0 = 0, a1 = 0, a2 = 0, a3 = 0, a4 = 0, a5 = 0
       for (const w of wheels) {
-        const A = act?.wheels?.[w.i] || HEAL, r = s.r
+        const r = s.r, wd = w.d
         const T = w.driven ? torque / s.nd + (s.nd > 1 ? (turn - w.spin) * s.torque * (s.help < 0.4 ? 0.5 : 0.25) : 0) : 0
-        let B = brake ? stop * (s.load[w.i] / (m * GRAVITY)) * (w.front ? 1.15 : 0.85) : 0
+        let B = brake ? stop * (s.load[w.i] / (m * GRAVITY)) * (w.front ? 1.15 : 0.85) * act.brake[wd] * (w.front ? this.nose : 1) : 0
         const inertia = s.wheelI + (w.driven && G ? s.flyI * G * G / s.nd : 0)
         const N = w.contact ? clamp(w.N, 0, s.load[w.i] * 7) : 0
         w.load = N
@@ -206,21 +215,21 @@ export class Car {
         const vx = V0 + V4 * pz - V5 * py, vy = V1 + V5 * px - V3 * pz, vz = V2 + V3 * py - V4 * px
         const along = vx * tx + vy * ty + vz * tz, side = vx * lx + vy * ly + vz * lz
         // grip falls a little under a heavy load
-        const mu = s.mu * tyreGrip(w.surf, this.wet) * (A.grip ?? 1) * (1.06 - 0.06 * Math.min(3, N / s.load[w.i])) * (w.front ? 1 - 0.05 * s.help : 1 + 0.06 * s.help), most = mu * N
+        const mu = s.mu * tyreGrip(w.surf, this.wet) * act.grip[wd] * (1.06 - 0.06 * Math.min(3, N / s.load[w.i])) * (w.front ? 1 - 0.05 * s.help : 1 + 0.06 * s.help), most = mu * N
         const mw = m * N / Math.max(N, weight)
         const hb = hand && !w.front
         let Fx = 0, Fy = 0
         const calm = Math.abs(along) < 1.2 && Math.abs(side) < 0.8 && Math.abs(w.spin * r) < 2.5
         if (calm && !T) {
           // standing or nearly so: rubber holds like a hand, up to what it can
-          const hold = hb ? 1e9 : (B + (tyreRoll(w.surf) + (A.drag || 0)) * N * r) / r, need = -(along + -GRAVITY * ty * h) * mw * 0.7 / h
+          const hold = hb ? 1e9 : (B + (tyreRoll(w.surf) + act.drag * 0.12) * N * r) / r, need = -(along + -GRAVITY * ty * h) * mw * 0.7 / h
           Fx = clamp(need, -hold, hold)
           Fy = -(side - GRAVITY * ly * h) * mw * 0.7 / h
           const q = Math.hypot(Fx, Fy); if (q > most) { Fx *= most / q; Fy *= most / q }
           w.spin = hb || B > most * r * 0.3 ? 0 : along / r
           w.sl = 0; w.st = side
         } else {
-          const ref = Math.max(Math.abs(along), 3), a = side / ref / s.peak, slope = most * 1.5 / 0.1 * r / ref
+          const ref = Math.max(Math.abs(along), 3), a = side / ref / s.peak - camber, slope = most * 1.5 / 0.1 * r / ref
           const kap = (w.spin * r - along) / ref, q0 = kap / 0.1, rho = Math.hypot(a, q0)
           const gain = rho < 1 ? 1.5 - 0.5 * rho * rho : (1 - s.fall * (1 - Math.exp((1 - rho) * 0.9))) / rho
           Fx = most * gain * q0; Fy = -most * gain * a
@@ -228,6 +237,7 @@ export class Car {
           const room = Math.sqrt(Math.max(0.05, 1 - Math.min(1, Math.abs(a)) ** 2 * (0.7 + 0.28 * s.help)))
           let D = T
           if (w.driven && T * (along + 0.01) >= 0 && s.help >= 0.4 && !hand) { const lim = most * r * room * (1.32 - 0.36 * s.help); if (Math.abs(D) > lim) D = Math.sign(D) * lim }
+          if (s.bike) D *= this.tail
           if (B && s.abs && !hb) B = Math.min(B, most * r * room * 0.97)
           if (hb) B = 1e9
           const stiff = rho < 1.6 ? slope : slope * 0.15, eff = inertia + h * stiff * r
@@ -237,9 +247,9 @@ export class Car {
           sp = Math.abs(sp) <= bl ? 0 : sp - Math.sign(sp) * bl
           Fx += stiff * (sp - w.spin)
           w.spin = sp
-          Fx -= Math.sign(along) * Math.min(Math.abs(along) * mw / h, (tyreRoll(w.surf) + (A.drag || 0)) * N)
+          Fx -= Math.sign(along) * Math.min(Math.abs(along) * mw / h, (tyreRoll(w.surf) + act.drag * 0.12) * N)
           // never more sideways than it takes to stop the slide in this instant
-          const cap = Math.abs(side) * mw * 0.8 / h
+          const cap = camber ? 1e9 : Math.abs(side) * mw * 0.8 / h
           Fy = clamp(Fy, -cap, cap)
           const q = Math.hypot(Fx, Fy); if (q > most) { Fx *= most / q; Fy *= most / q }
           w.sl = (w.spin * r - along) / ref; w.st = side
@@ -268,8 +278,7 @@ export class Car {
       slide = Math.max(slide, Math.abs(w.slipLat))
     }
     this.burn += (burn - this.burn) * Math.min(1, H * 10); this.slide = slide
-    if (s.bike) this._ride(H, c)
-    else if (this.on >= 3 && up && !hand && s.help) {
+    if (!s.bike && this.on >= 3 && up && !hand && s.help) {
       // the helping hand: turning faster than the tyres can follow is slowed, never pushed. Weak in cars made for sliding
       const q = Math.max(4, Math.abs(vf)), can = s.mu * GRAVITY * 0.95 / q, ask = clamp(vf / s.wheelBase * Math.tan(this.steer * lockOf(s, vf)), -can, can), yr = V[3] * ux + V[4] * uy + V[5] * uz
       const slip = Math.abs(this.beta) - (0.05 + (1 - s.help) * 0.22)
@@ -279,6 +288,7 @@ export class Car {
     if (!this.on) { const k = 1 - 0.25 * H; V[3] *= k; V[4] *= k; V[5] *= k }
     const kk = Math.min(1, H * 12)
     this.ax += (((V[0] - vx0) * fx + (V[2] - vz0) * fz) / H - this.ax) * kk; this.ay += (((V[0] - vx0) * R[0] + (V[2] - vz0) * R[6]) / H - this.ay) * kk
+    if (this.push > 0) this.upright(H)
     this._water(H)
   }
 
@@ -291,12 +301,54 @@ export class Car {
     if (this.gear < 0) { if (gas > 0 || vf > 0.5) { this.gear = 1; this.shift = s.shift * 0.5 } return }
     if (!this.gear) this.gear = 1
     const g = this.gear, x = v / s.top[g - 1]
-    if (g > (this.act?.gears < 0.5 ? 2 : s.gears - 1)) { if (g > s.gears) this.gear = s.gears } else if (x > 0.52 + 0.42 * gas && this.hold <= 0 && this.on && this.burn < 0.5) { this.gear++; this.shift = s.shift; this.hold = 0.5; return }
+    if (g > (Math.min(this.act.topGear, s.gears) - 1)) { if (g > s.gears) this.gear = s.gears } else if (x > 0.52 + 0.42 * gas && this.hold <= 0 && this.on && this.burn < 0.5) { this.gear++; this.shift = s.shift; this.hold = 0.5; return }
     if (g > 1 && this.hold <= 0 && v < s.top[g - 2] * (0.36 + 0.42 * gas)) { this.gear--; this.shift = s.shift * 0.7; this.hold = 0.35 }
   }
 
-  // a motorcycle is held up by its rider: lean follows the bend
-  _ride(h, c) {}
+  // A motorcycle is held up by its rider (or its stand): the body leans into the bend and the front wheel follows the lean.
+  // `lean` is positive to the right, as the game has it. Returns the angle of the front wheel.
+  _ride(h, vf, steer) {
+    const s = this.spec, b = this.body, V = b.V, R = b.R, fx = R[2], fy = R[5], fz = R[8]
+    this.lean = Math.asin(clamp(R[3], -1, 1))
+    this.nose = this.tail = 1
+    if (this.fallen) return 0
+    const q = Math.max(3, Math.abs(vf)), low = clamp((Math.abs(vf) - 2.5) / 4, 0, 1), most = s.mu * GRAVITY * (0.78 - 0.25 * this.wet)
+    const ay = steer * Math.min(most, q * q * Math.tan(lockOf(s, vf)) / s.wheelBase) * low
+    const to = this.ridden || Math.abs(vf) > 1.5 ? -Math.atan(ay / GRAVITY) : -0.2
+    const wf = V[3] * fx + V[4] * fy + V[5] * fz, grip = this.on ? 1 : 0.35
+    this.leanTo += clamp(to - this.leanTo, -3.2 * h, 3.2 * h)
+    const f = ((this.leanTo - this.lean) * 62 - wf * 14) * h * grip
+    V[3] += fx * f; V[4] += fy * f; V[5] += fz * f
+    // two wheels in line follow each other: the nose comes round with the lean and swings back into the way it goes
+    const tl = Math.tan(clamp(-this.lean, -1.1, 1.1)) * GRAVITY / q * low * (vf < 0 ? -1 : 1), yr = V[3] * R[1] + V[4] * R[4] + V[5] * R[7]
+    if (this.on) { const g = (tl + (this.beta - clamp(this.beta, -0.07, 0.07)) * 5 * low - yr) * Math.min(1, h * 9) * low; V[3] += R[1] * g; V[4] += R[4] * g; V[5] += R[7] * g }
+    // front wheel up or rear wheel up: the rider closes the throttle, lets the brake go, and leans against it
+    const pitch = Math.asin(clamp(fy, -1, 1)) - this._hill()
+    if (this.on) {
+      this.tail = clamp(1 - (pitch - 0.2) / 0.22, 0, 1); this.nose = clamp(1 + (pitch + 0.03) / 0.09, 0, 1)
+      const wp = V[3] * R[0] + V[4] * R[3] + V[5] * R[6], g = (Math.max(0, pitch - 0.3) * 40 + Math.min(0, pitch + 0.1) * 40 - wp * 2.5) * h
+      V[3] += R[0] * g; V[4] += R[3] * g; V[5] += R[6] * g
+    }
+    return steer * lockOf(s, vf) * (1 - low) + clamp(Math.atan(s.wheelBase * GRAVITY * Math.tan(-this.lean) / (q * q)), -0.5, 0.5) * low * (vf < 0 ? -1 : 1)
+  }
+  // slope of the road under the wheels, along the way we point
+  _hill() {
+    let n = 0, a = 0
+    const R = this.body.R
+    for (const w of this.wheels) if (w.contact) { const fx = R[2], fz = R[8], l = Math.hypot(fx, fz) || 1; a -= Math.atan((w.nx * fx + w.nz * fz) / l / Math.max(0.2, w.ny)); n++ }
+    return n ? a / n : this.hill * 0.98 || 0
+  }
+
+  // pushed back onto its wheels by somebody: a heave, and the weight does the rest
+  upright(h) {
+    const V = this.body.V, R = this.body.R, up = R[4]
+    if ((this.push -= h) <= 0 || up > 0.93 && this.on >= 2) { this.push = 0; return }
+    // roll about its own length, the short way
+    const side = R[1] * R[8] - R[7] * R[2], way = Math.abs(side) < 0.05 ? this.pushWay ||= 1 : (this.pushWay = side > 0 ? 1 : -1)
+    const fl = Math.hypot(R[2], R[8]) || 1, ax = R[2] / fl, az = R[8] / fl, w = V[3] * ax + V[5] * az, want = way * (up > 0.5 ? 1.1 : 2.6), k = Math.min(1, h * 9)
+    V[3] += ax * (want - w) * k; V[5] += az * (want - w) * k; V[4] *= 1 - k * 0.3
+    if (up < 0.35) V[1] += (0.9 - V[1]) * k
+  }
 
   _water(h) {
     const b = this.body, V = b.V, deep = clamp((this.sea + 0.05 - (b.gy - b.ay)) / (2 * b.ay), 0, 1)

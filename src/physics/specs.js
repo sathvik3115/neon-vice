@@ -41,17 +41,18 @@ export function specOf(def) {
 }
 
 function make(d) {
-  const kind = classOf(d), C = CLASS[kind], m = d.mass, w = d.wheels || {}, bike = kind === 'bike' && !w.fl
-  const s = { kind, bike, mass: m, r: d.wheelRadius || 0.4, wheelBase: d.wheelBase || 2.6, drive: DRIVE[d.id] || C.drive, help: C.help, abs: C.abs !== false, peak: C.peak, fall: C.fall, stop: d.stop || 1 }
+  const kind = classOf(d), C = CLASS[kind], m = d.mass, w = d.wheels || {}, quad = kind === 'bike' && (d.quad || d.id === 'quad'), bike = kind === 'bike' && !quad && !w.fl
+  const s = { kind, bike, quad, mass: m, r: d.wheelRadius || 0.4, wheelBase: d.wheelBase || 2.6, drive: DRIVE[d.id] || C.drive, help: C.help, abs: C.abs !== false, peak: C.peak, fall: C.fall, stop: d.stop || 1 }
   const W = d.bodyWidth || d.width, H = d.height, L = d.length
   // tall bodies carry their weight higher, but never beyond what still stands on its wheels
-  s.com = kind === 'truck' || kind === 'bus' ? Math.min(1.3, Math.max(0.95, H * 0.35)) : Math.min(H * 0.46, C.com * (kind === 'classic' && H > 1.9 ? 1.35 : 1))
+  s.com = quad ? 0.44 : kind === 'truck' || kind === 'bus' ? Math.min(1.3, Math.max(0.95, H * 0.35)) : Math.min(H * 0.46, C.com * (kind === 'classic' && H > 1.9 ? 1.35 : 1))
   s.roll = bike ? 0 : s.com * 0.38
   const z0 = w.fl ? (w.fl[2] + w.rl[2]) / 2 : w.f ? (w.f[2] + w.r[2]) / 2 : 0
   s.comZ = z0 + (C.front - 0.5) * s.wheelBase
-  s.feet = w.fl ? [w.fl, w.fr, w.rl, w.rr] : w.f ? [[0, 0, w.f[2]], [0, 0, w.r[2]]] : d.feet
+  const qx = W / 2 - 0.16
+  s.feet = quad && w.f ? [[qx, 0, w.f[2]], [-qx, 0, w.f[2]], [qx, 0, w.r[2]], [-qx, 0, w.r[2]]] : w.fl ? [w.fl, w.fr, w.rl, w.rr] : w.f ? [[0, 0, w.f[2]], [0, 0, w.r[2]]] : d.feet
   s.n = s.feet.length
-  s.track = d.track || 0
+  s.track = quad ? qx * 2 : d.track || 0
   s.inertia = bike ? [m * (L * L * 0.7 + 1) / 12, m * (L * L * 0.7) / 12, m * 0.11] : [m * (L * L * 0.85 + H * H) / 12, m * (L * L * 0.85 + W * W) / 12, m * (W * W + H * H) / 11]
 
   // springs by the load of each corner
@@ -72,8 +73,8 @@ function make(d) {
   s.back = s.ratio[0] * 0.95
   s.driven = s.feet.map(f => s.drive === 'all' || (f[2] > z0) === (s.drive === 'front'))
   s.nd = s.driven.filter(Boolean).length
-  s.wheelI = 0.5 * (bike ? 11 : d.heavy ? 70 : 19) * s.r * s.r
-  s.flyI = bike ? 0.006 : d.heavy ? 0.5 : 0.045
+  s.wheelI = 0.5 * (bike || quad ? 11 : d.heavy ? 70 : 19) * s.r * s.r
+  s.flyI = bike || quad ? 0.003 : d.heavy ? 0.5 : 0.045
 
   // torque and drag: a short run in one dimension, repeated until it fits
   const a0 = d.accel || 5, vm = d.topSpeed || 40, to = Math.min(27.8, vm * 0.75)
@@ -123,7 +124,7 @@ function hull(s, d, W, H, L) {
     const r = 0.13, x = Math.max(0.12, W / 2 - r - 0.08)
     for (const z of [L / 2 - 0.3, -L / 2 + 0.3]) add(0, low + r, z, r)
     for (const q of [x, -x]) add(q, Math.min(H, 1.05) - r, L * 0.16, r)
-    for (const q of [0.2, -0.2]) add(q, 0.34, -L * 0.06, r)
+    for (const q of [0.13, -0.13]) add(q, 0.42, -L * 0.06, 0.1)
     add(0, Math.min(H, 1) - r - 0.12, -L * 0.3, r)
     s.hull = { balls: B, bars: [0, 1] }
   } else {
