@@ -30,12 +30,16 @@ export function struck(mass, halfWidth, halfLen, x, z, vx, vz, px = 0, pz = 0, o
 // health lost for a change of speed: nothing for a shove, a pedestrian seldom survives 14 m/s (50 km/h)
 export const harm = (dv, tough = false) => (tough ? clamp((dv - 3) * 3.2, 0, 70) : dv < FALL ? 0 : clamp(dv * 6, 0, 140))
 
+// how wide a vehicle is for somebody on foot: an aeroplane is its fuselage, one walks under the wings
+export const girth = (v) => (v.kind === 'plane' ? v.def.bodyWidth || 1.3 : v.def.width)
+
 // Vehicles as the ragdoll wants them: fill(out) with a box for everything within `reach` of the point.
 const FLAT = /van|truck|bus|heavy|lorry|machine|works/
 const pool = []
 export function boxes(list, x, y, z, reach, out) {
   for (const v of list) {
-    const d = v.def, len = d.length / 2, dx = v.pos.x - x, dy = v.pos.y - y, dz = v.pos.z - z, far = len + reach
+    // of an aeroplane the fuselage only: the wings are above the head or at the knee, never a wall eleven metres wide
+    const d = v.def, plane = v.kind === 'plane', len = d.length / 2, dx = v.pos.x - x, dy = v.pos.y - y, dz = v.pos.z - z, far = len + reach
     if (dx * dx + dz * dz > far * far || Math.abs(dy) > 6 || v.kind === 'boat' || v.kind === 'heli') continue
     const b = (pool[out.length] ??= { m: new Float64Array(9), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, w: 0, len: 0, low: 0, high: 0, top: 0, nose: 0, cab: null, c: [0, 0] })
     const q = v.quat, a = q.x, e = q.y, c = q.z, w = q.w, m = b.m
@@ -44,8 +48,8 @@ export function boxes(list, x, y, z, reach, out) {
     m[3] = 2 * (a * e - c * w); m[4] = 1 - 2 * (a * a + c * c); m[5] = 2 * (e * c + a * w)
     m[6] = 2 * (a * c + e * w); m[7] = 2 * (e * c - a * w); m[8] = 1 - 2 * (a * a + e * e)
     b.v = v; b.x = v.pos.x; b.y = v.pos.y; b.z = v.pos.z; b.vx = v.vel.x; b.vy = v.vel.y; b.vz = v.vel.z
-    const flat = v.kind === 'bike' || d.height > 2.35 || FLAT.test(d.class || d.type || '')
-    b.w = (d.bodyWidth || d.width) / 2; b.len = len; b.low = v.kind === 'bike' ? 0.1 : 0.2; b.top = d.height; b.high = flat ? d.height * (v.kind === 'bike' ? 0.75 : 1) : d.height * 0.57
+    const flat = v.kind === 'bike' || plane || d.height > 2.35 || FLAT.test(d.class || d.type || '')
+    b.w = (d.bodyWidth || (plane ? 1.3 : d.width)) / 2; b.len = len; b.low = v.kind === 'bike' ? 0.1 : plane ? 0.55 : 0.2; b.top = d.height; b.high = flat ? d.height * (v.kind === 'bike' ? 0.75 : plane ? 0.7 : 1) : d.height * 0.57
     b.nose = flat ? 0 : d.height * 0.45
     if (flat) b.cab = null; else { b.cab = b.c; b.c[0] = -len * 0.62; b.c[1] = len * 0.32 }
     out.push(b)

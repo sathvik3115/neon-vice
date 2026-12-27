@@ -22,7 +22,7 @@ import { Wanted } from './Wanted.js'
 import { WEAPONS, rayCapsule, rayBox } from './Weapons.js'
 import { createMission, MISSIONS, MODES } from './Missions.js'
 import { hashSeed } from '../chars/looks.js'
-import { struck, harm, PERSON } from '../physics/people.js'
+import { struck, harm, girth, PERSON } from '../physics/people.js'
 import { contacts } from '../physics/contacts.js'
 import { ofSurface } from '../physics/materials.js'
 import { BASES, fetchAsset } from '../core/assets.js'
@@ -555,7 +555,7 @@ export class Game {
   _blow(v, t, l) {
     _q.copy(v.quat).invert()
     _c.copy(v.vel).applyQuaternion(_q); _b.copy(t === this.player ? this.local.body.vel : t.vel).applyQuaternion(_q)
-    const r = struck(v.def.mass || 1400, v.def.width / 2, v.halfLen, l.x, l.z, _c.x, _c.z, _b.x, _b.z)
+    const r = struck(v.def.mass || 1400, girth(v) / 2, v.halfLen, l.x, l.z, _c.x, _c.z, _b.x, _b.z)
     _d.set(r.x, 0, r.z).applyQuaternion(v.quat).setY(0).normalize()
     return r
   }
@@ -574,7 +574,7 @@ export class Game {
         const mine = v.owner === me || (v.owner === null && this.isHost), sp = v.vel.length()
         _a.set(t.pos.x, t.pos.y + 0.6, t.pos.z)
         const l = v.contains(_a, 0.32)
-        if (!l) continue
+        if (!l || Math.abs(l.x) > girth(v) / 2 + 0.32) continue
         // whoever simulates the car takes the health, the host lets residents fall whoever drives
         const blow = (mine || this.isHost && !t.isPlayer) && sp > 1 && (t !== this.player || v.driver !== this.player) && !(t.hitByCarT > this.time) ? this._blow(v, t, l) : null
         if (blow?.degree) {
@@ -594,7 +594,7 @@ export class Game {
         if ((t === this.player || (this.isHost && !t.isPlayer)) && !t.vis.ragdollActive) {
           // push out sideways
           const side = l.x >= 0 ? 1 : -1
-          const out = (v.def.width / 2 + 0.34 - Math.abs(l.x)) * side
+          const out = (girth(v) / 2 + 0.34 - Math.abs(l.x)) * side
           _b.set(out, 0, 0).applyQuaternion(v.quat)
           const tgt = t === this.player ? this.local.body.pos : t.pos
           tgt.x += _b.x; tgt.z += _b.z

@@ -582,4 +582,7 @@ A blow counts by the change of speed the person gets (`src/physics/people.js`): 
 | Jog from standing, and to a stop | 0.27 s, 0.24 s (worked out) | 0.33 s, 0.33 s |
 
 Cost: falling body 0.07 to 0.13 ms a frame, feet on the ground 0.013 ms a person (nearest 7, on low 3).
+Walking, `Mover._steer` in m/s2, before and now: setting off 17 and 13, stopping 19 and 14, above 5 m/s 11 and 10, aiming 26 and 24, from standstill or along a wall 17 and 14.
+An aeroplane is its fuselage for people: wings neither strike nor push (tested in the lab with the measures of the kestrelair; in the game only after the merge).
+`people.gone.mjs`: residents removed while their shaders are still being built. Before: 59 errors `isReady` in 93 builds, and 59 waits without end; now none (`people/Person.js`: materials go when the build has ended).
 Left as it was: who is knocked over by blows, thrown things and explosions (combat, props), and the riders' own throw (`throwRiders`).
