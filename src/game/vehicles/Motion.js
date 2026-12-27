@@ -4,7 +4,7 @@
 //   rail   led along the road graph, pushes but is not pushed until something touches it
 //   echo   worked out on another machine        sleep  stands still, solid             off  too far away to matter
 import * as THREE from 'three'
-import { Car, lockOf } from '../../physics/car.js'
+import { Car } from '../../physics/car.js'
 import { Body } from '../../physics/body.js'
 import { specOf } from '../../physics/specs.js'
 
@@ -137,4 +137,4 @@ export class Motion {
 
   dispose() { const P = this.game.physics; P.release(this.rb); P.solver.drop(this.rb); const i = P.sleepers.indexOf(this.rb); if (i >= 0) P.sleepers.splice(i, 1); this.rb.asleep = true }
 }
-export { NEAR, lockOf }
+export { NEAR }

@@ -1,7 +1,7 @@
 // One AI car. Normally it runs on rails: a point moves along its lane and the body follows, front and rear axle on the
 // path, which is cheap, smooth and exact. After a knock it is a normal car with tyres, steered back to its lane.
 import * as THREE from 'three'
-import { steerLock } from '../../game/Vehicles.js'
+import { steerLock } from '../../physics/car.js'
 import { addDriver, angry, flee, getOut, goBack } from './drivers.js'
 
 // metres from a player within which cars run on their own wheels

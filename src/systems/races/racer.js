@@ -30,13 +30,13 @@ export class Racer extends RoadDriver {
   }
 
   _bendSpeed(side) {
-    const p = this.pts, hold = side * 1.45 * this.skill
+    const p = this.pts, hold = side * 1.2 * this.skill
     let vm = this.done ? 12 : this.pace
     for (let i = this.i; i < p.length; i++) {
       const d = p[i].s - this.s
       if (d > 120) break
       const c = p[i].c || 0
-      if (c > 0.006) vm = Math.min(vm, Math.sqrt(hold / c + 19 * Math.max(0, d - 4)))
+      if (c > 0.006) vm = Math.min(vm, Math.sqrt(hold / c + 15 * Math.max(0, d - 4)))
     }
     return Math.max(6, vm)
   }

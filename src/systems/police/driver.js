@@ -2,7 +2,7 @@
 // Used by police cars, vans, trucks, ambulances and fire engines. `v.ai` points here, so traffic treats the car as one
 // of its own kind: the fields under "what traffic looks at" are read by src/systems/traffic/Agent.js.
 import * as THREE from 'three'
-import { steerLock } from '../../game/Vehicles.js'
+import { steerLock } from '../../physics/car.js'
 import { MASK } from '../../world/Nav.js'
 
 const NEAR = 105, FAR = 135
@@ -180,7 +180,7 @@ export class RoadDriver {
       const here = d < (this.far ? NEAR : FAR) && g.world.ready(v.pos.x, v.pos.z, 20)
       if (here === this.far) {
         this.far = !here
-        if (here) { this.shift = this.rx; v.rail = false; v.onWorld = true; v.vel.set(Math.sin(v.yaw) * v.speed, 0, Math.cos(v.yaw) * v.speed); v.grounded = true }
+        if (here) { this.shift = this.ease = this.rx; v.rail = false; v.onWorld = true; v.vel.set(Math.sin(v.yaw) * v.speed, 0, Math.cos(v.yaw) * v.speed); v.grounded = true }
         else { v.rail = true; this.pts = null; this.planT = 0 }
       }
       // a bump from another car takes any car off its rails
@@ -234,7 +234,7 @@ export class RoadDriver {
     let tx, tz, want
     if (this.mode === 'route') {
       this._project()
-      const left = this.end - this.s, look = clamp(5 + sp * 0.5, 6, 18)
+      const left = this.end - this.s, quick = clamp((sp - 9) / 8, 0, 1), look = clamp(5 + sp * 0.5, 6, 18) * quick + (3 + Math.max(0, sp) * 0.42 + v.def.wheelBase * 0.25) * (1 - quick)
       const a = this._at(Math.min(this.end, this.s + look), _o)
       tx = a.x; tz = a.z
       want = Math.min(this._bendSpeed(8 * v.def.grip * (1 - 0.3 * (this.game.weather?.wetness ?? 0)) + 1.5), Math.sqrt(Math.max(0, left - 1) * 11))
@@ -247,7 +247,10 @@ export class RoadDriver {
       if (a.brake && Math.hypot(tx - v.pos.x, tz - v.pos.z) < Math.max(4, sp * 0.7)) { c.handbrake = true; c.steer = 0.8; return c }
     }
     if ((this.lookT -= dt) <= 0) { this.lookT = 0.12; this._dodge(tx, tz) }
-    if (this.shift) { const d = Math.hypot(tx - v.pos.x, tz - v.pos.z) || 1; const nx = (tz - v.pos.z) / d, nz = -(tx - v.pos.x) / d; tx += nx * this.shift; tz += nz * this.shift }
+    // over to the other line as fast as a car can change lanes, not at once
+    const room = (1.8 + Math.max(0, sp) * 0.16) * dt
+    this.ease = (this.ease || 0) + clamp(this.shift - (this.ease || 0), -room, room)
+    if (this.ease) { const d = Math.hypot(tx - v.pos.x, tz - v.pos.z) || 1; const nx = (tz - v.pos.z) / d, nz = -(tx - v.pos.x) / d; tx += nx * this.ease; tz += nz * this.ease }
     if (this.slow) want = Math.min(want, this.slow)
     const err = wrap(Math.atan2(tx - v.pos.x, tz - v.pos.z) - v.yaw)
     if (this.revT > 0) {
@@ -258,7 +261,10 @@ export class RoadDriver {
     }
     if (Math.abs(err) > 2 && Math.abs(sp) < 7) { this.revT = 1.1; this.revS = clamp(-err * 2, -1, 1); return c }
     if (Math.abs(err) > 0.9) want = Math.min(want, 7.5)
-    c.steer = clamp(err / steerLock(v.def, sp) * 1.15, -1, 1)
+    // the arc that takes the rear axle to that point
+    const wb = v.def.wheelBase, rx = tx - v.pos.x + Math.sin(v.yaw) * wb / 2, rz = tz - v.pos.z + Math.cos(v.yaw) * wb / 2, bend = wrap(Math.atan2(rx, rz) - v.yaw)
+    const lock = steerLock(v.def, sp), fast = clamp((sp - 9) / 8, 0, 1)      // at speed the tyres need more than the arc says
+    c.steer = clamp((Math.atan2(2 * wb * Math.sin(clamp(bend, -1.4, 1.4)), Math.hypot(rx, rz)) * 1.05 * (1 - fast) + err * 1.15 * fast) / lock, -1, 1)
     c.throttle = clamp((want - sp) * 0.45, -1, 1)
     if (sp > want + 9) c.throttle = -1
     // going nowhere: back off and try another line
@@ -289,7 +295,7 @@ export class RoadDriver {
       things.push(dx * fz - dz * fx, half + 0.6, f)
     }
     if (!things.length) { this.shift = 0; return }
-    const y = this.mode === 'direct' ? 4.6 : 6.2
+    const y = v.speed > 16 ? 3.4 : this.mode === 'direct' ? 4.6 : 6.2
     let best = 0, bc = 1e9
     for (const o of [0, 2.6, -2.6, y, -y]) {
       let cost = Math.abs(o) * 0.6 + Math.abs(o - this.shift) * 0.35

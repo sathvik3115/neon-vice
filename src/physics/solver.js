@@ -234,7 +234,7 @@ export class Solver {
         if (!near(T, i, x, y, z)) continue
         const dx = x - _n[0], dy = y - _n[1], dz = z - _n[2], d = Math.hypot(dx, dy, dz)
         if (d > r + lead || d < 1e-4 || flush(faces, _n[0], _n[1], _n[2], dx / d, dy / d, dz / d)) continue
-        n = touch(n, k, dx / d, dy / d, dz / d, _n[0], _n[1], _n[2], r - d, s, 0)
+        n = below(n, k, a, dx, dy, dz, d, r, s)
       }
       for (let u = 0; u < H.bars.length; u += 2) {
         const p = H.bars[u] * 3, w = H.bars[u + 1] * 3, r = B[H.bars[u] * 4 + 3]
@@ -246,7 +246,7 @@ export class Solver {
           if (!between(P, p, w, T, g, o)) continue
           const dx = _s[0] - _n[0], dy = _s[1] - _n[1], dz = _s[2] - _n[2], d = Math.hypot(dx, dy, dz)
           if (d > r + lead || d < 1e-4 || flush(faces, _n[0], _n[1], _n[2], dx / d, dy / d, dz / d)) continue
-          n = touch(n, 100 + u, dx / d, dy / d, dz / d, _n[0], _n[1], _n[2], r - d, s, 0)
+          n = below(n, 100 + u, a, dx, dy, dz, d, r, s)
         }
       }
     }
@@ -365,6 +365,14 @@ export class Solver {
 // ---- what a car's hull touches, gathered before it becomes contacts
 const P = new Float64Array(48), _p = [0, 0, 0], _s = [0, 0, 0], NEAR = new Int32Array(256)
 const HIT = Array.from({ length: 32 }, () => ({ k: 0, nx: 0, ny: 0, nz: 0, x: 0, y: 0, z: 0, pen: 0, s: 0 }))
+// An edge under the floor of the car, a kerb for instance, lifts it: the bottom of a car is flat, only its corners are round.
+// Met by the front of the ball it would stop the car like a wall. (dx, dy, dz): from the edge point _n to the ball's middle
+function below(n, k, a, dx, dy, dz, d, r, s) {
+  const R = a.R, up = dx * R[1] + dy * R[4] + dz * R[7]
+  if (up < d * 0.5) return touch(n, k, dx / d, dy / d, dz / d, _n[0], _n[1], _n[2], r - d, s)
+  const out = Math.sqrt(Math.max(0, r * r - (d * d - up * up)))
+  return touch(n, k, R[1], R[4], R[7], _n[0], _n[1], _n[2], out - up, s)
+}
 function touch(n, k, nx, ny, nz, x, y, z, pen, s) {
   for (let i = 0; i < n; i++) {
     const c = HIT[i]

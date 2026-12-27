@@ -6,7 +6,7 @@
 import { Body } from './body.js'
 import { GRAVITY } from './clock.js'
 import { tyreGrip, tyreRoll } from './materials.js'
-import { torqueAt } from './specs.js'
+import { specOf, torqueAt } from './specs.js'
 
 const UPPER = 0.45               // the ray of a wheel starts this far above its resting place
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
@@ -16,6 +16,9 @@ const WHOLE = { power: 1, topGear: 99, gearLoss: 0, pull: 0, play: 0, lock: 1, d
 
 // steering angle at the front wheels, radians: at speed no more than the tyres can use
 export function lockOf(s, v) { const q = Math.max(4, Math.abs(v)); return Math.min(s.bike ? 0.55 : 0.61, s.wheelBase * s.mu * GRAVITY * 0.92 / (q * q) + s.peak * 0.62) }
+
+// the same for whoever only has the definition of a vehicle: a full turn of the wheel at this speed
+export const steerLock = (def, v) => lockOf(specOf(def), v)
 
 class Wheel {
   constructor(at, i, spec) {
