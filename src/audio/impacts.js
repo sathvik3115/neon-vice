@@ -41,12 +41,16 @@ const pitchOf = (act, size, p) => (size > 0 ? clamp(Math.pow((REF[act] || 0.6) /
 // how much of the brightness is left with something soft on the other side, and in a slow blow
 const cutOf = (soft, speed) => (500 + 19500 * Math.pow(1 - soft, 2.2)) * (0.35 + 0.65 * Math.min(1, speed / 4))
 
+const bottomed = (e) => e.matA === 'rubber' && !!e.a?.car && !e.b && e.kind !== 'splash' && e.normal.y > 0.6
+
 // one contact to a list of [name, loudness 0..1.25, pitch, cut-off Hz, delay]. Pure, so that it can be tested by table.
 export function voicesFor(e, out = []) {
   out.length = 0
   const A = e.a, B = e.b, fa = familyOf(e.matA, A), fb = familyOf(e.matB, B)
   const add = (fam, act, loud, size, cut = 20000, delay = 0, bend = 1) => { const q = has(fam, act); if (q && loud > 0.008) out.push([`${fam}/${q}`, loud, clamp(pitchOf(q, size, e.pos) * bend, 0.45, 2.1), cut, delay]) }
   const L = loudOf(e.energy)
+  // a spring at its end, told as the tyre against the ground: the thump is the car's, the ground gives a little
+  if (bottomed(e)) { const l = clamp(0.08 + e.speed * 0.05, 0.2, 0.5); out.push(['car/stop', l, heavy(A.car) * (A.car.kind === 'bike' ? 1.25 : 1), 20000, 0]); add(fb, e.speed > 5 ? 'heavy' : 'hit', l * 0.5, 0); return out }
   if (e.kind === 'splash') {
     const big = Math.max(e.sizeA, 0.2) * Math.max(0.5, e.speed), loud = Math.max(L, clamp(0.05 * big, 0.05, 1.1))
     add('water', big > 6 ? 'heavy' : big > 1.2 ? 'hit' : 'touch', loud, clamp(e.sizeA, 0.2, 5))
@@ -114,8 +118,9 @@ const PAIR = 0.11, BODY = 0.045, RATE = { low: 9, medium: 13, high: 16 }, BURST 
 const FADE = 0.07, GONE = 0.4
 export class Impacts {
   // play(name, options): game.audio.play. ears(): { x, y, z }. quality(): name of the graphics preset
-  constructor({ play, ears, quality = () => 'high' }) {
-    this.play = play; this.ears = ears; this.quality = quality
+  // mine(): the vehicle the player sits in; its springs are heard through carlife.js
+  constructor({ play, ears, quality = () => 'high', mine = () => null }) {
+    this.mine = mine; this.play = play; this.ears = ears; this.quality = quality
     this.t = 0; this.left = BURST; this.queue = []; this.pool = []; this.pairs = new Map(); this.bodies = new Map(); this.held = new Map()
     this.shards = []; this.tmp = []; this.stats = { heard: 0, played: 0, dropped: 0, held: 0 }; this.recent = 0; this.log = null; this.said = new Map()
     this.hear = this.hear.bind(this)
@@ -126,6 +131,7 @@ export class Impacts {
     const p = this.ears(), d = Math.hypot(e.pos.x - p.x, e.pos.y - p.y, e.pos.z - p.z)
     if (d > 260) return
     if (e.held) return this._hold(e, d)
+    if (bottomed(e) && e.a.car === this.mine()) return
     if (e.kind === 'shatter' && e.pos) { this.shards.push({ x: e.pos.x, y: e.pos.y, z: e.pos.z, t: this.t }); if (this.shards.length > 12) this.shards.shift() }
     const list = voicesFor(e, this.tmp)
     if (!list.length) return

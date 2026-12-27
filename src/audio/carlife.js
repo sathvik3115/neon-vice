@@ -55,7 +55,7 @@ export function tyresOf(car, speed) {
 
 export class CarLife {
   constructor(play) { this.play = play; this.reset() }
-  reset() { this.car = null; this.last = []; this.t = { spring: 0, stop: 0, rattle: 0, stone: 0, chirp: 0, squeak: 0, gear: 0 }; this.air = 0; this.gear = null; this.load = 0; this.hand = false; this.brake = 0; this.bite = 0; this.was = 0 }
+  reset() { this.car = null; this.last = []; this.t = { spring: 0, stop: 0, rattle: 0, stone: 0, chirp: 0, squeak: 0, gear: 0 }; this.air = 0; this.ends = null; this.gear = null; this.load = 0; this.hand = false; this.brake = 0; this.bite = 0; this.was = 0 }
 
   // pedal -1..1, load 0..1, x: revs as a share of the red line; tyre: from tyresOf
   update(dt, car, { cls, p, speed, pedal, load, x, tyre, handbrake, shifted, wet }) {
@@ -68,7 +68,12 @@ export class CarLife {
       const mean = ((car.def?.mass || 1500) * 9.81) / W.length
       for (let i = 0; i < W.length; i++) { const w = W[i], u = ((w.travel || 0) - (this.last[i] || 0)) / dt; this.last[i] = w.travel || 0; if (w.contact && Math.abs(u) > Math.abs(up)) up = u }
       const hit = Math.abs(up)
-      if (tyre.load > mean * 3.4 && t.stop <= 0) { t.stop = 0.28; t.spring = 0.15; say('car/stop', { volume: clamp((tyre.load / mean - 2.4) / 5, 0.25, 1), pitch: heavy ? 0.75 : bike ? 1.3 : 1 }) }
+      // the physics counts how often a spring reached its end; without that a jump in load has to do
+      let ends = null
+      if (W[0].stop !== undefined) { ends = 0; for (const w of W) ends += w.stop }
+      const end = ends === null ? tyre.load > mean * 3.4 : this.ends !== null && ends > this.ends
+      this.ends = ends
+      if (end && t.stop <= 0) { t.stop = 0.28; t.spring = 0.15; say('car/stop', { volume: clamp((tyre.load / mean - 2.4) / 5, 0.25, 1), pitch: heavy ? 0.75 : bike ? 1.3 : 1 }) }
       else if (hit > 0.55 && t.spring <= 0) { t.spring = 0.13; say('car/spring', { volume: clamp((hit - 0.35) / 2.2, 0.12, 1), pitch: heavy ? 0.78 : bike ? 1.35 : 1 }) }
       const loose = looseOf(car)
       if (loose > 0.15 && hit > 0.3 && t.rattle <= 0) { t.rattle = 0.1 + R() * 0.25; say('car/rattle', { volume: clamp(loose * hit * 0.8, 0.1, 1) }) }

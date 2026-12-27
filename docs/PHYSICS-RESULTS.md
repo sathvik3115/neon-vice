@@ -3,7 +3,7 @@
 <!-- sound -->
 ## Sound (tools/physics/sound.mjs)
 
-44 checks, 0 failed. Nobody has listened to these sounds; the numbers say that they differ, follow force and speed, and do not flood.
+45 checks, 0 failed. Nobody has listened to these sounds; the numbers say that they differ, follow force and speed, and do not flood.
 
 - Takes recognised as their own material by numbers alone: touch 142 of 144, hit 142 of 144, heavy 142 of 144.
 - 113 different mixtures for 136 pairs of materials (before: 4 sounds for all things).
@@ -503,13 +503,14 @@
 
 | Test | | Result |
 |---|---|---|
-| a car on its roof: prompt, push, back on its wheels | pass | lies -0.9999999872874588, said E  Hold  push it back onto its wheels, up 0.9999999510665115, on 4, hp 999.6738159427005, rest sleep |
-| boat: planes, turns, is stopped by the shore | pass | s 17.3, y -0.24, turn 1.01, hit 21.2, end [210.9, -0.7, -877.3], up 1, hp 1 |
-| helicopter: climbs, flies, hovers, lands whole | pass | up 53.1, s 18.9, still 2.64, landed true, hp 974, tilt 1, y 0 |
-| motorcycle: stands, leans, throws its rider, is picked up again | pass | stand -0.27, s 16, up 1, lean -0.82, thrown true, fallen -1, lies 0.3, dead true, again 1, v2 10.6 |
-| tow truck pulls a car | pass | hooked true, moved 45.1, gap 1.5, up 1, v 16.3, hp 1000 |
+| the lab measures the same vehicles as the game drives | pass | 26 vehicles,  different  none |
+| a car on its roof: prompt, push, back on its wheels | pass | lies -0.9999999875383843, said E  Hold  push it back onto its wheels, up 0.9999999495179701, on 4, hp 999.6738159311485, rest sleep |
+| boat: planes, turns, is stopped by the shore | pass | s 17.3, y -0.27, turn 1.01, hit 21.2, end [210.9, -0.6, -877.3], up 1, hp 1 |
+| helicopter: climbs, flies, hovers, lands whole | pass | up 53.2, s 18.9, still 2.64, landed true, hp 974, tilt 1, y 0 |
+| motorcycle: stands, leans, throws its rider, is picked up again | pass | stand -0.27, s 20.9, up 1, lean -0.81, thrown true, fallen -1, lies 0.19, dead true, again 1, v2 14.1 |
+| tow truck pulls a car | **FAIL** | hooked true, moved 0.4, gap 1.5, up 1, v 0.1, hp 1000 |
 | an exploding car shoves its neighbour | pass | pushed 8.24, top 0.15, wrecked true, broken 0 |
-| cost with nine cars and 40 things in motion: 3 ms on average, 6 ms at worst | pass | avg 1.13, p99 3.7, worst 9.2, cars 12, things 46, contacts 90, over 0 |
+| cost with nine cars and 40 things in motion: 3 ms on average, 6 ms at worst | pass | avg 0.9, p99 2.9, worst 5.6, cars 14, things 50, contacts 81, over 0, over6 0, frames 300 |
 <!-- /ingame -->
 
 <!-- play -->

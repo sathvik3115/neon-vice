@@ -573,7 +573,7 @@ export class AudioSystem {
     let rpm = w.box.update(dt, speed, car.def?.topSpeed || 50, w.throttle, grounded || boat, !boat && handbrake && Math.abs(speed) < 6)
     // the physics knows the revs and the load; the box above only guesses them
     const real = revsOf(car, w.box.p), own = real > 0, cls = w.engine.cls, upshift = own && car.gear > w.gear && w.gear > 0
-    if (own) { rpm = real; w.box.load = clamp(Number.isFinite(car.load) ? car.load : car.shift > 0 ? 0.06 : Math.abs(w.throttle), 0, 1) }
+    if (own) { rpm = real; w.box.load = clamp(Number.isFinite(car.load) ? Math.abs(car.load) : car.shift > 0 ? 0.06 : Math.abs(w.throttle), 0, 1) }
     w.gear = car.gear
     const hot = cls === 'sport' || cls === 'hyper' || cls === 'muscle' || cls === 'bike' || cls === 'vtwin'
     if (hot && rpm > w.box.p.red * 0.6 && (((own ? upshift : w.box.shifted === 1) && was > 0.7) || (was > 0.55 && pedal < 0.1 && Math.random() < dt * 14))) this.play('pop', { volume: 0.4 + Math.random() * 0.6 })

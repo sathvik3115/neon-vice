@@ -29,7 +29,7 @@ export default class Soundscape {
     this.onKey = (e) => this._key(e)
     this.told = new WeakMap(); this.bangs = []
     // whatever touches anything: audio/impacts.js
-    this.impacts = new Impacts({ play: (n, o) => this.play(n, o), ears: () => game.camera.position, quality: () => game.quality?.name })
+    this.impacts = new Impacts({ play: (n, o) => this.play(n, o), ears: () => game.camera.position, quality: () => game.quality?.name, mine: () => game.player?.vehicle })
   }
 
   start() {
