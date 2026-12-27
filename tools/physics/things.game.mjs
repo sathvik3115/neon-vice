@@ -4,7 +4,7 @@ import { open, ok, failed } from './play.mjs'
 const o = await open({ quality: 'medium', size: [1280, 720], pos: '676,1000' }); await o.sleep(7000)
 await o.ev(async () => { const m = await import('/src/physics/contacts.js'); window.H = {}; m.contacts.on((e) => { H[e.kind] = (H[e.kind] || 0) + 1 }) })
 // ---- wind
-{ const r = await o.ev(() => { const g = __nv.game, P = g.props, p = g.player.pos, W = g.weather.wind, X = 716, Z = 1010, put = (k, i) => P.spawn(k, X + i * 1.3, (g.world.ground(X + i * 1.3, Z, 12, 30, {})?.y ?? 4) + 0.02, Z)      // on the lawn, away from traffic
+{ const r = await o.ev(() => { const g = __nv.game, P = g.props, p = g.player.pos, W = g.weather.wind, X = 716, Z = 1010, put = (k, i) => P.spawn(k, X, (g.world.ground(X, Z + i * 2, 12, 30, {})?.y ?? 4) + 0.02, Z + i * 2)      // on the lawn, away from traffic, side by side in the wind
     const l = ['carton', 'box', 'can', 'crate', 'barrel'].map(put); fast(2.5); const at = l.map(q => [q.body.x, q.body.z]), up = g.weather.update.bind(g.weather)
     const blow = (v) => { g.weather.update = (dt) => { up(dt); W.set(v, 0, 0) } }, went = () => l.map((q, i) => q.gone ? 99 : +Math.hypot(q.body.x - at[i][0], q.body.z - at[i][1]).toFixed(2))
     blow(3); fast(8); const calm = went(); blow(17); fast(14); const storm = went(); g.weather.update = up; for (const q of l) if (!q.gone) P.remove(q); return { calm, storm } })

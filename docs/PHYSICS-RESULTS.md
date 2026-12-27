@@ -224,3 +224,272 @@
 | ten seconds of driving at 30, 60 and 144 pictures a second | pass | ends 0.25 and 0 m apart |
 | nine cars driving in a heap | pass | 0.36 ms a step (with the slow triangle search of the lab) |
 <!-- /vehicles -->
+
+<!-- damage -->
+## Damage and things (nv-peds)
+
+### Damage on plain numbers
+
+`node tools/physics/damage.test.mjs`: 35 of 35 pass.
+
+| Test | | Result |
+|---|---|---|
+| 1 m/s is step 0 | pass |  |
+| 3 m/s is step 1 | pass |  |
+| 7 m/s is step 2 | pass |  |
+| 12 m/s is step 3 | pass |  |
+| 18 m/s is step 4 | pass |  |
+| 1.4 m/s leaves nothing | pass |  |
+| 4 m/s: dents only, no part suffers | pass | parts 0.000 |
+| 8 m/s: the engine keeps running | pass | engine 0.049 |
+| 14 m/s: radiator leaks nearly always | pass | 100 % |
+| engine dead: hardly at 14, likely above 17, surely at 23 | pass | 0 % 54 % 100 % |
+| 20 knocks of 2 m/s | pass | hp 962, dent 0.14 |
+| 20 knocks of 3.5 m/s: worn, still runs | pass | hp 600 |
+| one of 14 costs more than eight of 4 | pass | 451 against 234 |
+| a door hit spares radiator and engine | pass |  |
+| a blow from behind reaches the tank | pass | 0.30 |
+| off centre: the wheel on that side suffers | pass | 1.07 against 0.04 |
+| corner dent is stored for the corner | pass | 0.42 |
+| landing wears all four springs, no dent in the roof | pass | 0.20 0.12 0.13 0.14 |
+| roof blow breaks glass | pass |  |
+| engine behind (kestrel): the nose does not protect or lose it | pass | 0.00 |
+| a fire engine takes 8 m/s better than a compact | pass | 20 against 176 |
+| a whole car has neutral numbers | pass |  |
+| front left flat pulls left | pass | pull 0.45 |
+| front right flat pulls right | pass |  |
+| half an engine: less power | pass | 0.71 |
+| dead engine: none | pass |  |
+| worn brakes | pass |  |
+| repair makes it whole | pass |  |
+| a torn tank burns sometimes | pass | 0.24 |
+| no fire from a dented wing | pass |  |
+| 16 m/s head on: fire is rare | pass | 0.0 % |
+| a garage mends by part | pass |  |
+| all parts mended is whole | pass |  |
+| what is sent arrives | pass | 63 characters |
+| every vehicle of cars.json takes blows from all sides | pass | 50 |
+
+### From the crash to the damage, real cars in the lab
+
+`node tools/physics/crash.test.mjs`: 7 of 7 pass.
+
+| Test | | Result |
+|---|---|---|
+| two equal cars suffer alike | pass | 14.81 and 14.81 |
+| small against heavy: the small one pays | pass | 21.04 against 1.98 m/s, hp 1 and 1000 |
+| 20 knocks at 8 km/h: scratched, runs | pass | hp 970, dent 0.11 |
+| plain driving, braking and steering costs nothing | pass | hp 1000 |
+| 20 km/h: lamps and small dents | pass |  |
+| 40 km/h: hurt, drives on | pass |  |
+| 100 km/h: finished | pass |  |
+
+| car | what | delta-v | hp | engine | radiator | where |
+|---|---|---|---|---|---|---|
+| regent | 20 km/h wall | 4.84 | 952 | runs 1 | 0 | front |
+| regent | 40 km/h wall | 11.69 | 682 | runs 0.9 | 0.36 | front |
+| regent | 60 km/h wall | 17.81 | 291 | runs 0.45 | 0.71 | front |
+| regent | 100 km/h wall | 30.27 | 1 | dead | 0.71 | front |
+| pico | 40 km/h wall | 11.16 | 658 | runs 0.88 | 0.39 | front |
+| pico | 60 km/h wall | 17.07 | 235 | runs 0.37 | 0.71 | front |
+| firetruck | 40 km/h wall | 11.91 | 944 | runs 1 | 0 | front |
+| firetruck | 60 km/h wall | 18.3 | 853 | runs 0.99 | 0.12 | front |
+| regent | 60 km/h, wall at 30 degrees | 5.83 | 926 | runs 1 | 0 | right |
+| regent | 60 km/h, wall at 60 degrees | 15.93 | 424 | runs 0.64 | 0.64 | front |
+| regent | head on, both 50 km/h | 14.81 | 499 | runs | 0.57 |  |
+| pico | head on with a fire engine, 40 km/h | 21.04 | 1 | dead |  |  |
+| firetruck | the same crash | 1.98 | 1000 | runs |  |  |
+| regent | fall of 1 m | 0 | 1000 | runs 1 |  |  springs 0 0 0 0 |
+| regent | fall of 3 m | 6.6 | 902 | runs 1 |  | floor springs 0.05 0.07 0.11 0.07 |
+| regent | fall of 8 m | 12.81 | 620 | runs 0.96 |  | floor springs 0.38 0.34 0.37 0.24 |
+| regent | fall of 20 m | 21.69 | 1 | runs 0.49 |  | floor springs 0.58 0.52 0.38 0.5 |
+
+### What things hold and what they cost a car, lab
+
+`node tools/physics/things.test.mjs`: 12 of 12 pass.
+
+| Test | | Result |
+|---|---|---|
+| lamp post, 1.5 m/s: it stands, the car stops | pass | v after 0 |
+| lamp post, 8 m/s: it falls, the car loses about 5200 Ns | pass | lost 3.02 m/s, keeps 3.72 |
+| lamp post, 15 m/s: it falls, the car loses about 5200 Ns | pass | lost 3.06 m/s, keeps 10.1 |
+| lamp post, 25 m/s: it falls, the car loses about 5200 Ns | pass | lost 3.11 m/s, keeps 18.66 |
+| engine alone against a post it already touches | pass | nothing |
+| a fire engine hardly notices the post | pass | keeps 6.73 |
+| sign: snapped off, hardly any speed lost | pass | keeps 12.13 of 12.36 |
+| big tree or wall of a post: stops the car | pass | v after -0.44 |
+| crate: in pieces, car goes on | pass | keeps 10.56 of 10.59 |
+| barrel: flies ahead, car loses little | pass | car 10.4 of 10.59, barrel 8.79 at 19.75 m |
+| dumpster: shoved, felt | pass | keeps 8.68 |
+| crate nudged at walking pace stays whole | pass |  |
+
+### Every kind of thing dropped, struck, on a slope, in a pile, in water, lab
+
+`node tools/physics/objects.test.mjs`: 23 of 23 pass.
+
+| Test | | Result |
+|---|---|---|
+| kinds read from the table | pass | 39 |
+| dropped 1 m: only glass breaks, all come to rest above the ground | pass |  |
+| dropped 6 m: wood, card and glass give way | pass |  |
+| dropped 6 m: metal and plastic do not | pass |  |
+| every blow is told once or a few times, never in a stream | pass | 5 |
+| 4 m take 0.90 s, for a can as for a dumpster | pass | 0.9 0.9 against 0.9 |
+| crate: holds at 15 degrees, slides at 38 | pass | 0.1 m, 18.22 m |
+| ball rolls off at 5 degrees | pass | 5.03 m |
+| five crates on top of each other stand | pass | top at 2.94 m |
+| a barrel knocks the pile over, all rest again | pass | top at 2.3 m, awake 0 |
+| a heap of 24 comes to rest, none below the ground | pass | 0 awake, 0.18 ms a step |
+| crate swims | pass | -0.04 m, splash |
+| barrel swims | pass | 0.06 m, splash |
+| ball swims | pass | 0.04 m, splash |
+| hydrant sinks | pass | -5.61 m, splash |
+| stone sinks | pass | -5.8 m, splash |
+| bottle sinks | pass | -5.85 m, splash |
+| chair struck by a barrel at 9 m/s | pass | break break 22 |
+| crate struck by a barrel at 9 m/s | pass | break break 64 |
+| sign struck by a barrel at 9 m/s | pass | stands bend 227 |
+| meter struck by a barrel at 9 m/s | pass | stands bend 227 |
+| hydrant struck by a barrel at 9 m/s | pass | stands  |
+| bench struck by a barrel at 9 m/s | pass | stands bend 231 |
+
+| kind | mat | kg | from 1 m | sound 1 | ok | y | from 6 m | sound 6 |
+|---|---|---|---|---|---|---|---|---|
+| crate | wood | 12 | lies still | 2 | true | 0.33 | breaks | 1 |
+| fruit | wood | 6 | lies still | 2 | true | 0.13 | breaks | 1 |
+| box | card | 2.5 | lies still | 2 | true | 0.21 | breaks | 1 |
+| carton | card | 1 | lies still | 2 | true | 0.14 | breaks | 1 |
+| flat | card | 1 | lies still | 2 | true | 0.03 | lies still | 2 |
+| barrel | sheet | 26 | lies still | 2 | true | 0.44 | lies still | 3 |
+| fuel | sheet | 34 | lies still | 2 | true | 0.44 | breaks | 1 |
+| cone | plastic | 2.2 | lies still | 2 | true | 0.36 | lies still | 8 |
+| pallet | wood | 13 | lies still | 2 | true | 0.07 | breaks | 1 |
+| sack | cloth | 5 | lies still | 2 | true | 0.27 | breaks | 1 |
+| bottle | glass | 0.6 | breaks | 1 | true | 0.2 | breaks | 1 |
+| can | sheet | 0.25 | lies still | 2 | true | 0.06 | lies still | 3 |
+| plank | wood | 1.8 | lies still | 5 | true | 0.02 | breaks | 1 |
+| trolley | metal | 17 | lies still | 2 | true | 0.49 | lies still | 2 |
+| board | wood | 6 | lies still | 2 | true | 0.44 | breaks | 1 |
+| barrier | wood | 11 | lies still | 2 | true | 0.5 | breaks | 1 |
+| meter | metal | 16 | lies still | 4 | true | 0.09 | lies still | 4 |
+| hydrant | metal | 70 | lies still | 2 | true | 0.39 | lies still | 2 |
+| sign | metal | 13 | lies still | 4 | true | 0.06 | lies still | 4 |
+| ball | rubber | 0.5 | lies still | 3 | true | 0.17 | lies still | 4 |
+| bench | wood | 42 | lies still | 2 | true | 0.49 | breaks | 1 |
+| bin | sheet | 13 | lies still | 2 | true | 0.46 | lies still | 3 |
+| newsbox | sheet | 30 | lies still | 2 | true | 0.54 | lies still | 2 |
+| lounger | wood | 8 | lies still | 2 | true | 0.24 | breaks | 1 |
+| parasol | cloth | 5 | lies still | 2 | true | 1.25 | lies still | 3 |
+| phone | metal | 130 | lies still | 2 | true | 1.27 | lies still | 2 |
+| busstop | metal | 320 | lies still | 2 | true | 1.33 | lies still | 3 |
+| kiosk | wood | 220 | lies still | 2 | true | 1.24 | breaks | 1 |
+| cafe | wood | 14 | lies still | 2 | true | 0.47 | lies still | 3 |
+| table | wood | 9 | lies still | 2 | true | 0.41 | breaks | 1 |
+| chair | wood | 4 | lies still | 2 | true | 0.49 | breaks | 1 |
+| shade | cloth | 5 | lies still | 4 | true | 0.06 | lies still | 4 |
+| pane | glass | 14 | breaks | 1 | true | 1.05 | breaks | 1 |
+| dumpster | sheet | 260 | lies still | 2 | true | 0.66 | lies still | 4 |
+| fix_lamp | metal | 130 | lies still | 2 | true | 3 | lies still | 4 |
+| fix_sign | metal | 16 | lies still | 4 | true | 0.06 | lies still | 4 |
+| fix_stub | metal | 45 | lies still | 2 | true | 0.5 | lies still | 4 |
+| fix_tree | wood | 70 | lies still | 2 | true | 2.5 | lies still | 4 |
+| stone | concrete | 150 | lies still | 2 | true | 0.2 | breaks | 1 |
+
+### A car against things in the street
+
+`in the game, headless, Intel card`: 18 of 18 pass.
+
+| Test | | Result |
+|---|---|---|
+| lamp at 14 m/s (holds 5856) | pass | loose, blow cost the car 3.29 m/s, hp 983 [["hit","fix_signal","car",11.7,5856,3.29],["break","fix_signal","car",36.1,5856,3.29],["hit","fix_signal","car",8.5,676,0.38]] |
+| sign at 12 m/s (holds 280) | pass | loose, blow cost the car 0.16 m/s, hp 1000 [["hit","sign","car",9.6,280,0.16],["break","sign","car",21.5,280,0.16],["hit","sign","car",9.4,123,0.07]] |
+| hydrant at 12 m/s (holds 1100) | pass | loose, blow cost the car 0.62 m/s, hp 1000 [["hit","hydrant","car",8.6,1100,0.62],["break","hydrant","car",15.7,1100,0.62],["hit","hydrant","car",7.9,345,0.19]] |
+| meter at 10 m/s (holds 300) | pass | loose, blow cost the car 0.17 m/s, hp 1000 [["hit","meter","car",7.1,300,0.17],["break","meter","car",18.8,300,0.17],["hit","meter","car",6.9,78,0.04]] |
+| meter, slowly at 0.5 m/s (holds 300) | pass | stands, blow cost the car 0 m/s, hp 1000 [] |
+| bench at 12 m/s (holds 260) | pass | gone, blow cost the car 0.13 m/s, hp 1000 [["hit","bench","car",8.9,224,0.13],["break","bench","car",8.9,224,0.13],["hit","plank","car",6.2,12,0.01]] |
+| crate at 12 m/s (holds 0) | pass | gone, blow cost the car 0.02 m/s, hp 1000 [["hit","crate","car",8.6,42,0.02],["break","crate","car",8.6,42,0.02],["hit","plank","car",6.9,12,0.01]] |
+| crate, slowly at 1.5 m/s (holds 0) | pass | loose, blow cost the car 0 m/s, hp 1000 [] |
+| fruit at 12 m/s (holds 0) | pass | gone, blow cost the car 0.01 m/s, hp 1000 [["hit","fruit","car",8.2,19,0.01],["break","fruit","car",8.2,19,0.01]] |
+| chair at 12 m/s (holds 0) | pass | gone, blow cost the car 0.01 m/s, hp 1000 [["hit","chair","car",8.9,18,0.01],["break","chair","car",8.9,18,0.01]] |
+| carton at 12 m/s (holds 0) | pass | gone, blow cost the car 0 m/s, hp 1000 [["hit","carton","car",8.2,4,0],["break","carton","car",8.2,4,0],["hit","flat","asphalt",1.3,1,0]] |
+| barrel at 14 m/s (holds 0) | pass | loose dent 1, blow cost the car 0.09 m/s, hp 1000 [["hit","barrel","car",10.7,158,0.09],["crumple","barrel","concrete",6.1,158,0],["hit","barrel","asphalt",4.1,81,0]] |
+| dumpster at 10 m/s (holds 0) | pass | loose, blow cost the car 0.63 m/s, hp 1000 [["hit","dumpster","car",7.4,1117,0.63],["hit","dumpster","car",1.1,753,0.42],["hit","dumpster","asphalt",3.7,790,0]] |
+| bus shelter at 16 m/s (holds 3200) | pass | loose, blow cost the car 1.8 m/s, hp 980 [["hit","busstop","car",14.3,3200,1.8],["break","busstop","car",10,3200,1.8],["hit","busstop","car",12.5,3769,2.12]] |
+| kiosk at 16 m/s (holds 1800) | pass | gone, blow cost the car 0.67 m/s, hp 1000 [["hit","kiosk","car",14.3,1195,0.67],["break","kiosk","car",14.3,1195,0.67],["hit","carton","can",1.8,0,1.17]] |
+| cone at 12 m/s (holds 0) | pass | loose, blow cost the car 0.01 m/s, hp 1000 [["hit","cone","car",8.6,11,0.01],["hit","cone","car",2,10,0.01],["hit","cone","asphalt",3.2,11,0]] |
+| trolley at 12 m/s (holds 0) | pass | loose, blow cost the car 0.05 m/s, hp 1000 [["hit","trolley","car",8.9,92,0.05],["hit","trolley","car",2.1,68,0.04],["hit","trolley","asphalt",4.5,52,0]] |
+| bottle at 6 m/s (holds 0) | pass | loose, blow cost the car 0 m/s, hp 1000 [] |
+
+### Wind, limits, fences, debris
+
+`in the game, headless, Intel card`: 6 of 6 pass.
+
+| Test | | Result |
+|---|---|---|
+| a breeze moves nothing | pass | [0,0,0,0,0] |
+| a storm moves cartons, not crates and barrels | pass | [99,99,26.99,0,0] |
+| 90 things at once: never more than 40 awake, 120 pieces of debris | pass | {"most":40,"deb":120,"awake":0,"still":false} |
+| debris is gone after 20 s out of sight | pass | [120,0] |
+| fence: one panel lies, the others stand | pass | [11,{"up":0,"rest":true,"tris":[9,12,18,12,18,12,12,18,12,18,11]}] |
+| broken pieces of the city can be put back | pass | [11,{"tiles":10,"standing":370,"out":0,"young":30,"felled":0,"bent":0,"broken":1}] |
+
+### Bullets, fire, garage, sending
+
+`in the game, headless, Intel card`: 8 of 8 pass.
+
+| Test | | Result |
+|---|---|---|
+| pistol: engine dead after about 40 hits, on fire a few later, up in smoke before 75 | pass | dead 40.0, fire 41.1, end 63.6 hits |
+| a rocket in a whole car: one of 1200 ends it, as before | pass | [false,true] |
+| fire burns 20 to 60 s, explodes often but not always, always warns | pass | {"boom":0.8833333333333333,"lo":20.066556616424652,"hi":59.86140839899906,"warn":true} |
+| a torn radiator boils the engine after minutes | pass | 100 s, water left 0.36 |
+| what is sent arrives, and a repair as well | pass | {"same":true,"pull":[0.1575,0.1575],"whole":true,"size":67} |
+| garage: part by part to a whole car | pass | [549,[["Engine",88],["Radiator",55],["Steering",33],["Brakes",23],["Wheels and springs",49],["Bodywork and glass",62]],200,[632,760,813,842,900,1000]] |
+| a stored car keeps its damage | pass |  |
+| an engine that is finished: lost, not wrecked; a mission can get it going again | pass | [false,true,false,120,false,0.629379769408151] |
+
+### Two browsers
+
+`in the game, headless, Intel card`: 13 of 13 pass.
+
+| Test | | Result |
+|---|---|---|
+| both play | pass |  |
+| the same number is the same post on both | pass | [true,true,true,true] |
+| post bent by the host | pass | [{"root":4685,"up":0.96,"x":679.1,"z":1007.1,"out":true,"dent":0},{"root":5856,"up":0.96,"x":679.1,"z":1007.1,"out":true,"dent":0}] |
+| post felled by the host | pass | [{"root":0,"up":0,"x":689.2,"z":956.8,"out":true,"dent":0},{"root":0,"up":0,"x":689.2,"z":956.9,"out":true,"dent":0}] |
+| post run down by the guest | pass | [{"root":0,"up":0,"x":753.7,"z":1003.5,"out":true,"dent":0},{"root":0,"up":0,"x":753.7,"z":1003.5,"out":true,"dent":0},[["fix_lamp",6018,3.38],["fix_lamp",785,0.44],["fix_lamp",655,0.37],["fix_lamp",104,0.06]]] |
+| the guest's wreck looks the same to the host | pass | [{"hp":343,"pack":"[47,0,0,0,0,0,14,0,0,23,43,0,0,12,7,10,0,15,0,0,0,0,0,16,2,3,0,16,0,0]","owner":"da19dd86-9875-4acd-9e9d-ab82fe67c58e","off":1},{"hp":343,"pack":"[47,0,0,0,0,0,14,0,0,23,43,0,0,12,7,10,0,15,0,0,0,0,0,16,2,3,0,16 |
+| joins again | pass |  |
+| post 1 for who joins late | pass | [{"root":4685,"up":0.96,"x":679.1,"z":1007.1,"out":true,"dent":0},{"root":5856,"up":0.96,"x":679.1,"z":1007.1,"out":true,"dent":0}] |
+| post 2 for who joins late | pass | [{"root":0,"up":0,"x":689.2,"z":956.8,"out":true,"dent":0},{"root":0,"up":0,"x":689.2,"z":956.9,"out":true,"dent":0}] |
+| post 3 for who joins late | pass | [{"root":0,"up":0,"x":753.7,"z":1003.5,"out":true,"dent":0},{"root":0,"up":0,"x":753.7,"z":1003.5,"out":true,"dent":0}] |
+| and the wreck | pass | [343,343] |
+| host: nothing broken | pass | [] |
+| guest: nothing broken | pass | [] |
+
+### Eight minutes of city, police, ramming
+
+`in the game, headless, Intel card`: 3 of 4 pass.
+
+| Test | | Result |
+|---|---|---|
+| traffic left to itself does not wreck itself | pass | {"vehicleImpact":65,"lampBroken":5,"engineDead":3,"vehicleFire":2} |
+| hardly a post is run down by traffic | **fail** | 5 |
+| police: units on the road, most of them whole | pass | {"stars":4,"units":5,"lost":0,"hp":[655,1702,498,241,2200],"near":4,"n":{"vehicleImpact":11,"lampBroken":1}} |
+| vigilante: 2 to 8 rams at 40 km/h stop a car of the first level | pass | [[4,316],[4,316],[4,316],[4,316],[4,316],[4,316]] |
+
+### Cost of a frame: 40 things and 8 cars (low: 20 and 4)
+
+`in the game, headless, Intel card`: 6 of 6 pass.
+
+| Test | | Result |
+|---|---|---|
+| medium: physics under 3 ms on average | pass | 1.42 ms |
+| medium: under 6 ms in 99 of 100 frames | pass | p99 2.7 ms, worst 6.7 ms |
+| debris within its limit | pass | 120 |
+| low: physics under 3 ms on average | pass | 1.53 ms |
+| low: under 6 ms in 99 of 100 frames | pass | p99 3.2 ms, worst 6 ms |
+| debris within its limit | pass | 52 |
+
+<!-- /damage -->
