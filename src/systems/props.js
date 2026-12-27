@@ -774,10 +774,12 @@ export default class Props {
     this.hands.drive(dt)
     this.fixtures.update()
     this.alpha = g.physics.clock.alpha
+    // what heavy things did to the player in the steps of this picture, once: left standing it would push them for ever
+    const l = Math.hypot(this.shoveX, this.shoveZ)
+    if (l > 1e-3 && !g.player.vehicle) { const k = Math.min(1, 0.09 / l), p = g.local.body.pos; p.x += this.shoveX * k; p.z += this.shoveZ * k }
+    this.shoveX = this.shoveZ = 0
     if (S.awake.length) {
       for (const f of this.after.splice(0)) f()
-      const l = Math.hypot(this.shoveX, this.shoveZ)
-      if (l > 1e-3 && !g.player.vehicle) { const k = Math.min(1, 0.09 / l), p = g.local.body.pos; p.x += this.shoveX * k; p.z += this.shoveZ * k }
       this._follow(dt)
       for (let i = S.awake.length - 1; i >= 0; i--) {
         const b = S.awake[i], p = b.prop
