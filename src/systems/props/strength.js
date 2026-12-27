@@ -5,6 +5,7 @@
 //   body.root   > 0: stands on a foot (`plant`); the solver takes it for immovable up to that impulse
 //   body.ns     > 0: breaks there; Infinity: never
 const BEND = 0.3              // from this share of the root on, a post stays bent
+const EDGE = 1.8              // a bumper is a hard edge: against breaking (not against tearing loose) its blows count more
 const SHOVE = 1.12            // a loose sleeper takes a little more than its weight asks for
 
 // put on its foot, or taken off it
@@ -30,7 +31,7 @@ export class Strength {
     if (b.root > 0) most = b.root
     // as second body a sleeper would be immovable for the solver: no more than its weight asks for
     else if (c.b === b && c.v0 < -0.6 && a) most = Math.max(-c.v0 * SHOVE / (a.im + b.im), a.mass * 0.35)
-    if (b.ns > 0 && c.v0 < -0.6 && b.ns < most) most = b.ns
+    if (b.ns > 0 && c.v0 < -0.6) { const n = a?.car ? b.ns / EDGE : b.ns; if (n < most) most = n }
     if (most === Infinity) return
     if (!b.grips) b.grips = []
     if (!b.grips.length) { this.held.push(b); b.most = 0 }
@@ -48,15 +49,15 @@ export class Strength {
     for (let i = 0; i < S.n; i++) {
       const c = S.pool[i]
       if (!(c.jn > 0)) continue
-      this._add(c.a, c, c.jn); if (c.b) this._add(c.b, c, c.jn)
+      this._add(c.a, c, c.jn, c.b); if (c.b) this._add(c.b, c, c.jn, c.a)
     }
     for (let i = 0; i < this.held.length; i++) this.held[i].grips.length = 0
     this.held.length = 0
     for (let i = 0; i < L.length; i++) {
-      const b = L[i], J = b.took, c = b.worst
-      b.took = 0; b.worst = null
+      const b = L[i], J = b.took, c = b.worst, hard = b.edge
+      b.took = b.edge = 0; b.worst = null
       if (b.gone || b.prop?.gone) continue
-      if (b.ns > 0 && J >= b.ns * 0.97) out(b, 'break', J, c)
+      if (b.ns > 0 && hard >= b.ns * 0.97) out(b, 'break', J, c)
       else if (!(b.root > 0)) { if (b.asleep && c.a === b) { if (J * b.im > 0.35) out(b, 'wake', J, c); else b.V.fill(0) } } else {
         if (J >= b.root * 0.97) out(b, 'loose', J, c)
         else if (J > b.root * BEND && c.v0 < -0.8) out(b, 'bend', J, c)
@@ -64,10 +65,10 @@ export class Strength {
     }
     L.length = 0
   }
-  _add(b, c, j) {
+  _add(b, c, j, other) {
     if (!b.prop) return
-    if (!(b.took > 0)) { b.took = 0; b.worst = c; this.sum.push(b) }
-    b.took += j
+    if (!(b.took > 0)) { b.took = b.edge = 0; b.worst = c; this.sum.push(b) }
+    b.took += j; b.edge += other?.car ? j * EDGE : j
     if (c.jn > b.worst.jn) b.worst = c
   }
 }
