@@ -4,10 +4,25 @@ import { Solver, Body } from '../../src/physics/solver.js'
 import { Car } from '../../src/physics/car.js'
 import { specOf } from '../../src/physics/specs.js'
 import { Contacts } from '../../src/physics/contacts.js'
+import { CAR_SCALE } from '../../src/game/Scale.js'
 import { STEP } from '../../src/physics/clock.js'
 
-export const CARS = JSON.parse(readFileSync(new URL('../../public/cars/cars.json', import.meta.url)))
-export const defOf = (id) => { const c = CARS.find(q => q.id === id), kind = c.kind || 'car'; return { ...c, kind, bodyWidth: c.bodyWidth ?? c.width, heavy: kind === 'truck' || kind === 'bus' || c.mass > 3000, stop: kind === 'bus' ? 0.8 : kind === 'truck' ? 0.85 : 1 } }
+// CARS=<path to another cars.json> tries the vehicles of another folder
+export const CARS = JSON.parse(readFileSync(process.env.CARS || new URL('../../public/cars/cars.json', import.meta.url)))
+// the definition as the game has it: everything 1.2 times larger than the file (game/Scale.js, scaleDef in CarModels.js), then
+// game/vehicles/kinds.js. tools/physics/ingame.mjs `same` compares these numbers with those of the running game
+const LENGTHS = ['length', 'width', 'bodyWidth', 'height', 'wheelRadius', 'wheelRadiusRear', 'wheelBase', 'track', 'doorSide', 'engine', 'seats', 'waterline', 'draught', 'rotorRadius', 'tailRotor', 'mainRotor', 'propeller', 'bed', 'hull', 'skidHeight', 'deck', 'headlight', 'handlebar', 'pegs', 'ladder', 'spotlight', 'tailRotorRadius'], scaled = (v) => (Array.isArray(v) ? v.map(scaled) : v * CAR_SCALE)
+export const defOf = (id) => {
+  const raw = CARS.find(q => q.id === id), d = { ...raw, kind: raw.kind || 'car' }
+  for (const f of LENGTHS) if (d[f] !== undefined) d[f] = scaled(d[f])
+  if (raw.wheels) d.wheels = Object.fromEntries(Object.entries(raw.wheels).map(([n, v]) => [n, scaled(v)]))
+  d.heavy = d.kind === 'truck' || d.kind === 'bus' || d.mass > 3000 && d.kind === 'car'
+  d.bodyWidth ??= d.width; d.wheelRadius ||= 0.4
+  const w = d.wheels
+  if (w?.f) { d.wheelBase = w.f[2] - w.r[2]; d.track = 0.3; d.feet = [[0.15, 0, w.f[2]], [-0.15, 0, w.f[2]], [0.15, 0, w.r[2]], [-0.15, 0, w.r[2]]] }
+  d.stop = d.kind === 'bus' ? 0.8 : d.kind === 'truck' ? 0.85 : 1
+  return d
+}
 export const DEG = Math.PI / 180, STEPS = 60
 
 export class Lab {

@@ -339,7 +339,8 @@ export class Solver {
 
   _move(a, h) {
     const v = Math.hypot(a.vx, a.vy, a.vz), w = Math.hypot(a.wx, a.wy, a.wz)
-    if (!(v < 60) || !(w < 200)) { const k = v < 1e4 ? 50 / v : 0; a.vx *= k; a.vy *= k; a.vz *= k; if (!Number.isFinite(a.vx + a.vy + a.vz)) a.vx = a.vy = a.vz = 0; if (!Number.isFinite(w)) a.wx = a.wy = a.wz = 0 }
+    // a guard against numbers that run away, well above anything that drives or falls
+    if (!(v < 130) || !(w < 200)) { const k = v < 1e4 ? 130 / Math.max(130, v) : 0; a.vx *= k; a.vy *= k; a.vz *= k; if (!Number.isFinite(a.vx + a.vy + a.vz)) a.vx = a.vy = a.vz = 0; if (!Number.isFinite(w)) a.wx = a.wy = a.wz = 0 }
     if (w > 22) { const k = 22 / w; a.wx *= k; a.wy *= k; a.wz *= k }
     let dx = a.vx * h + (a.sx || 0), dy = a.vy * h + (a.sy || 0), dz = a.vz * h + (a.sz || 0)
     // the centre never crosses a surface, however hard it is pushed: past that point up and down would trade places

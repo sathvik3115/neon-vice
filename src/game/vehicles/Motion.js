@@ -111,7 +111,7 @@ export class Motion {
     if (fx * fx + fz * fz > 0.01) v.yaw = Math.atan2(fx, fz)
     v.speed = c.speed; v.grounded = c.on >= 2 || c.spec.n === 2 && c.on > 0
     v.slip = c.on ? Math.min(Math.abs(c.side), 30) + c.burn * 6 : 0
-    v.burn = c.burn; v.steer = c.steer; v.brake = c.brake; v.throttle = c.throttle; v.gear = c.gear; v.rpm = c.rpm; v.shift = Math.max(0, c.shift); v.lean = c.lean
+    v.burn = c.burn; v.steer = c.steer; v.brake = c.brake; v.throttle = c.throttle; v.gear = c.gear; v.rpm = c.rpm; v.load = c.load; v.shift = Math.max(0, c.shift); v.lean = c.lean
     v.acc.ax = c.ax; v.acc.ay = c.ay
     const n = c.wheels.length, f = c.wheels[0].spin, r = c.wheels[n - 1].spin
     v.spin += f * dt; v.spinR += r * dt
@@ -132,7 +132,7 @@ export class Motion {
     while (g < s.gears && sp > s.top[g - 1] * (0.62 + 0.3 * (v.throttle || 0.2))) g++
     v.gear = v.speed < -0.5 ? -1 : g
     v.rpm = v.driver || v.ai || v.aiCar ? Math.max(s.idle, s.red * Math.min(1, sp / s.top[v.gear < 0 ? 0 : g - 1])) : 0
-    v.shift = 0
+    v.shift = 0; v.load = v.throttle || 0
     for (const w of c.wheels) { w.contact = true; w.load = s.load[w.i]; w.travel = 0; w.spin = v.speed / s.r; w.slipLong = 0; w.slipLat = v.slip || 0; w.surf = v.surf }
   }
 

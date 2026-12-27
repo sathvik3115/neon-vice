@@ -73,8 +73,8 @@ function make(d) {
   s.back = s.ratio[0] * 0.95
   s.driven = s.feet.map(f => s.drive === 'all' || (f[2] > z0) === (s.drive === 'front'))
   s.nd = s.driven.filter(Boolean).length
-  s.wheelI = 0.5 * (bike || quad ? 11 : d.heavy ? 70 : 19) * s.r * s.r
-  s.flyI = bike || quad ? 0.003 : d.heavy ? 0.5 : 0.045
+  s.wheelI = 0.5 * (bike || quad ? Math.min(11, m * 0.06) : d.heavy ? 70 : 19) * s.r * s.r
+  s.flyI = bike || quad ? 0.003 * Math.min(1, m / 180) ** 3 : d.heavy ? 0.5 : 0.045
 
   // torque and drag: a short run in one dimension, repeated until it fits
   const a0 = d.accel || 5, vm = d.topSpeed || 40, to = Math.min(27.8, vm * 0.75)
@@ -83,7 +83,7 @@ function make(d) {
   s.want = want; s.wantTo = to
   // first gear may ask for more than the tyres hold (traction control sees to that), but not for silly amounts
   s.most = Math.max(0.6, 1.2 * 0.38 * W * H); s.vmax = vm
-  let hi = s.mu * s.rear * m * GRAVITY * Math.min(1, share(s) * (s.drive === 'front' ? 0.9 : 1.15)) * s.r / s.ratio[0] * (s.help < 0.4 ? 1.5 : 1.9), lo = hi * 0.05
+  let hi = s.mu * s.rear * m * GRAVITY * Math.min(1, share(s) * (s.drive === 'front' ? 0.9 : 1.15)) * s.r / s.ratio[0] * (s.help < 0.4 ? 1.5 : bike ? 3.4 : 1.9), lo = hi * 0.05
   for (let k = 0; k < 26; k++) { s.torque = (lo + hi) / 2; drag(s, vm); if (sprint(s, to) > want) lo = s.torque; else hi = s.torque }
   drag(s, vm)
   hull(s, d, W, H, L)

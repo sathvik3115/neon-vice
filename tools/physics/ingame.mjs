@@ -14,6 +14,13 @@ await o.ev(async () => { const g = __nv.game; g.debug.god = true; g.wanted.crime
   // the driver of the tests: sets the pedals after the game has read the keys
   const was = g.local._drive.bind(g.local); window.pedals = null; g.local._drive = (dt, input) => { was(dt, input); if (window.pedals) Object.assign(g.carControl, { throttle: 0, steer: 0, handbrake: false }, typeof pedals === 'function' ? pedals(dt) : pedals) }
 })
+if (on('same')) {
+  // the lab must measure what the game drives
+  const { CARS, defOf } = await import('./lab.mjs'), { specOf } = await import('../../src/physics/specs.js')
+  const game = await o.ev(async (ids) => { const { specOf } = await import('/src/physics/specs.js'), { defOf } = await import('/src/game/vehicles/kinds.js'); return Object.fromEntries(ids.map(id => { const s = specOf(defOf(id)); return [id, [s.mass, s.com, s.comZ, s.r, s.wheelBase, s.track, s.torque, s.drag, s.mu, s.stop, ...s.box, s.clear]] })) }, CARS.filter(c => c.kind !== 'boat' && c.kind !== 'heli').map(c => c.id))
+  const off = Object.entries(game).filter(([id, g]) => { const s = specOf(defOf(id)), l = [s.mass, s.com, s.comZ, s.r, s.wheelBase, s.track, s.torque, s.drag, s.mu, s.stop, ...s.box, s.clear]; return l.some((v, i) => Math.abs(v - g[i]) > 0.002 * Math.max(1, Math.abs(v))) }).map(([id]) => id)
+  ok('the lab measures the same vehicles as the game drives', !off.length, `${Object.keys(game).length} vehicles, different: ${off.join() || 'none'}`)
+}
 if (on('flip')) {
   const r = await o.ev(async () => { const g = __nv.game, p = await lay(676, 1000), v = make('regent', p); fast(1.5); v.quat.set(0, 0, 1, 0); v.pos.y += 1.9; v.active = true; fast(3)
     const lies = v.rb.R[4], hp = v.hp; out(v); const a = v.pos; g.local.teleport(a.x + Math.cos(v.yaw) * 1.9, g.world.ground(a.x + 2, a.z, a.y + 3, 8)?.y + 0.1 || a.y, a.z - Math.sin(v.yaw) * 1.9, 0); fast(1); const said = g.interact.prompt, { setLang, lang } = await import('/src/ui/i18n.js'); __nv.input.down.add('interact'); fast(1.4); __nv.input.down.delete('interact'); fast(5); return { lies, said, up: v.rb.R[4], on: v.motion.car.on, hp, rest: v.motion.mode } })

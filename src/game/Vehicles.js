@@ -390,6 +390,7 @@ export class Vehicle {
       if (f) f.rotation.y = a * 0.8
       if (w.f) w.f.rotation.x = this.spin
       if (w.r) w.r.rotation.x += this.spinR
+      if (w.xf) { w.xf.rotation.x = this.spin; if (f) w.xf.rotation.y = f.rotation.y } if (w.xr) w.xr.rotation.x += this.spinR      // the other two wheels of a quad
     } else for (const k of this._wk) {
       const wh = w[k]
       if (!wh) continue
@@ -748,8 +749,6 @@ export class Vehicles {
     if (other && (e.kind !== 'scrape' || g.time - v.hit.t > 1)) { v.hit.other = other; v.hit.impact = e.kind === 'hit' ? e.speed : 0.5; v.hit.t = g.time }
     if (e.kind !== 'hit' || !this.isMine(v) || o && o.mass < 40) return
     if (dv > 2.5) v._impact(_p.set(e.pos.x, e.pos.y, e.pos.z), _n.set(e.normal.x * side, e.normal.y * side, e.normal.z * side), Math.max(dv, Math.min(e.speed, dv * 1.6)))
-    // a hard landing is something else than a wall
-    if (v.kind === 'bike' && !v.fallen && dv > (Math.abs(e.normal.y) > 0.75 && v.rb.R[4] > 0.6 ? 12 : 6.5)) this.throwRiders(v, dv)
   }
 
   // Vehicles share an amount of triangles per level: the nearest in view get the full model, then the middle one, the

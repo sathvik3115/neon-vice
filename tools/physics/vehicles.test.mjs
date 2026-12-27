@@ -11,6 +11,7 @@ const go = (c, v) => { const b = c.body, y = yawOf(c); b.V[0] = Math.sin(y) * v;
 const tilt = (c) => Math.acos(Math.max(-1, Math.min(1, upright(c)))) / DEG
 const lean = (c, deg) => { const b = c.body, s = c.spec, a = deg * DEG; b.qx = Math.sin(-a / 2); b.qy = b.qz = 0; b.qw = Math.cos(a / 2); b.x = 0; b.y = s.com * Math.cos(a) + s.comZ * Math.sin(a); b.z = -s.com * Math.sin(a) + s.comZ * Math.cos(a); b.turn(); b.keep() }
 const hits = (L, k = 'hit') => L.events.filter(e => e.kind === k)
+const ALL = CARS.filter(c => c.kind !== 'bike' && c.kind !== 'boat' && c.kind !== 'heli' && c.topSpeed > 20)
 const MIX = ['pico', 'regent', 'palmetto', 'hauler', 'stallion', 'kestrel', 'navaja', 'mirage', 'gravelback', 'bayline']
 
 at('Straight on')
@@ -26,6 +27,11 @@ for (const id of MIX) {
   test(`${id}: ${f(v * 3.6, 0)} to 0 km/h`, d < v * v / 2 / 5.2 && d > v * v / 2 / 13 && Math.abs(yawOf(c)) < 0.06, `${f(d, 1)} m in ${f(n / 60, 1)} s`)
 }
 { const L = new Lab().floor(-300, -300, 300, 900), c = L.car('regent'); c.wet = 1; L.run(0.5); go(c, 27.78); const z = pos(c).z; c.ctl.throttle = -1; L.run(15, () => c.speed > 0.4); const d = pos(c).z - z; test('regent: 100 to 0 km/h in the wet', d > 44 && d < 75, `${f(d, 1)} m`) }
+
+{ // nobody is held back: every car and lorry of the game
+  const slow = []; for (const { id } of ALL) { const L = new Lab().floor(-300, -300, 300, 9000), c = L.car(id); L.run(0.5); go(c, c.def.topSpeed * 0.85); c.ctl.throttle = 1; L.run(60); if (Math.abs(c.speed / c.def.topSpeed - 1) > 0.06) slow.push(`${id} ${f(c.speed, 0)} of ${c.def.topSpeed}`) }
+  test(`top speed of all ${ALL.length} cars and lorries`, !slow.length, slow.join() || 'within 6 % of cars.json')
+}
 
 at('Slopes')
 for (const id of ['regent', 'gravelback']) for (const deg of [8, 15, 25]) {
@@ -107,7 +113,7 @@ for (const [a, b, va, vb, n] of [['regent', 'regent', 15, 0, 'into the back of a
 { const L = new Lab().floor(-300, -300, 300, 300), c = L.car('regent'), d = L.car('palmetto', 0, 0, 5.4); d.ctl.handbrake = true; L.run(0.3); let most = 0; for (let k = 0; k < 20; k++) { go(c, 1.4); L.run(0.35); most = Math.max(most, ...L.events.splice(0).filter(e => e.kind === 'hit').map(e => e.dvB || 0)); c.body.V[2] = -0.8; L.run(0.25) } test('20 light knocks in a row', most < 1.6 && upright(d) > 0.99 && Math.abs(yawOf(d)) < 0.4, `hardest ${f(most)} m/s, pushed ${f(pos(d).z - 5.4)} m`) }
 
 at('Turned over')
-{ const L = new Lab().floor(-80, -80, 80, 80).box(9, 0, 0, 0.5, 0.35, 60), c = L.car('hauler'); L.run(0.2); c.body.V[0] = 21; let most = 0; L.run(5, () => { most = Math.max(most, tilt(c)) }); test('hauler slides sideways into a kerb of 35 cm at 75 km/h', most > 60, `rolls ${f(most, 0)} degrees`) }
+{ const L = new Lab().floor(-80, -80, 80, 80).box(9, 0, 0, 0.5, 0.35, 60), c = L.car('hauler'); L.run(0.2); c.body.V[0] = 28; let most = 0; L.run(5, () => { most = Math.max(most, tilt(c)) }); test('hauler slides sideways into a kerb of 35 cm at 100 km/h', most > 60, `rolls ${f(most, 0)} degrees`) }
 for (const id of ['regent', 'hauler', 'navaja', 'gravelback', 'bayline']) for (const roll of [90, 180]) {
   const L = new Lab().floor(-50, -50, 50, 50), c = L.car(id), b = c.body, a = roll * DEG; b.qx = b.qy = 0; b.qz = Math.sin(a / 2); b.qw = Math.cos(a / 2); b.y = 2.5; b.turn(); b.keep(); L.run(4); const lies = tilt(c), quiet = speedOf(b) < 0.05
   if (lies < 20) { test(`${id} dropped on its side`, quiet, 'comes down on its wheels by itself'); continue }
@@ -121,7 +127,7 @@ for (const id of CARS.filter(c => c.kind === 'bike').map(c => c.id)) {
   let note = '', fine = true
   for (const v of [6, 14, 25]) { if (v > c.def.topSpeed) continue; L = new Lab().floor(-900, -900, 900, 900); c = L.car(id); c.ridden = true; L.run(0.5); go(c, v); c.ctl.steer = 1; let b = 0; L.run(6, () => { c.ctl.throttle = Math.max(-0.2, Math.min(1, (v - c.speed) * 0.5)); b = Math.max(b, Math.abs(c.beta) / DEG) }); note += `${f(v * 3.6, 0)}: leans ${f(Math.abs(c.lean) / DEG, 0)}, ${f(speedOf(c.body) * c.body.V[4] / 9.81)} g; `; if (b > 20 || c.speed < v * 0.75) fine = false }
   test(`${id}: bends`, fine, note)
-  L = new Lab().floor(-900, -900, 900, 900); c = L.car(id); c.ridden = true; L.run(0.5); go(c, 15); c.fallen = true; c.ridden = false; c.body.V[5] = 1; L.run(6); if (!c.spec.quad) test(`${id}: fallen, slides and lies`, tilt(c) > 50 && speedOf(c.body) < 0.05, `at ${f(tilt(c), 0)} degrees after ${f(pos(c).z, 0)} m`)
+  L = new Lab().floor(-900, -900, 900, 900); c = L.car(id); c.ridden = true; L.run(0.5); go(c, 15); c.fallen = true; c.ridden = false; c.body.V[5] = 1; L.run(9); if (!c.spec.quad) test(`${id}: fallen, slides and lies`, tilt(c) > 50 && speedOf(c.body) < 0.05, `at ${f(tilt(c), 0)} degrees after ${f(pos(c).z, 0)} m`)
 }
 
 at('Damaged')

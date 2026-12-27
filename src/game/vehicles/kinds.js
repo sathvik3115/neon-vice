@@ -27,7 +27,7 @@ export function defOf(id) {
   const reach = d.kind === 'heli' ? 2.2 : d.length / 2 - d.radius, n = Math.max(2, Math.ceil(reach * 2 / (d.radius * 1.9)))
   d.balls = d.kind === 'bike' ? [-reach, reach] : Array.from({ length: n + 1 }, (_, i) => -reach + reach * 2 * i / n)
   if (d.kind === 'car' && !d.service) d.balls = [-reach, 0, reach]
-  d.stop = d.kind === 'bus' ? 0.52 : d.kind === 'truck' ? 0.58 : d.kind === 'bike' ? 0.8 : 1
+  d.stop = d.kind === 'bus' ? 0.8 : d.kind === 'truck' ? 0.85 : 1      // strength of the brakes; the tyres have their own say
   d.tough = d.mass > 6000 ? 0.42 : d.mass > 3000 ? 0.6 : 1
   d.partNames = Object.keys(d.parts || {})
   cache.set(id, { raw, def: d })

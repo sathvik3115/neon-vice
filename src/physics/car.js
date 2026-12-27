@@ -5,7 +5,7 @@
 // driving: Injury.drive in injury.js), car.wet, car.power.
 import { Body } from './body.js'
 import { GRAVITY } from './clock.js'
-import { tyreGrip, tyreRoll } from './materials.js'
+import { ofSurface, tyreGrip, tyreRoll } from './materials.js'
 import { specOf, torqueAt } from './specs.js'
 
 const UPPER = 0.45               // the ray of a wheel starts this far above its resting place
@@ -33,6 +33,8 @@ class Wheel {
     this.load = 0; this.travel = 0; this.contact = false; this.slipLong = 0; this.slipLat = 0; this.surf = 1; this.spin = 0; this.turn = 0
     this.c = spec.sag; this.nx = 0; this.ny = 1; this.nz = 0; this.px = this.py = this.pz = 0; this.angle = 0; this.rub = 0
     this.fx = this.fy = 0
+    this.stop = 0; this.hard = false        // how often the spring has reached its end; is it there now
+    // slipLong is a ratio (tread speed minus road speed, over road speed of at least 3 m/s), slipLat is m/s sideways
   }
 }
 
@@ -48,7 +50,7 @@ export class Car {
     this.ctl = FREE; this.act = WHOLE; this.wet = 0; this.power = 1; this.dead = false
     this.inner = 4
     this.steer = 0; this.gear = 1; this.rpm = spec.idle; this.shift = 0; this.hold = 0
-    this.speed = 0; this.side = 0; this.beta = 0; this.on = 0; this.burn = 0; this.air = 0; this.brake = false; this.throttle = 0; this.sink = 0
+    this.speed = 0; this.side = 0; this.beta = 0; this.on = 0; this.burn = 0; this.air = 0; this.brake = false; this.throttle = 0; this.load = 0; this.sink = 0
     this.ax = this.ay = 0; this.still = 0; this.drift = 0
     this.push = 0; this.pushWay = 0; this.hill = 0
     this.lean = this.leanTo = 0; this.ridden = false; this.fallen = false; this.nose = this.tail = 1       // motorcycles
@@ -143,11 +145,11 @@ export class Car {
     // steering: heavy cars answer more slowly; a sliding tail is caught a little
     let ask0 = c.steer || 0
     if (act.play) { const q = act.play * 0.22; ask0 = Math.abs(ask0) < q ? 0 : ask0 - Math.sign(ask0) * q }      // worn steering answers late
-    const want = clamp(ask0 + act.pull * 0.35 * Math.min(1, fast / 9), -1, 1), light = clamp((2300 - m) / 1300, m > 3000 ? -0.5 : 0, 1)
+    const want = clamp(ask0, -1, 1), light = clamp((2300 - m) / 1300, m > 3000 ? -0.5 : 0, 1)
     this.steer += (want - this.steer) * Math.min(1, H * (Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0 ? 13 : 8 + light * 2.5))
     let angle = this.steer * lockOf(s, vf) * act.lock
     if (!s.bike && vf > 5) angle = clamp(angle + this.beta * (c.handbrake ? 0.25 : 0.45) * Math.min(1, (vf - 5) / 6), -0.61, 0.61)
-    if (s.bike) angle = this._ride(H, vf, want)
+    if (s.bike) angle = this._ride(H, vf, want); else angle += act.pull * 0.1 * Math.min(1, fast / 9)      // bent steering, flat tyre
     this.angle = angle
 
     // engine and gears
@@ -158,6 +160,7 @@ export class Car {
     this.brake = brake > 0 || hand
     this.throttle = gas * this.power
     this._gears(H, vf, gas, back)
+    this.load = this.shift > 0 ? 0.05 : this.throttle      // of the engine, for the sound
     const g = this.gear, G = g < 0 ? s.back : g > 0 ? s.ratio[g - 1] : 0, dir = g < 0 ? -1 : 1, redW = s.red * Math.PI / 30
     let spin = 0
     for (const w of this.wheels) if (w.driven) spin += w.spin / s.nd
@@ -197,6 +200,8 @@ export class Car {
         w.c += dc * h
         const K = s.k[w.i] * act.spring[w.d], dm = s.c[w.i] * act.damp[w.d], over = w.c - s.sag - s.bump
         let N = K * w.c + dm * dc * (dc > 0 ? 0.85 : 1.15)
+        // the spring is at its end: told once, with what this corner still had to stop (the spring took the rest)
+        if (over > 0) { if (!w.hard) { w.hard = true; w.stop++; if (dc > 3) this.solver?.contacts?.add(b, null, 'rubber', ofSurface(w.surf), b.x + w.px, b.y + w.py, b.z + w.pz, w.nx, w.ny, w.nz, dc, 0, s.load[w.i] / GRAVITY * dc * 0.6) } } else if (over < -0.03) w.hard = false
         if (over > 0) N += K * 4 * over + (dc > 0 ? s.c[w.i] * dc * 1.5 : 0)
         w.N = N
       }
@@ -243,7 +248,7 @@ export class Car {
         const calm = Math.abs(along) < 1.2 && Math.abs(side) < 0.8 && Math.abs(w.spin * r) < 2.5
         if (calm && !T) {
           // standing or nearly so: rubber holds like a hand, up to what it can
-          const hold = hb ? 1e9 : (B + (tyreRoll(w.surf) + act.drag * 0.12) * N * r) / r, need = -(along + -GRAVITY * ty * h) * mw * 0.7 / h
+          const hold = hb ? 1e9 : (B + (tyreRoll(w.surf) + act.drag * 0.102) * N * r) / r, need = -(along + -GRAVITY * ty * h) * mw * 0.7 / h
           Fx = clamp(need, -hold, hold)
           Fy = -(side - GRAVITY * ly * h) * mw * 0.7 / h
           const q = Math.hypot(Fx, Fy); if (q > most) { Fx *= most / q; Fy *= most / q }
@@ -268,7 +273,7 @@ export class Car {
           sp = Math.abs(sp) <= bl ? 0 : sp - Math.sign(sp) * bl
           Fx += stiff * (sp - w.spin)
           w.spin = sp
-          Fx -= Math.sign(along) * Math.min(Math.abs(along) * mw / h, (tyreRoll(w.surf) + act.drag * 0.12) * N)
+          Fx -= Math.sign(along) * Math.min(Math.abs(along) * mw / h, (tyreRoll(w.surf) + act.drag * 0.102) * N)
           // never more sideways than it takes to stop the slide in this instant
           const cap = camber ? 1e9 : Math.abs(side) * mw * 0.8 / h
           Fy = clamp(Fy, -cap, cap)
@@ -315,15 +320,15 @@ export class Car {
 
   // automatic gearbox
   _gears(h, vf, gas, back) {
-    const s = this.spec, v = Math.abs(vf)
+    const s = this.spec, v = Math.abs(vf), cut = s.shift * (1 + this.act.gearLoss * 1.6)
     if (this.shift > 0) { this.shift -= h; return }
     if (this.hold > 0) this.hold -= h
-    if (back) { if (this.gear >= 0) { this.gear = -1; this.shift = s.shift * 0.5 } return }
-    if (this.gear < 0) { if (gas > 0 || vf > 0.5) { this.gear = 1; this.shift = s.shift * 0.5 } return }
+    if (back) { if (this.gear >= 0) { this.gear = -1; this.shift = cut * 0.5 } return }
+    if (this.gear < 0) { if (gas > 0 || vf > 0.5) { this.gear = 1; this.shift = cut * 0.5 } return }
     if (!this.gear) this.gear = 1
     const g = this.gear, x = v / s.top[g - 1]
-    if (g > (Math.min(this.act.topGear, s.gears) - 1)) { if (g > s.gears) this.gear = s.gears } else if (x > 0.52 + 0.42 * gas && this.hold <= 0 && this.on && this.burn < 0.5) { this.gear++; this.shift = s.shift; this.hold = 0.5; return }
-    if (g > 1 && this.hold <= 0 && v < s.top[g - 2] * (0.36 + 0.42 * gas)) { this.gear--; this.shift = s.shift * 0.7; this.hold = 0.35 }
+    if (g > (Math.min(this.act.topGear, s.gears) - 1)) { if (g > s.gears) this.gear = s.gears } else if (x > 0.52 + 0.42 * gas && this.hold <= 0 && this.on && this.burn < 0.5) { this.gear++; this.shift = cut; this.hold = 0.5; return }
+    if (g > 1 && this.hold <= 0 && v < s.top[g - 2] * (0.36 + 0.42 * gas)) { this.gear--; this.shift = cut * 0.7; this.hold = 0.35 }
   }
 
   // A motorcycle is held up by its rider (or its stand): the body leans into the bend and the front wheel follows the lean.
