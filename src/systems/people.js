@@ -22,8 +22,19 @@ export default class People {
   }
   async _crowd() {
     const { Crowd } = await import('../chars/people/Crowd.js')
-    this.crowd = await Crowd.make(this.game)
+    const crowd = await Crowd.make(this.game)
+    await this._build(crowd.mesh)
+    this.crowd = crowd
     this.game.crowdFrom = 27
+  }
+  // the shader is built beside the game, for the target the scene is drawn into; at first sight it would hold a picture up
+  async _build(mesh) {
+    const [r, scene, camera, target] = this.game.player?.vis?.stage || []
+    if (!r) return
+    const held = r.getRenderTarget()
+    let ready = null
+    try { r.setRenderTarget(target?.() || null); ready = r.compileAsync(mesh, camera, scene) } catch (e) { console.warn('crowd shader: ' + e.message) } finally { r.setRenderTarget(held) }
+    if (ready) await Promise.race([ready, new Promise((ok) => setTimeout(ok, 4000))])
   }
   stop() { this.crowd?.clear() }
   warm() { return this.m ? this.m.samples() : [] }

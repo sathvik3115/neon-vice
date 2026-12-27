@@ -66,7 +66,7 @@ async function put(o) {
   }
 }
 
-// WHY=1: what took the time in every picture of over 150 ms of script
+// WHY=1: what took the time in every picture of over 150 ms of script; WHY=40: of over 40 ms
 function why() {
   const g = window.__nv.game, R = g.renderer, T = {}, f = g._frame, gl = R.three.getContext(), out = window.LONG = []
   const time = (o, k, name) => { const m = o?.[k]; if (typeof m !== 'function') return; o[k] = function (...a) { const t = performance.now(); try { return m.apply(this, a) } finally { T[name] = (T[name] || 0) + performance.now() - t } } }
@@ -79,7 +79,7 @@ function why() {
     const t = performance.now(), n = R.three.info.programs.length
     f.call(this)
     const d = performance.now() - t
-    if (d > 150) out.push(`${(t / 1000).toFixed(1)} s: ${d | 0} ms, new programs ${R.three.info.programs.length - n}; ` + Object.entries(T).filter((x) => x[1] > 5).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${v | 0}`).join(', '))
+    if (d > (window.LONG_MS || 150)) out.push(`${(t / 1000).toFixed(1)} s: ${d | 0} ms, new programs ${R.three.info.programs.length - n}; ` + Object.entries(T).filter((x) => x[1] > 3).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${v | 0}`).join(', '))
   }
 }
 
@@ -107,7 +107,7 @@ export async function scenes(levels, names) {
     for (let t = 0; t < turns; t++) for (const [side, url] of t & 1 ? [...sides].reverse() : sides) {
       const p = await open({ url, quality, hour, w: +(process.env.W || 1920), h: +(process.env.H || 1080), extra: '&weather=' + weather + (side === 'now' && process.env.X ? process.env.X : '') })
       try {
-        if (process.env.WHY) await p.ev(why)
+        if (process.env.WHY) { await p.ev((n) => { window.LONG_MS = n }, +process.env.WHY > 1 ? +process.env.WHY : 150); await p.ev(why) }
         await p.ev(put, o); await p.sleep(10000) // the governor finds its place
         const r = await p.ev(watch, +(process.env.SECONDS_EACH || 20) * 1000)
         got[side].push(r)
