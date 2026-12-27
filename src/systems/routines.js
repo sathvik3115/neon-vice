@@ -7,7 +7,6 @@ import { hashSeed } from '../chars/looks.js'
 import { prime } from './peds/brain.js'
 import { floorAt } from './peds/move.js'
 import { G } from './peds/grid.js'
-import { search } from './routines/ways.js'
 import { BED, HOME, HOURS, STAFF, openAt, originsFor, plansFor } from './routines/places.js'
 
 addStrings('en', { 'city.closed': 'Closed. Open from {h}', 'city.closing': '{n} is closing', 'city.opening': '{n} is open' })
@@ -56,7 +55,7 @@ export default class Routines {
   }
 
   // ---- opening hours ------------------------------------------------------------------------------
-  isOpen(place) { const p = typeof place === 'string' ? this.game.interiors?.byId.get(place) : place; return !p || !this.on || !this.free || openAt(p.type, this.game.sky.hour) }
+  isOpen(place, later = 0) { const p = typeof place === 'string' ? this.game.interiors?.byId.get(place) : place; return !p || !this.on || !this.free || openAt(p.type, (this.game.sky.hour + later) % 24) }
   hours(id) { return HOURS[this.game.interiors?.byId.get(id)?.type] || null }
 
   // nobody works in a closed shop
@@ -94,6 +93,7 @@ export default class Routines {
   _early(d) {
     const g = this.game, [kind, n] = STAFF[d.type] || []
     if (!kind || !g.playerList().some(q => q.pos.y < 500 && Math.hypot(q.pos.x - d.x, q.pos.z - d.z) < 85)) return
+    if (!this._way(d)) return      // still being looked for: asked again in a second
     this.early.add(d.place.id)
     for (let i = 0; i < Math.min(n, 3); i++) g.npcs.crowd?.later(1 + i * (4 + R() * 6), () => {
       if (!this.on || this._fetch(d, kind)) return
@@ -183,7 +183,9 @@ export default class Routines {
 
   // doors without a straight way: looked for bit by bit
   _seek() {
-    const g = this.game, S = this.seeking ??= this.lost.length && g.world.ready(this.lost[0].x, this.lost[0].z, 40) ? { d: this.lost[0], run: search(g.world, g.npcs.crowd.grid, this.lost[0]) } : null
+    if (!this.search) { this.search = import('./routines/ways.js').then(m => { this.search = m.search }, () => {}); return }
+    if (this.search.then) return
+    const g = this.game, S = this.seeking ??= this.lost.length && g.world.ready(this.lost[0].x, this.lost[0].z, 40) ? { d: this.lost[0], run: this.search(g.world, g.npcs.crowd.grid, this.lost[0]) } : null
     if (!S) { if (this.lost.length > 1) this.lost.push(this.lost.shift()); return }
     for (const t = performance.now(); performance.now() - t < 0.4;) {
       const e = S.run.next()
@@ -209,12 +211,12 @@ export default class Routines {
 
   // the last steps lead up to the wall, where the walking grid ends: only the floor counts
   _walkIn(a, d) {
-    // shut in the meantime: only those who work there still get in
-    if (d.place && !this.isOpen(d.place) && a.opens !== d && !(a.res && this.doors[a.res.job] === d)) { a.goal = null; a.ped.task = null; a.ped.path = null; return }
     const g = this.game, pts = [...(d.way?.via || [])].reverse()
     pts.push([d.x + Math.sin(d.yaw) * 0.45, d.z + Math.cos(d.yaw) * 0.45])
     let end = g.time + 5, [px, pz] = [a.pos.x, a.pos.z]
     for (const [x, z] of pts) { end += Math.hypot(x - px, z - pz); px = x; pz = z }
+    // shut by the time they are there: only those who work there still get in
+    if (d.place && !(this.isOpen(d.place) && this.isOpen(d.place, (end - g.time) / 1.3 * g.sky.rate)) && a.opens !== d && !(a.res && this.doors[a.res.job] === d)) { a.goal = null; a.ped.task = null; a.ped.path = null; return }
     a.brain = (n, dt) => {
       const r = a.ai.fleeT > 0 || g.time > end ? null : this._step(a, pts, dt)
       if (r === false) return
@@ -309,7 +311,7 @@ export default class Routines {
     for (const d of this.doors) {
       if (!d.place || !HOURS[d.type]) continue
       const now = openAt(d.type, g.sky.hour)
-      if (!now && !this.early.has(d.place.id) && openAt(d.type, (g.sky.hour + 0.4) % 24)) this._early(d)
+      if (!now && !this.early.has(d.place.id) && openAt(d.type, (g.sky.hour + 0.85) % 24)) this._early(d)
       if (now !== this.open.get(d.place.id)) { this.open.set(d.place.id, now); this._change(d.place, now) }
     }
   }

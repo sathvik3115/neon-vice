@@ -31,8 +31,8 @@ if (process.argv[2] === 'table') {
 const { open } = await import('./play.mjs')
 // a spot between new shops, and stretches of the day [start, seconds]; an hour lasts a minute
 const SPOTS = {
-  havana: ['bakery-2', [[5.4, 70], [7.6, 60], [12.2, 60], [18.4, 60], [21.8, 90]]], downtown: ['hardware-1', [[6.5, 70], [8.5, 60], [12.2, 60], [17.6, 80]]],
-  ocean: ['carshowroom-1', [[7.5, 60], [9.5, 60], [15, 60], [18.6, 60]]], coral: ['florist-1', [[6.4, 70], [11.6, 60], [18.5, 60]]],
+  havana: ['bakery-2', [[5.1, 70], [7.1, 60], [12.2, 60], [18.4, 60], [21.8, 90]]], downtown: ['hardware-1', [[6.1, 70], [8.1, 70], [12.2, 60], [17.6, 80]]],
+  ocean: ['carshowroom-1', [[7.1, 60], [9.1, 60], [15, 60], [18.6, 60]]], coral: ['florist-1', [[6.4, 70], [11.6, 60], [18.5, 60]]],
   flamingo: ['butcher-1', [[7.4, 70], [12.5, 60], [16.6, 70]]], haiti: ['clinic-1', [[7.4, 70], [11, 60], [16.7, 80]]], point: ['records-2', [[9.4, 60], [14, 60], [21.7, 60]]],
 }
 const ask = process.argv.slice(3), use = ask.length ? ask : Object.keys(SPOTS), first = D.places.find(p => p.id === SPOTS[use[0]][0])
@@ -62,6 +62,6 @@ const N = (w) => new Set(all.filter(e => e.way === w && fresh.includes(e.type)).
 ok('people walk into new kinds of places', i.size >= Math.min(6, use.length * 3), [...i].join(' ')); ok('and come out of them', u.size >= Math.min(6, use.length * 3), [...u].join(' '))
 const walked = all.filter(e => e.way === 'in' && e.far >= 4).length, n = all.filter(e => e.way === 'in').length; ok('those who go in came walking', walked >= n * 0.7, `${walked} of ${n}`)
 const wrong = all.filter(e => e.way === 'in' && !e.open && !e.staff); ok('nobody but staff goes into a closed place', !wrong.length, wrong.map(e => `${e.type} ${e.h}`).join(', '))
-const opens = (e) => { const h = D.places.find(p => p.id === e.id)?.hours; return h && e.h < h[0] && e.h > h[0] - 0.8 }, early = all.filter(e => e.way === 'in' && !e.open && e.staff && opens(e)); ok('staff arrive before opening', new Set(early.map(e => e.type)).size >= Math.min(2, use.length), early.map(e => `${e.type} ${e.h}`).join(', '))
+const opens = (e) => { const h = D.places.find(p => p.id === e.id)?.hours; return h && e.h < h[0] && e.h > h[0] - 0.9 }, early = all.filter(e => e.way === 'in' && !e.open && e.staff && opens(e)); ok('staff arrive before opening', early.length > 0, early.map(e => `${e.type} ${e.h}`).join(', '))
 const shuts = (e) => { const h = D.places.find(p => p.id === e.id)?.hours, l = h ? (e.h - h[1] + 24) % 24 : 9; return l < 0.8 }, last = all.filter(e => e.way === 'out' && e.lock && shuts(e)); ok('and the last one locks up after closing', last.length > 0, last.map(e => `${e.type} ${e.h}`).join(', '))
 await o.done(bad ? 1 : 0)

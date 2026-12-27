@@ -9,6 +9,7 @@ export async function open({ pos = '676,1000', hour = 13, quality = 'low', missi
   await page.addInitScript((q) => localStorage.setItem('nv.settings', JSON.stringify({ quality: q })), quality)
   page.on('console', m => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver/.test(m.text())) logs.push(`[${m.type()}] ${m.text().slice(0, 500)}`) })
   page.on('pageerror', e => logs.push('[pageerror] ' + e.message + '\n' + (e.stack || '').split('\n').slice(1, 5).join('\n')))
+  let loads = 0; page.on('framenavigated', f => { if (f === page.mainFrame() && ++loads > 1) logs.push('[page] loaded again: ' + f.url()) }); page.on('crash', () => logs.push('[page] crashed'))
   const bail = async (e) => { console.log('FAILED', e?.message?.slice(0, 900)); console.log(logs.slice(0, 12).join('\n')); await browser.close().catch(() => {}); process.exit(1) }
   process.on('uncaughtException', bail); process.on('unhandledRejection', bail)
   await page.goto(URL0 + (solo ? `?solo=${mission}&pos=${pos}&hour=${hour}&god=1${extra}` : ''), { waitUntil: 'load' })
