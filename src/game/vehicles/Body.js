@@ -86,16 +86,17 @@ export class Body {
   _air(dt) {
     const v = this.v, g = this.game, fx = g.fx, d = v.dmg
     if (v.sunk) { this._fire(false); return }
-    const hot = v.hp < SMOKE || d.fire > 0 || v.wrecked
+    const last = d.fire > 0 && d.boom && d.fire < 6, k = d.fire > 0 ? 1 - d.fire / (d.fireAll || d.fire) : 0   // the flames grow; the last seconds leave no doubt
+    const hot = v.hp < SMOKE || d.fire > 0 || v.wrecked || d.spark > 0
     if (hot && (this.smokeT -= dt) <= 0) {
       const bad = v.hp < OVERHEAT || v.wrecked || d.fire > 0
-      this.smokeT = v.wrecked ? 0.12 : d.fire ? 0.07 : bad ? 0.13 : 0.24
+      this.smokeT = v.wrecked ? 0.12 : d.fire ? (last ? 0.035 : 0.09 - 0.03 * k) : bad ? 0.13 : 0.24
       d.smokePoint(_p)
-      if (!v.wrecked || v.wreckT < 26) fx.smoke(_p, bad, v.wrecked ? 1.1 : d.fire ? 1 : bad ? 0.75 : 0.5)
+      if (!v.wrecked || v.wreckT < 26) fx.smoke(_p, bad, v.wrecked ? 1.1 : d.fire ? 0.8 + 0.5 * k : bad ? 0.75 : 0.5)
       if (d.fire > 0 || (v.wrecked && v.wreckT < 18 && Math.random() < 0.6)) {
-        for (let i = 0; i < 2; i++) {
+        for (let i = 0, n = last ? 6 : 1 + Math.round(k * 3); i < n; i++) {
           _v.set((Math.random() - 0.5) * v.def.bodyWidth * 0.55, 0, (Math.random() - 0.5) * 0.7).applyQuaternion(v.quat)
-          fx.particle(_p.x + _v.x, _p.y - 0.12, _p.z + _v.z, v.vel.x * 0.6, 1.8 + Math.random() * 1.4, v.vel.z * 0.6, 0.3 + Math.random() * 0.25, 0.32 + Math.random() * 0.3, Math.random() < 0.5 ? 0xffb43c : 0xff6a1a, 0.95, -1, 0.4)
+          fx.particle(_p.x + _v.x, _p.y - 0.12, _p.z + _v.z, v.vel.x * 0.6, 1.8 + Math.random() * 1.4, v.vel.z * 0.6, 0.3 + Math.random() * 0.25, (0.26 + Math.random() * 0.3) * (1 + k * 0.7), Math.random() < 0.5 ? 0xffb43c : 0xff6a1a, 0.95, -1, 0.4)
         }
       }
     }

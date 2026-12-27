@@ -7,7 +7,7 @@ import { t } from '../ui/i18n.js'
 import { helper } from '../core/helper.js'
 import './vehicles/strings.js'
 import { BEACONS, defOf, doorFor } from './vehicles/kinds.js'
-import { Damage } from './vehicles/Damage.js'
+import { Damage, listen } from './vehicles/Damage.js'
 import { Body } from './vehicles/Body.js'
 import { Debris } from './vehicles/Debris.js'
 import { Extras } from './vehicles/Extras.js'
@@ -159,17 +159,13 @@ export class Vehicle {
     return out
   }
 
-  // Bullets, blows and blasts. At nothing left the engine catches fire; a single huge blow blows it up at once.
+  // Bullets, blows by hand and blasts (never crashes: vehicles/Damage.js hears those from the physics). At nothing left the
+  // engine is dead and may burn; only a single huge blast blows it up at once.
   damage(amount, by = null) {
     if (this.wrecked) return
     if (by) this.lastHitBy = by
     if (by && !by.isPlayer && amount < 60 && by.vis) this._npcShot(by, amount)
-    if (this.dmg.fire) { this.dmg.fire = Math.max(0.05, this.dmg.fire - amount / 90); return }
-    this.hp -= amount * this.def.tough
-    if (this.hp > 0) return
-    if (amount > 600) { this.explode(); return }
-    this.hp = 1
-    this.dmg.ignite()
+    if (this.dmg.wear(amount)) this.explode()
   }
 
   // people who shoot at a car have no exact point of impact: somewhere in the bodywork they face
@@ -218,6 +214,17 @@ export class Vehicle {
     for (let i = 0; i < this.def.partNames.length; i++) if (Math.random() < 0.7) this.dmg._lose(i)
     if (!this.game.vehicles.isMine(this)) this.dmg.quiet = true
     this.game.onVehicleExploded(this)
+  }
+
+  // the fire went out by itself: a black shell, no explosion
+  burnOut() {
+    if (this.wrecked) return
+    this.wrecked = true; this.wreckT = 0; this.hp = 0; this.alarm = 0
+    this.active = true; this.idle = 0
+    this.char()
+    for (let i = 0; i < 4; i++) this.dmg.inj.glass[i] = 2
+    this.dmg.changed()
+    this.game.events.emit('vehicleBurnt', { vehicle: this })
   }
 
   char() { this.dmg.burnt = true; this.dmg.fire = 0; this.dmg.dirty = true }
@@ -563,7 +570,7 @@ export class Vehicle {
       f: r2(this.fuel),
     }
     if (m.any) s.x = m.pack()
-    if (m.fire) s.fi = r2(m.fire)
+    if (m.fire) { s.fi = r2(m.fire); if (m.boom) s.fb = 1 }
     if (doors) s.dr = doors
     if (this.signal) s.in = this.signal
     if (this.temp > 0.75) s.tp = this.boiled ? 2 : r2(this.temp)
@@ -600,7 +607,7 @@ export class Vehicle {
     const seen = this._told, key = s.x ? s.x.join() : ''
     if (key !== (seen ?? '')) { this._told = key; if (s.x) this.dmg.unpack(s.x, seen === undefined); else this.dmg.repair() }
     if (seen === undefined) this._told = key
-    this.dmg.fire = s.fi || 0
+    this.dmg.fire = s.fi || 0; this.dmg.boom = !!s.fb; this.dmg.fireAll = s.fi ? Math.max(this.dmg.fireAll, s.fi) : 0
     if (s.w && !this.wrecked) { this.wrecked = true; this.wreckT = 30; this.char() }
   }
 
@@ -636,6 +643,7 @@ export class Vehicles {
     this.timeScale = 1          // below 1 all vehicles move in slow motion (stunt jumps, alone only)
     this.wakes = []
     this.extras = new Extras(game)   // started and stopped by the traffic system
+    this.deaf = listen(game)         // damage from contacts
     game.events.on('vehicleExploded', ({ vehicle }) => this._chain(vehicle))
     game.events.on('shot', (e) => this.onShot(e.from, e.to, e.weapon, e.by))
   }
@@ -707,9 +715,11 @@ export class Vehicles {
   // amount 0..1 of a tank; returns what went in
   refuel(v, amount = 1) { const was = v.fuel; v.fuel = clamp(was + amount, 0, 1); v.active = true; v.idle = 0; return v.fuel - was }
 
-  onFire(v) {
+  // last: seconds before it blows up
+  onFire(v, last = false) {
     const g = this.game
     v.active = true; v.idle = 0
+    if (last) { g.audio?.play('steam', { pos: v.pos, volume: 1 }); if (g.player?.vehicle === v || g.player?.pos.distanceTo(v.pos) < 12) g.ui.hud.notify(t('veh.blow'), 'warn'); g.events.emit('vehicleBlowing', { vehicle: v, seconds: v.dmg.fire }); return }
     g.events.emit('vehicleFire', { vehicle: v, seconds: v.dmg.fire })
     if (g.player?.vehicle === v) g.ui.hud.notify(t('veh.fire'), 'warn')
   }

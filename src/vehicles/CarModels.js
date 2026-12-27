@@ -8,7 +8,7 @@ const BODY = ['paint', 'trim', 'glass', 'lights', 'decal']
 const LEVELS = [BODY, ['lod1', 'decal'], ['lod2']]
 const GROUPS = [...new Set(LEVELS.flat())]
 const CH = { hl: 1, hr: 2, tl: 3, tr: 4, ifl: 5, ifr: 6, irl: 7, irr: 8, rvl: 9, rvr: 10, red: 11, blue: 12, sign: 13, brake: 14 }
-const ZONES = ['front', 'rear', 'left', 'right', 'roof']
+const ZONES = ['front', 'rear', 'left', 'right', 'roof', 'fl', 'fr', 'rl', 'rr'] // damage (nv-peds): corners too, shaped in bend.js
 const GLASS = ['windscreen', 'rear', 'left', 'right']
 const WHEEL_ORDER = { 4: ['fl', 'fr', 'rl', 'rr'], 2: ['f', 'r'], 0: [] }
 
@@ -726,6 +726,28 @@ export function detachCarPart(visual, name) {
   return out
 }
 
+// damage (nv-peds): a wheel that has come off, as a thing of its own; the car shows none there until repairCar. At the far
+// levels the wheels are part of the shell and stay.
+export function detachCarWheel(visual, k) {
+  const { rt, wheels } = visual.userData
+  k = wheels[k] ? k : k[0]              // a motorcycle calls them f and r
+  const w = wheels[k], hub = rt.hubs[k]
+  if (!w || !hub || !hub.visible) return null
+  visual.updateWorldMatrix(true, true)
+  const out = new THREE.Group(), box = new THREE.Box3(), b = new THREE.Box3()
+  out.name = `${rt.t.def.id}_wheel_${k}`
+  w.matrixWorld.decompose(out.position, out.quaternion, out.scale)
+  for (const o of w.children) if (o.isMesh) { const m = new THREE.Mesh(o.userData.round || o.geometry, o.material); m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); m.castShadow = o.castShadow; m.updateMatrix(); m.geometry.computeBoundingBox(); box.union(b.copy(m.geometry.boundingBox).applyMatrix4(m.matrix)); out.add(m) }
+  if (box.isEmpty()) return null
+  hub.visible = false
+  const c = box.getCenter(new THREE.Vector3())
+  for (const m of out.children) m.position.sub(c)
+  out.position.add(c.multiply(out.scale).applyQuaternion(out.quaternion))
+  out.userData = { part: 'wheel_' + k, size: box.getSize(new THREE.Vector3()).multiply(out.scale), own: null }
+  if (visual.parent) { visual.parent.updateWorldMatrix(true, false); _m.copy(visual.parent.matrixWorld).invert(); out.applyMatrix4(_m); visual.parent.add(out) }
+  return out
+}
+
 export function disposeCarPart(part) {
   part.removeFromParent()
   const own = part.userData.own
@@ -869,6 +891,7 @@ export function carDamageBytes(visual) {
 export function repairCar(visual) {
   const rt = visual.userData.rt
   rt.gone.clear()
+  for (const k in rt.hubs) rt.hubs[k].visible = true // damage (nv-peds): wheels are back
   for (const n in rt.open) { rt.open[n] = 0; if (rt.parts[n]) rt.parts[n].pivot.visible = false }
   setMask(rt, 0)
   setCarDamage(visual, {})

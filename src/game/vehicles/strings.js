@@ -1,7 +1,9 @@
 import { addStrings } from '../../ui/i18n.js'
 
 addStrings('en', {
-  'veh.fire': 'The engine is on fire. Get out!',
+  'veh.fire': 'The car is on fire. Get out!',
+  'veh.blow': 'It is about to blow up. Run!',
+  'veh.dead': 'The engine is finished. The car rolls, but it does not drive',
   'veh.dry': 'Out of fuel',
   'veh.lowFuel': 'Fuel is running low',
   'veh.hot': 'The engine is running hot. Ease off',
@@ -20,7 +22,9 @@ addStrings('en', {
   'map.kind.fuel': 'Petrol station',
 })
 addStrings('nl', {
-  'veh.fire': 'De motor staat in brand. Stap uit!',
+  'veh.fire': 'De auto staat in brand. Stap uit!',
+  'veh.blow': 'Hij gaat zo ontploffen. Ren weg!',
+  'veh.dead': 'De motor is kapot. De auto rolt nog, maar rijdt niet meer',
   'veh.dry': 'Geen brandstof meer',
   'veh.lowFuel': 'De brandstof raakt op',
   'veh.hot': 'De motor wordt te heet. Rijd rustiger',

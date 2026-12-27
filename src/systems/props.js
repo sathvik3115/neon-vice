@@ -177,7 +177,7 @@ export default class Props {
     if (b.isEmpty()) return null
     const mid = b.getCenter(new THREE.Vector3()).multiply(s), h = b.getSize(new THREE.Vector3()).multiply(s).multiplyScalar(0.5)
     const p = new Prop(this.dyn++, 'plank', 0xffffff)
-    p.K = { ...KINDS.barrel, id: 'part', mass, mat, hold: null, solid: false, tough: 0, fix: 0 }
+    p.K = { ...KINDS.barrel, id: 'part', mass, mat: MATS[mat] ? mat : 'heavy', hold: null, solid: false, tough: 0, fix: 0 }
     p.kind = 'part'
     p.body = new Body({ shape: BOX, h: [Math.max(0.04, h.x), Math.max(0.04, h.y), Math.max(0.04, h.z)], mass, friction: 0.45, bounce: 0.18 })
     p.body.prop = p

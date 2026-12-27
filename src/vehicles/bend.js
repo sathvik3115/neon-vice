@@ -41,6 +41,18 @@ export function field(F, d, s, x, y, z) {
     const n = noise(z * 1.35 + k, y * 1.1 + k), m = noise(z * 3.1 + k, y * 3.4 + k)
     X -= side * a * w * wz * wy * (0.05 + 0.34 * n * n + 0.09 * m * m + 0.034 * fold(y * 2.6 + 0.9 * n + z * 0.5))
   }
+  // corners: pushed in from both sides at once, the wing folds over the wheel
+  if (d.fl || d.fr || d.rl || d.rr) for (let e = 0; e < 4; e++) {
+    const a = e === 0 ? d.fl : e === 1 ? d.fr : e === 2 ? d.rl : d.rr
+    if (!a) continue
+    const side = e & 1 ? -1 : 1, back = e > 1, dz = back ? z - F.z0 : F.z1 - z, u = x * side / F.half
+    if (dz >= F.zone * 1.1 || u <= -0.1) continue
+    const w = smooth(-0.1, 0.85, u) * smooth(0, 1, 1 - dz / (F.zone * 1.1)), dir = back ? 1 : -1, k = s + 53 + e * 11, low = 1 - 0.35 * smooth(0.7, 1, up)
+    const n = noise(x * 2.2 + k, y * 2.1 + z * 1.7 + k), m = noise(z * 3.9 + k, y * 3.7 + k)
+    Z += dir * a * w * F.zone * (0.13 + 0.2 * n) * low
+    X -= side * a * w * F.half * (0.1 + 0.2 * m) * low
+    Y += a * w * (1 - w) * 4 * smooth(0.45, 0.75, up) * (0.05 * fold(dz * 3.1 + x * 1.3 + k) + 0.05 * a * m)
+  }
   if (d.roof) {
     const w = smooth(0.5, 0.97, up)
     if (w > 0) {
