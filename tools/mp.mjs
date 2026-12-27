@@ -1,8 +1,8 @@
 // Two-browser multiplayer check: host + guest in one headless Chromium.
-import { chromium } from 'playwright-core'
+import { intel } from './cars/shot.mjs'
 const url = process.argv[2] || 'http://localhost:3101/'
 const mission = process.argv[3] || 'heat', mode = process.argv[4] || 'coop'
-const browser = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] })
+const browser = await intel([])
 const mk = async (tag) => {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } })
   const page = await ctx.newPage()

@@ -1,6 +1,6 @@
 // Group voice check with a beeping fake microphone: node tools/voice.mjs [url] [parts, e.g. lobby,rivals,deny]
 // Levels are measured in the receiving browser: rms after the player's own gain, and the audio packets of the received track.
-import { chromium } from 'playwright-core'
+import { intel } from './cars/shot.mjs'
 const url = process.argv[2] || 'http://localhost:3141/'
 const parts = (process.argv[3] || 'lobby,late,mute,rivals,coop,crash,deny').split(',')
 const exe = process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome'
@@ -58,7 +58,7 @@ const playing = (p) => p.waitForFunction(() => window.__nv.game.state === 'playi
 const broken = (p) => p.evaluate(() => [...(window.__nv.game.systems.broken || [])].map(String))
 const shot = (p, name) => p.screenshot({ path: `tools/preview/out/voice-${name}.png` })
 
-const browser = await chromium.launch({ executablePath: exe, headless: true, args: [...GL, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+const browser = await intel(['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
 try {
   const H = await player(browser, 'host'), A = await player(browser, 'A'), B = await player(browser, 'B')
   check('no call and no timer outside a room', await H.evaluate(() => window.__nv.net === null && window.__nv.ui.voice.view === null && !window.__nv.game.audio.system.comms))

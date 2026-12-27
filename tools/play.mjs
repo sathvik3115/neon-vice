@@ -1,11 +1,8 @@
 // Scripted playtest. usage: node tools/play.mjs <scenario> [url]
-import { chromium } from 'playwright-core'
+import { intel } from './cars/shot.mjs'
 const scenario = process.argv[2] || 'basic'
 const url = process.argv[3] || 'http://localhost:3100/'
-const browser = await chromium.launch({
-  executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true,
-  args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
-})
+const browser = await intel(['--autoplay-policy=no-user-gesture-required'])
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 if (process.env.QUALITY) await page.addInitScript((q) => localStorage.setItem('nv.settings', JSON.stringify({ quality: q })), process.env.QUALITY)
 const logs = []

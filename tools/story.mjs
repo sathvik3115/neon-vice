@@ -1,14 +1,11 @@
 // Story bot. usage: node tools/story.mjs play all|<id,id> [url] | cut <mission>:<scene> | save | fail | calls | hunt | mp <id> | photos (LANG_NV=nl plays in Dutch)
 // The bot moves by teleport, but talks, uses spots, boards, fights and drives through the real systems.
-import { chromium } from 'playwright-core'
+import { intel } from './cars/shot.mjs'
 import { mkdirSync } from 'node:fs'
 const [cmd = 'play', arg = 'all', url = 'http://localhost:3125/'] = process.argv.slice(2)
 const OUT = 'tools/preview/out/story'
 mkdirSync(OUT, { recursive: true })
-const browser = await chromium.launch({
-  executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true,
-  args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling'],
-})
+const browser = await intel(['--autoplay-policy=no-user-gesture-required', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling'])
 const logs = new Map()
 const note = (s) => { if (/WebGL: |GPU stall|favicon/.test(s)) return; logs.set(s, (logs.get(s) || 0) + 1) }
 const open = async (ctx, tag = '', size = { width: 1280, height: 720 }) => {

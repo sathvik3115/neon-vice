@@ -1,12 +1,8 @@
 // usage: node tools/shot.mjs <url> <out.png> [waitMs] [jsToEval] [WxH]
-import { chromium } from 'playwright-core'
+import { intel } from './cars/shot.mjs'
 const [url, out, wait = '4000', js = '', size = '1280x720'] = process.argv.slice(2)
 const [w, h] = size.split('x').map(Number)
-const browser = await chromium.launch({
-  executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome',
-  headless: true,
-  args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
-})
+const browser = await intel(['--enable-unsafe-swiftshader'])
 const page = await browser.newPage({ viewport: { width: w, height: h } })
 const logs = []
 page.on('console', m => { if (m.type() !== 'debug') logs.push(`[${m.type()}] ${m.text()}`) })
