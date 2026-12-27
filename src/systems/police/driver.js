@@ -8,7 +8,7 @@ import { MASK } from '../../world/Nav.js'
 const NEAR = 105, FAR = 135
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
-const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _o = {}
+const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _o = {}, _p = {}
 const LINES = [0, 2.7, -2.7, 5.2, -5.2]   // metres left of the way a car on rails may take round others
 let routeAt = -1   // one route search per frame for everybody
 
@@ -246,11 +246,21 @@ export class RoadDriver {
       want = Math.min(this.top * 1.15, a.speed)
       if (a.brake && Math.hypot(tx - v.pos.x, tz - v.pos.z) < Math.max(4, sp * 0.7)) { c.handbrake = true; c.steer = 0.8; return c }
     }
-    if ((this.lookT -= dt) <= 0) { this.lookT = 0.12; this._dodge(tx, tz) }
+    if ((this.lookT -= dt) <= 0) {
+      this.lookT = 0.12
+      if (this.mode === 'route') {
+        // along the road itself, bends and oncoming cars included; people in the way are only braked for
+        const a = this._at(this.s, _p)
+        this.rx = (v.pos.x - a.x) * Math.cos(a.yaw) - (v.pos.z - a.z) * Math.sin(a.yaw); this.seeT = 0
+        this._others(0)
+        this.shift = this.rxT; this.slow = this.lead < 1e8 ? Math.max(1.5, this.lead) : 0
+        this._people(tx, tz)
+      } else this._dodge(tx, tz)
+    }
     // over to the other line as fast as a car can change lanes, not at once
     const room = (1.8 + Math.max(0, sp) * 0.16) * dt
     this.ease = (this.ease || 0) + clamp(this.shift - (this.ease || 0), -room, room)
-    if (this.ease) { const d = Math.hypot(tx - v.pos.x, tz - v.pos.z) || 1; const nx = (tz - v.pos.z) / d, nz = -(tx - v.pos.x) / d; tx += nx * this.ease; tz += nz * this.ease }
+    if (this.ease && this.mode === 'route') { const a = this._at(Math.min(this.end, this.s + 6 + sp * 0.5), _p); tx += Math.cos(a.yaw) * this.ease; tz -= Math.sin(a.yaw) * this.ease } else if (this.ease) { const d = Math.hypot(tx - v.pos.x, tz - v.pos.z) || 1; const nx = (tz - v.pos.z) / d, nz = -(tx - v.pos.x) / d; tx += nx * this.ease; tz += nz * this.ease }
     if (this.slow) want = Math.min(want, this.slow)
     const err = wrap(Math.atan2(tx - v.pos.x, tz - v.pos.z) - v.yaw)
     if (this.revT > 0) {
@@ -273,10 +283,21 @@ export class RoadDriver {
     return c
   }
 
+  _people(tx, tz) {
+    const v = this.v, l = Math.hypot(tx - v.pos.x, tz - v.pos.z) || 1, fx = (tx - v.pos.x) / l, fz = (tz - v.pos.z) / l, reach = 5 + Math.max(0, v.speed)
+    for (const n of this.game.npcs.list) {
+      if (n.vehicle || !n.alive) continue
+      const dx = n.pos.x - v.pos.x, dz = n.pos.z - v.pos.z, f = dx * fx + dz * fz
+      if (f < 0 || f > reach || Math.abs(n.pos.y - v.pos.y) > 3 || Math.abs(dx * fz - dz * fx) > v.def.width / 2 + 0.5) continue
+      const can = Math.max(4, Math.sqrt(13 * Math.max(0, f - v.halfLen - 1)))
+      if (!this.slow || can < this.slow) this.slow = can
+    }
+  }
+
   // steer round what stands in the way
   _dodge(tx, tz) {
     const v = this.v, g = this.game, l = Math.hypot(tx - v.pos.x, tz - v.pos.z) || 1, fx = (tx - v.pos.x) / l, fz = (tz - v.pos.z) / l
-    const reach = 7 + Math.max(0, v.speed) * 0.95, half = v.def.width / 2
+    const reach = 9 + Math.max(0, v.speed) * 1.5, half = v.def.width / 2
     this.slow = 0
     const things = this._things || (this._things = [])
     things.length = 0
@@ -286,25 +307,32 @@ export class RoadDriver {
       if (f < -1 || f > reach + 4 || Math.abs(o.pos.y - v.pos.y) > 3) continue
       if (o.vel.x * fx + o.vel.z * fz > v.speed + 1) continue
       const a = o.yaw - Math.atan2(fx, fz), w = Math.abs(Math.sin(a)) * o.halfLen + Math.abs(Math.cos(a)) * o.def.width / 2
-      things.push(dx * fz - dz * fx, w + half + 0.35, f)
+      things.push(dx * fz - dz * fx, w + half + 0.35, f, o.vel.x * fx + o.vel.z * fz, o.halfLen)
     }
     for (const n of g.npcs.list) {
       if (n.vehicle || !n.alive) continue
       const dx = n.pos.x - v.pos.x, dz = n.pos.z - v.pos.z, f = dx * fx + dz * fz
       if (f < 0 || f > reach || Math.abs(n.pos.y - v.pos.y) > 3) continue
-      things.push(dx * fz - dz * fx, half + 0.6, f)
+      things.push(dx * fz - dz * fx, half + 0.6, f, 0, 0.4)
     }
     if (!things.length) { this.shift = 0; return }
     const y = v.speed > 16 ? 3.4 : this.mode === 'direct' ? 4.6 : 6.2
     let best = 0, bc = 1e9
     for (const o of [0, 2.6, -2.6, y, -y]) {
       let cost = Math.abs(o) * 0.6 + Math.abs(o - this.shift) * 0.35
-      for (let i = 0; i < things.length; i += 3) if (Math.abs(things[i] - o) < things[i + 1]) cost += 40 / (4 + Math.max(0, things[i + 2])) + 4
+      for (let i = 0; i < things.length; i += 5) if (Math.abs(things[i] - o) < things[i + 1]) cost += (40 / (4 + Math.max(0, things[i + 2])) + 4) * (things[i + 3] > v.speed * 0.8 ? 0.4 : 1)
       if (o && !g.nav.isOpen(tx + fz * o, tz - fx * o, MASK.land, 0.9)) cost += 8
       if (cost < bc) { bc = cost; best = o }
     }
     this.shift = best
-    if (bc > 9) this.slow = Math.max(4, v.speed * 0.6)
+    // whatever stands or crawls in the line we are on, or in the one we want, is braked for in time
+    let most = 1e9
+    for (let i = 0; i < things.length; i += 5) {
+      if (Math.abs(things[i] - best) >= things[i + 1] && Math.abs(things[i] - (this.ease || 0)) >= things[i + 1]) continue
+      const gap = things[i + 2] - v.halfLen - things[i + 4] - 1.5 - (Math.abs(things[i] - best) >= things[i + 1] ? -v.speed * 0.35 : 0)
+      most = Math.min(most, Math.max(0, things[i + 3]) + Math.sqrt(2 * 6.5 * Math.max(0, gap)))
+    }
+    if (most < 1e8) this.slow = Math.max(this.mode === 'direct' ? 5 : 1.5, most)
   }
 
   // traffic ahead pulls over for the siren
