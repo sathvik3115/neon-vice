@@ -48,9 +48,27 @@ export const loadBody = (id, which = 'full') => once(which === 'full' || RETRO(i
   return { id, look: f.look, bones: f.bones, geo: geometry(f.a), cloth: clothOf(f), few: f.a.idx2 ? new THREE.BufferAttribute(f.a.idx2, 1) : null, map, ids, head: head && headn ? [head, headn] : null }
 })
 
+// Coats and jackets were cut wide enough to go over the sleeves of the body. They replace those sleeves, so their arms are taken in to
+// about the thickness of what they replace: towards the line of the arm, nothing at the collar, most from the shoulder to the elbow.
+const SLEEVES = /^(jacket|coat|shirt)$/
+const ARM = { '09': [0.2, 0.86], 11: [0.196, 0.8], 13: [0.2025, 0.78], 15: [0.197, 0.8] } // shoulder joint from the middle, share kept; the women's sleeves are right
+const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+function slim(P, arm) {
+  if (!arm) return
+  const [x0, k] = arm, up = [], axis = [0, 0]
+  for (let i = 0; i < P.length; i += 3) { const ax = Math.abs(P[i]); if (ax > x0 + 0.08 && ax < x0 + 0.2) up.push(i) }
+  for (const c of [1, 2]) { let lo = 9, hi = -9; for (const i of up) { lo = Math.min(lo, P[i + c]); hi = Math.max(hi, P[i + c]) } axis[c - 1] = (lo + hi) / 2 }
+  for (let i = 0; i < P.length; i += 3) {
+    const ax = Math.abs(P[i]), s = 1 - (1 - k) * step(x0 - 0.075, x0 + 0.035, ax) * (1 - 0.45 * step(x0 + 0.24, x0 + 0.5, ax))
+    if (s === 1 || P[i + 1] < axis[0] - 0.2) continue
+    P[i + 1] = axis[0] + (P[i + 1] - axis[0]) * s; P[i + 2] = axis[1] + (P[i + 2] - axis[1]) * s
+  }
+}
+
 export const loadGarment = (id, name) => once(id + '-' + name, (f) => {
   const idx = f.a.idx
   f.a.idx = null
+  if (SLEEVES.test(name)) slim(f.a.pos, ARM[id])
   return { id, name, meta: { zc: f.zc, lo: f.lo }, geo: geometry(f.a), lists: lighter(f, idx), cloth: clothOf(f) }
 })
 

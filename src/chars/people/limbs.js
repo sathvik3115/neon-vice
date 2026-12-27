@@ -3,7 +3,7 @@ import * as THREE from 'three'
 // Shorter sleeves and trouser legs, bare limbs and gloves on the same body, plus "tucking" what is worn under a coat.
 // Works on top of personMaterial without touching it. Limbs get a natural profile; the cut itself is exact per pixel.
 const VS = /* glsl */`
-uniform vec4 uCut; uniform vec4 uShoe; uniform vec3 uArm, uHipJ, uKneeJ, uAnkJ; uniform vec2 uSpan; uniform float uSize, uTuck; uniform vec2 uHat; varying float vBare; float gLoose; attribute float hairV;
+uniform vec4 uCut; uniform vec4 uShoe; uniform vec3 uArm, uHipJ, uKneeJ, uAnkJ; uniform vec2 uSpan; uniform float uSize, uTuck, uSlim; uniform vec2 uHat; varying float vBare; float gLoose; attribute float hairV;
 vec3 limbs(vec3 p, inout vec3 n) { gLoose = 1.; vBare = 0.;
   if (uHat.x > 0. && p.y > uHat.x && abs(p.x) < .2) { float k = smoothstep(uHat.x, uHat.x + .02, p.y); p.x *= 1. - .10 * k; p.z = mix(p.z, uHat.y, .10 * k); p.y = mix(p.y, uHat.x + (p.y - uHat.x) * .72, k); } // game: hair pressed in under a hat
   float ax = abs(p.x);
@@ -11,7 +11,11 @@ vec3 limbs(vec3 p, inout vec3 n) { gLoose = 1.; vBare = 0.;
   if (uCut.x < 5. && ax >= uSpan.y && ax < uSpan.y + .055 && p.y > uArm.y - .2) { float R = uSize * mix(.0295, .050, (ax - uSpan.y) / .055); vec2 d = p.yz - uArm.yz; float r = length(d) + 1e-5; if (r > R) { p.yz = uArm.yz + d / r * R; n = normalize(mix(n, vec3(0., d / r), .6)); } gLoose = 0.; }
   if (p.y < uCut.y && p.y > uShoe.x - .03 && ax < .34) { vec3 h = uHipJ, m = uKneeJ, a = uAnkJ; float s = p.x < 0. ? -1. : 1.; h.x *= s; m.x *= s; a.x *= s; float up = smoothstep(m.y - .02, m.y + .02, p.y); vec3 c = mix(mix(a, m, clamp((p.y - a.y) / (m.y - a.y), 0., 1.)), mix(m, h, clamp((p.y - m.y) / (h.y - m.y), 0., 1.)), up);
     float u = clamp((p.y - a.y) / (m.y - a.y), 0., 1.), w = clamp((p.y - m.y) / (h.y - m.y), 0., 1.); float R = mix(mix(.036, .052, smoothstep(.12, .62, u)) + .003 * smoothstep(.8, 1., u), mix(.053, .086, w), up) * uSize; c.z -= .010 * uSize * exp(-pow((u - .66) / .24, 2.)) * (1. - up); vec2 d = p.xz - c.xz; float r = length(d) + 1e-5; if (r > R) { p.xz = c.xz + d / r * R; n = normalize(mix(n, vec3(d.x / r, 0., d.y / r), .75)); } vBare = 1.; gLoose = 0.; }
+  if (uSlim > 0. && ax < uSpan.y && p.y > uArm.y - .2) p.yz = mix(p.yz, uArm.yz, .24 * smoothstep(uArm.x - .085, uArm.x + .02, ax) * (1. - smoothstep(uSpan.y - .06, uSpan.y, ax))); // game: shoulders come in with the coat (slim() in store.js)
   if (uTuck > 0. && hairV < .5 && ax < uSpan.y - .05 && p.y > uShoe.y && p.y < uShoe.z) { float open_ = (p.z > uArm.z + .01 && uShoe.w < .5) ? 1. - smoothstep(.050, .115, ax) : 0.; p -= n * uTuck * (1. - .85 * open_); gLoose = .1; }
+  if (uSlim > 0. && hairV < .5 && p.y > uShoe.y && p.y < uShoe.z) { // game: what a sleeve or a back covers stays inside it, buckles and buttons too
+    if (ax > uArm.x + .02 && ax < uSpan.y - .016 && p.y > uArm.y - .2) { float t = (ax - uArm.x) / (uSpan.y - uArm.x), R = uSlim * mix(.060, .030, t); vec2 d = p.yz - uArm.yz; float r = length(d) + 1e-5; if (r > R) p.yz = uArm.yz + d / r * R; }
+    else if (ax < uArm.x && p.z < uArm.z) p.z = uArm.z + (p.z - uArm.z) * .84; }
   return p; }`
 const FS = /* glsl */`
 { float ax = abs(vB.x); bool cloth_ = gId == 3 || gId == 4; float hem = 1.;
@@ -30,7 +34,7 @@ export function limbUniforms(root, mesh, idImg, map) {
   ys.sort((p, q) => p - q); shoe = ys.length ? ys[Math.floor(ys.length * 0.93)] : 0.1
   const mid = (A) => A.map(s => s.sort((p, q) => p - q)[s.length * 0.55 | 0] ?? 170), nk = mid(N), hn = mid(S), far = Math.max(...hn.map((v, c) => Math.abs(v - nk[c]))), med = S[0].length < 60 || far > 45 ? nk : hn, sl = mid(Q), sole = new THREE.Color().setRGB(sl[0] / 255, sl[1] / 255, sl[2] / 255, THREE.SRGBColorSpace), bare = new THREE.Color().setRGB(med[0] / 255, med[1] / 255, med[2] / 255, THREE.SRGBColorSpace)
   const J = { a, w, h, k, f, hip, neck, shoe, elbow: at('LeftForeArm').x, tip: at('LeftHandMiddle3').x, knuckle: at('LeftHandMiddle1').x }
-  return { J, u: { uCut: { value: new THREE.Vector4(9, -9, 0, 0) }, uShoe: { value: new THREE.Vector4(Math.min(shoe, 0.33), 0, 0, 0) }, uArm: { value: a.clone() }, uHipJ: { value: h }, uKneeJ: { value: k }, uAnkJ: { value: f }, uSpan: { value: new THREE.Vector2(a.x, w.x - 0.004) }, uSize: { value: hip.y / 0.95 }, uTuck: { value: 0 }, uHat: { value: new THREE.Vector2() }, uSole: { value: new THREE.Vector3(sole.r, sole.g, sole.b) }, uBare: { value: new THREE.Vector3(bare.r, bare.g, bare.b) }, uTights: { value: new THREE.Vector4() }, uGlove: { value: new THREE.Vector2(9, 9) } } }
+  return { J, u: { uCut: { value: new THREE.Vector4(9, -9, 0, 0) }, uShoe: { value: new THREE.Vector4(Math.min(shoe, 0.33), 0, 0, 0) }, uArm: { value: a.clone() }, uHipJ: { value: h }, uKneeJ: { value: k }, uAnkJ: { value: f }, uSpan: { value: new THREE.Vector2(a.x, w.x - 0.004) }, uSize: { value: hip.y / 0.95 }, uTuck: { value: 0 }, uSlim: { value: 0 }, uHat: { value: new THREE.Vector2() }, uSole: { value: new THREE.Vector3(sole.r, sole.g, sole.b) }, uBare: { value: new THREE.Vector3(bare.r, bare.g, bare.b) }, uTights: { value: new THREE.Vector4() }, uGlove: { value: new THREE.Vector2(9, 9) } } }
 }
 export function addLimbs(mat, depth, U) {
   const vs = (s) => { let v = s.vertexShader; Object.assign(s.uniforms, U); v = v.replace('#include <common>', '#include <common>\n' + VS).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 limbP = limbs(position, objectNormal);').replace('vBN = normal;', 'vBN = normal; transformed = limbP;').replace('objectNormal += clothN;', 'objectNormal += clothN * gLoose;').replace('transformed += clothO;', 'transformed += clothO * gLoose;'); s.vertexShader = v }

@@ -4,6 +4,8 @@ Writes list.json (to read) and .cache/plants/list.bin (for pack.mjs)."""
 import re,struct,collections
 from common import *
 from scipy import ndimage
+import io,contextlib
+with contextlib.redirect_stdout(io.StringIO()): import old as OLD # its search for the ground
 from scipy.spatial import cKDTree
 R=np.load(C+'old.npz')['R']; INFO=json.load(open(C+'models/info.json')); KIND={e['name']:(i,e) for i,e in enumerate(INFO)}
 ZONES=[(m[0],*map(float,m[1:])) for m in re.findall(r"\['([^']+)', (-?\d+), (-?\d+), (-?\d+), (-?\d+)\]",open(ROOT+'src/world/Nav.js').read())]
@@ -39,6 +41,8 @@ NH[T]=np.where(np.isin(K[T],['tree_spread','tree_round']),np.interp(H[T],[8,14,2
 NH[T]=np.where(K[T]=='coconut_small',np.minimum(NH[T],8),NH[T])
 # ---- clumps without one. Beds: neighbours of one sort within a few metres
 F=np.where(~isT&~np.isin(old,[189,1999,1998]))[0]; size=np.digitize(H,[3,6,11]); G=groups(F,9,lambda i:(old[i],size[i])); first={c:F[np.argmax(G==c)] for c in range(G.max()+1)}
+# the avenues: their palms stand out over the roofs again
+av=T[tall[T]&np.isin(why[T],['row','street'])]; NH[av]=np.interp(H[av],[21,27,34,42],[12.5,15.5,19,22])
 trees=cKDTree(np.c_[x,z][T]); gone=collections.Counter()
 for a,j in enumerate(F):
     i=first[G[a]]; q=rnd(x[i],z[i],5); h=H[j]; o=int(old[j]); I=lambda p,q_:float(np.interp(h,p,q_))
@@ -65,6 +69,24 @@ for a,j in enumerate(F):
     else: K[j],NH[j]={940:'flower_red',1126:'flower_purple',1276:'flower_white',903:'flower_rose'}[o],I([.8,1.6],[.7,1.05])
     why[j]='bed'
 gone['loose piece of an old trunk']+=int((~isT&np.isin(old,[189,1999,1998])).sum())
+# ---- two islands that were woods: larger trees, and round a wide old clump more than one, on the ground it covered
+WOODS={'Palm Links','Pelican Island'}; wood=np.array([z_ in WOODS for z_ in zn]); big=wood&np.array([k[:4]=='tree' for k in K]); NH[big]=np.minimum(NH[big]*1.36,14.5); extra=[]
+stems=[(x[j],z[j]) for j in range(len(R)) if K[j] and (isT[j] or K[j][:4] in('tree','coco','date','fan_') and K[j]!='fan_shrub')]
+def room(px,pz,gy,d):
+    c,q=cell(px,pz)
+    if surf[c,q] not in(3,5) or HARD[c,q] or min(np.hypot(px-a,pz-b) for a,b in stems)<d: return None
+    y=OLD.under(px,pz); y=y[np.abs(y-gy)<1.4]; return float(y[np.argmin(np.abs(y-gy))]) if len(y) else None
+for j in np.where(wood&~isT&(K!='')&(wide>=8.5)&np.isin(old,[172,190,229]))[0]:
+    if NH[j]<4: continue
+    rr=wide[j]/2; n=2 if wide[j]>=13.5 else 1; t0=rnd(x[j],z[j],11)*6.28; palm=K[j][:4] in('coco','date','fan'); got=0
+    for i in range(7):
+        if got>=n: break
+        a=t0+i*2.3; d=rr*(.5+.14*rnd(x[j],z[j],20+i)); px,pz=x[j]+np.sin(a)*d,z[j]+np.cos(a)*d; y=room(px,pz,base[j],2.6)
+        if y is None: continue
+        kind=('fan_shrub' if got else 'coconut_small' if K[j]!='coconut_small' else 'coconut') if palm else ('tree_multi' if K[j]!='tree_multi' else 'tree_round'); extra.append((j,kind,px,pz,y,3.4 if kind=='fan_shrub' else NH[j]*(.72+.16*rnd(px,pz,3)))); got+=1
+        if kind!='fan_shrub': stems.append((px,pz))
+    a=t0+1.1; d=rr*.42; px,pz=x[j]+np.sin(a)*d,z[j]+np.cos(a)*d; y=room(px,pz,base[j],1.5)
+    if y is not None: extra.append((j,'fan_shrub' if palm else 'bush_tall' if rnd(px,pz)<.6 else 'bush_round',px,pz,y,2.6+1.1*rnd(px,pz,2)))
 # ---- size, trunk length, turn
 SC=dict(coconut=1.32,coconut_small=1.25,date=1.22,date_fruit=1.2,fan=1.18,fan_curved=1.15); out=[]
 used=np.where(K!='')[0]; used=used[np.argsort(-NH[used])]; pts=np.c_[x,z][used]; kd=cKDTree(pts); keep=np.ones(len(used),bool); rad=np.array([KIND[K[j]][1]['r']*NH[j]/KIND[K[j]][1]['h'] for j in used])
@@ -74,17 +96,20 @@ for a,j in enumerate(used):
         # a bush in the middle of a like one, or the same tree written down in two tiles
         if b>a and keep[b] and ((K[used[b]]==K[j] and abs(base[used[b]]-base[j])<1.2 and np.hypot(*(pts[a]-pts[b]))<(rad[a]+rad[b])*.3) or (isT[used[b]] and isT[j] and np.hypot(*(pts[a]-pts[b]))<.6)): keep[b]=False; gone['inside a like one']+=1
 keys={t['k'] for t in man['tiles']}
-for j in used[keep]:
-    k,e=KIND[K[j]]; q=rnd(x[j],z[j],9); nh=NH[j]*(.94+.12*q); s=SC.get(K[j]); st=0
-    if s: s*=.93+.14*rnd(x[j],z[j],2); st=nh-e['h']*s; lim=e['crown']*s; st=float(np.clip(st,-.4*lim,1.0*lim))
+def put(j,kind,px,pz,by,nh,trunk_,wy,seed):
+    nh=min(nh,22); k,e=KIND[kind]; s=SC.get(kind); st=0; q=lambda n:rnd(px,pz,n) if seed else rnd(x[j],z[j],n)
+    if s: s*=(.93+.14*q(2))*(1+.02*max(0,nh-14)); s=min(s,3.18); st=nh-e['h']*s; lim=e['crown']*s; st=float(np.clip(st,-.4*lim,min(12.6,1.08*lim)))
     else: s=nh/e['h']
-    yaw=rnd(x[j],z[j],1)*2*np.pi; px,pz=x[j],z[j]
-    if isT[j]:
-        share=max(0,(base[j]-lo[j])/max(1,hi[j]-lo[j])); px+=lx[j]*share; pz+=lz[j]*share
+    s=min(s,3.18); yaw=q(1)*2*np.pi
+    if trunk_:
+        share=max(0,(by-lo[j])/max(1,hi[j]-lo[j])); px+=lx[j]*share; pz+=lz[j]*share
         if np.hypot(lx[j],lz[j])>.9: tx,_,tz=e['top']; yaw=np.arctan2(lx[j],lz[j])-np.arctan2(tx,tz) # leans the way the old one did
-    c,r_=cell(px,pz); tree=K[j][:4]=='tree'; solid=isT[j] or (tree and not HARD[c,r_])
+    c,r_=cell(px,pz); tree=kind[:4] in('tree','coco','date') or kind in('fan','fan_curved'); solid=1 if trunk_ else 2 if tree and not HARD[c,r_] else 0
     t=f'{int(np.floor(px/128))}_{int(np.floor(pz/128))}'; t=t if t in keys else man['tiles'][int(ti[j])]['k']
-    out.append(dict(kind=K[j],k=k,x=round(float(px),2),y=round(float(base[j]),2),z=round(float(pz),2),h=round(float(e['h']*s+st),2),s=round(float(s),3),st=round(st,2),yaw=round(float(yaw%(2*np.pi)),3),tint=round(float(rnd(x[j],z[j],4)),2),solid=bool(solid),tile=t,zone=zn[j],why=why[j],old=int(old[j] or trunk[j]),oh=round(float(H[j]),1),i=int(j)))
+    out.append(dict(kind=kind,k=k,x=round(float(px),2),y=round(float(by),2),z=round(float(pz),2),h=round(float(e['h']*s+st),2),s=round(float(s),3),st=round(st,2),yaw=round(float(yaw%(2*np.pi)),3),tint=round(float(q(4)),2),solid=solid,tile=t,zone=zn[j],why=wy,old=int(old[j] or trunk[j]),oh=round(float(H[j]),1),i=int(j)))
+for j in used[keep]: put(j,K[j],x[j],z[j],base[j],NH[j]*(.95+.1*rnd(x[j],z[j],9)),isT[j],why[j],0)
+print('added in the woods',collections.Counter(e[1] for e in extra))
+for j,kind,px,pz,y,nh in extra: put(j,kind,px,pz,y,nh,False,'wood',1)
 order={t['k']:i for i,t in enumerate(man['tiles'])}; out.sort(key=lambda o:(order[o['tile']],o['k']))
 json.dump(out,open(C+'list.json','w'))
 b=bytearray(); idx=[]
@@ -95,5 +120,5 @@ for t in man['tiles']:
     for o in l: b+=struct.pack('<BBHHHBBbB',o['k'],int(o['solid']),round((o['x']-a)*56),round((o['z']-c)*56),round((o['y']+20)*300),round(min(255,o['s']*80)),round(o['yaw']/(2*np.pi)*256)%256,round(max(-127,min(127,o['st']*10))),round(o['tint']*255))
 open(C+'list.bin','wb').write(b); json.dump(idx,open(C+'listidx.json','w'))
 print(len(out),'plants in',len(idx),'tiles,',len(b),'bytes; left out',dict(gone)); print(collections.Counter(o['kind'] for o in out).most_common())
-print('why',collections.Counter((o['why'],o['kind']) for o in out if o['why']!='bed').most_common(30)); print('highest',max(o['h'] for o in out),'solid',sum(o['solid'] for o in out),'stretch',np.percentile([o['st']/o['s']/KIND[o['kind']][1]['crown'] for o in out if KIND[o['kind']][1]['crown']],[0,10,50,90,100]).round(2))
+print('why',collections.Counter((o['why'],o['kind']) for o in out if o['why']!='bed').most_common(30)); print('highest',max(o['h'] for o in out),'solid',collections.Counter(o['solid'] for o in out),'stretch',np.percentile([o['st']/o['s']/KIND[o['kind']][1]['crown'] for o in out if KIND[o['kind']][1]['crown']],[0,10,50,90,100]).round(2))
 for zz in sorted(set(zn)): print(zz,dict(collections.Counter(o['kind'] for o in out if o['zone']==zz).most_common(9)))

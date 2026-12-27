@@ -46,6 +46,9 @@ export const STYLE = {
 
 const WOMEN = new Set('r003 r022 r024 r026 r032 r035 r040 r043 r045 r053'.split(' '))
 
+// shoulders of the broadest models, brought in on either side: they were drawn wider than anybody's, and coats come on top
+const NARROW = { 13: 0.026, 11: 0.016, 15: 0.016, '09': 0.014 }
+
 export class Rig {
   constructor(body, seed = 0) {
     this.m = measure(body.bones, body.look)
@@ -58,6 +61,8 @@ export class Rig {
     // real joints, for cloth and accessories; their world is the character's own space
     this.group = new THREE.Group()
     this.bones = NAMES.map((n, i) => { const b = new THREE.Bone(); b.name = n; b.position.fromArray(this.m.rest, i * 3); b.userData.rest = b.position.clone(); b.matrixAutoUpdate = false; return b })
+    const nar = NARROW[body.id]
+    if (nar) { this.m = { ...this.m, rest: this.m.rest.slice() }; this.m.rest[J.LeftArm * 3] -= nar; this.m.rest[J.RightArm * 3] += nar } // in every pose but the first, where the mesh was made
     this.bones.forEach((b, i) => (this.m.parent[i] < 0 ? this.group : this.bones[this.m.parent[i]]).add(b))
     this.skeleton = new THREE.Skeleton(this.bones, this.m.inv)
     this.tpose()
@@ -77,7 +82,7 @@ export class Rig {
     const free = clips && !h.mode && !rag && h.deathT < 0 && h.fallen <= 0 && !h.state.inVehicle
     const still = 1 - b.move, stance = Math.max(b.aim, b.guard, b.cower, b.tired) * still
     const legs = free ? (1 - b.air) * (1 - b.seat) * (1 - b.limp) * (1 - stance) : 0
-    const busy = Math.max(b.aim, b.guard, b.cower, b.tired, b.box * 0.6, h.act.type && h.act.type !== 'reload' ? 1 : 0, h.lay.type ? 1 : 0, h.state.emote && h.state.emote !== 'talk' ? 0.8 : 0, Math.min(1, (Math.abs(h.flinchX.x) + Math.abs(h.flinchZ.x)) * 6))
+    const busy = Math.max(b.aim, b.guard, b.cower, b.tired, b.support * 0.85, b.box * 0.6, h.act.type && h.act.type !== 'reload' ? 1 : 0, h.lay.type ? 1 : 0, h.state.emote && h.state.emote !== 'talk' ? 0.8 : 0, Math.min(1, (Math.abs(h.flinchX.x) + Math.abs(h.flinchZ.x)) * 6))
     if (!free && (h.deathT >= 0 || rag || h.fallen > 0)) this.wl = this.wt = this.wa[0] = this.wa[1] = 0
     this.wl += (legs - this.wl) * (legs < this.wl ? k14 : k9)
     this.wt += (legs * (1 - busy) - this.wt) * k9

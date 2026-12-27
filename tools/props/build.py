@@ -36,6 +36,27 @@ def menu(P,N,U):
         for j,t in enumerate(('CORTADITO  1.50','ICED TEA  1.25','KEY LIME PIE  2.75','CUBANO  3.95')): c(.45+j*.115,t,.075,(236,236,226))
         c(.92,'OPEN TILL LATE',.07,(110,214,206))
     return im
+def machine():
+    """front of the cash machine as one picture, seen straight on, with the name of a real bank gone from its screen"""
+    im=tex('ATM'); d=ImageDraw.Draw(im); d.rectangle((822,705,962,752),fill=(4,4,214)); f=ImageFont.truetype(FONT,19); d.text((892,728),'24 HOURS',font=f,fill=(240,244,255),anchor='mm')
+    sys.path.insert(0,ROOT+'tools/map/plants'); from draw import draw
+    P,N,U=read('street',33); p=P.reshape(-1,3); lo,hi=p.min(0),p.max(0); a=np.asarray(im.convert('RGBA'),np.float32)/255; Q=(P-[(lo[0]+hi[0])/2,lo[1],0])/[(hi[0]-lo[0]),(hi[1]-lo[1]),1]; q,_=draw(Q,U,np.zeros(len(P),int),[a],(256,256),256,0,0,ss=3); return Image.fromarray((np.clip(q[...,:3]*1.12,0,1)*255).astype(np.uint8))
+def flat_uv(P):
+    """places on a picture that was taken from the front"""
+    p=P.reshape(-1,3); lo,hi=p.min(0),p.max(0); return np.stack([(P[...,0]-lo[0])/(hi[0]-lo[0]),(P[...,1]-lo[1])/(hi[1]-lo[1])],2)
+def signs():
+    """stickers of the dumpster and the boards of the hot dog cart"""
+    im=Image.new('RGB',(512,512),(30,64,36)); d=ImageDraw.Draw(im); f=lambda n:ImageFont.truetype(FONT,n); t=lambda x,y,s,n,c:d.text((x,y),s,font=f(n),fill=c,anchor='mm')
+    d.rectangle((0,0,255,159),fill=(238,238,230)); d.rectangle((0,0,255,44),fill=(20,132,128)); t(128,22,'NEONPORT',34,(255,255,255)); t(128,76,'CITY CLEANING',27,(24,90,88)); t(128,116,'KEEP LID CLOSED',21,(200,60,90)); t(128,143,'Nr. 27',18,(90,96,100))
+    d.rectangle((256,0,511,159),fill=(240,196,40)); d.rectangle((264,8,503,151),outline=(20,20,20),width=5); t(384,50,'NO PARKING',34,(20,20,20)); t(384,104,'IN FRONT',34,(20,20,20))
+    d.rectangle((0,160,511,335),fill=(196,40,44)); d.rectangle((8,168,503,327),outline=(255,214,120),width=6); t(256,222,'HOT DOGS',84,(255,244,226)); t(256,292,'THE BEST ON THE BAY',35,(255,214,120))
+    d.rectangle((0,336,511,511),fill=(255,232,170)); t(256,366,'MENU',44,(196,40,44))
+    for i,(a,b) in enumerate((('CLASSIC','4'),('CHILI DOG','6'),('COLA','2'))): y=406+i*36; d.text((60,y),a,font=f(28),fill=(60,40,30),anchor='lm'); t(440,y,b,28,(60,40,30))
+    return im
+def quad(c,right,up,w,h,cell):
+    """a board: its middle, which way is right and up, size, and [left, top, right, bottom] on the picture of signs() in parts"""
+    c,r,u=np.array(c,float),np.array(right,float)*w/2,np.array(up,float)*h/2; a,b,e,g=c-r-u,c+r-u,c+r+u,c-r+u; x0,y0,x1,y1=cell; U=[[x0,1-y1],[x1,1-y1],[x1,1-y0],[x0,1-y0]]
+    return np.array([[a,b,e],[a,e,g]]),np.array([[U[0],U[1],U[2]],[U[0],U[2],U[3]]])
 def fit(P,size,mid=None,turn=0):
     if turn: c,s=np.cos(turn),np.sin(turn); P=np.stack([P[...,0]*c+P[...,2]*s,P[...,1],P[...,2]*c-P[...,0]*s],2)
     p=P.reshape(-1,3); lo,hi=(p.min(0),p.max(0)) if mid is None else mid; P=P-[(lo[0]+hi[0])/2,lo[1],(lo[2]+hi[2])/2]; return P*(np.array(size)/(hi-lo))
@@ -47,6 +68,7 @@ def one(P):
     c=P.mean(1)[:,[0,2]]; m=c[0]
     for _ in range(6): k=np.hypot(*(c-m).T)<.28; q=c[k]; m=(q.min(0)+q.max(0))/2
     return k
+CART=(2.0,2.9,1.8)
 R=[] # id, list of parts (P, colour per triangle or None, UV, picture), triangles wanted
 def plain(id,n,t,size,want,lift=1.,turn=0,flat=None,pick=None):
     P,N,U=read('street',n)
@@ -71,17 +93,35 @@ if __name__=='__main__':
     q=lambda a,b,c,d:[[a,b,c],[a,c,d]]; w,h=.17,.14; pts=[]
     for sx in (1,-1): x=sx*.313; pts+=q([x,.78-h,sx*w],[x,.78-h,-sx*w],[x,.78+h,-sx*w],[x,.78+h,sx*w])
     R.append(dict(id='postbox',P=np.array(pts,float),c=np.full((4,3),.97),U=np.tile(np.array(q([0,0],[1,0],[1,1],[0,1]),float),(2,1,1)),pic='post',want=4,im=art))
+    # dumpster: colours from the texture, once its real signs are painted over
+    im=tex('Dumpster_base'); d=ImageDraw.Draw(im)
+    for b in ((150,176,454,356),(700,38,908,136),(806,184,932,354)): d.rectangle(b,fill=(28,62,34))
+    n=(31,32); S=(2.0,1.36,1.18); q=np.concatenate([read('street',k)[0].reshape(-1,3) for k in n]); mid=(q.min(0),q.max(0))
+    for k,(t,l,w) in {31:(im,3.6,420),32:(tex('Dumpster_lid'),2.2,190)}.items(): P,N,U=read('street',k); R.append(dict(id='dumpster',P=fit(P,S,mid),c=shades(U,t,l),U=None,pic=None,want=w))
+    for c,r,w,h,cell in (([-.45,.72,.0],[1,0,0],.56,.35,(0,0,.5,.3125)),([.5,.74,.0],[1,0,0],.42,.26,(.5,0,1,.3125))):
+        front=max(p for p in np.linspace(.3,.7,41) if True); P,U=quad([c[0],c[1],.605],r,[0,1,0],w,h,cell); R.append(dict(id='dumpster',P=P,c=np.full((2,3),.97),U=U,pic='signs',want=2,im=signs()))
+    # cash machine: relief from the model, picture from the front
+    P,N,U=read('street',33); P=fit(P,(.78,.98,.1)); R.append(dict(id='atm',P=P,c=np.full((len(P),3),.97),U=flat_uv(P),pic='atm',want=170,im=machine()))
+    # hot dog cart of Arabic Street: 67,000 triangles
+    P,N,U=read('arabic',11); t=Image.open(C+'arabic/Food_Kart_02_BaseColor.1001.png').convert('RGB'); a=np.asarray(t.resize((1024,1024),Image.LANCZOS),np.float32)/255; u=U.mean(1); c=a[np.clip(((1-u[:,1]%1)*1024).astype(int),0,1023),np.clip((u[:,0]%1*1024).astype(int),0,1023)]
+    P=fit(P,CART); y=P[...,1]; m=P.mean(1); ext=np.linalg.norm(P.max(1)-P.min(1),axis=1); red=(c[:,0]>c[:,2]*1.25)
+    spit=(m[:,1]>1.08)&(m[:,1]<1.78)&(np.abs(m[:,2])<.12)&(m[:,0]>-.46)&(m[:,0]<-.14)&(ext<.25)&red # a hot dog stand needs no kebab
+    keep=~(spit|(m[:,1]>1.9*1.2-.12)|((m[:,2]>.28)&(m[:,1]>1.55))|((np.hypot(m[:,0]-.1,m[:,2])<.09)&(m[:,1]>1.9))); P,c,m=P[keep],c[keep],m[keep]
+    # a handful of clean colours instead of what a poster leaves on one triangle; white takes the vendor's colour
+    hi,lo=c.max(1),c.min(1); sat=(hi-lo)/(hi+1e-3); warm=(c[:,0]>c[:,1]*1.25)&(c[:,1]>c[:,2]); k=np.tile([.66,.68,.70],(len(c),1)); k[(hi<.24)]=[.05,.05,.055]; k[(sat>.75)&warm&(hi>.45)]=[1,1,1]; k[(sat>.2)&warm&(hi>.3)&(sat<=.75)]=[.62,.47,.3]; big=(np.abs(m[:,2]+.27)<.06)&(m[:,1]>.2); k[big&(sat>.5)]=[.88,.84,.74]
+    P=P*[-1,1,-1]; P[...,0]-=.22; R.append(dict(id='cart_hotdog',P=P,c=k,U=None,pic=None,want=1000,clean=True))
+    for mid_,w,h,cell in (([.02,1.785,.672],1.12,.27,(0,.3125,1,.655)),([.3,1.24,.275],.44,.6,(0,.655,1,1)),): P,U=quad(mid_,[1,0,0],[0,1,0],w,h,cell); R.append(dict(id='cart_hotdog',P=P,c=np.full((2,3),.97),U=U,pic='signs',want=2,im=signs()))
     # the sheet: 256 px a picture, the last one white for all that has only colour
     pics=[]; 
     for r in R:
         if r['pic'] and r['pic'] not in [p for p,_ in pics]: pics.append((r['pic'],r['im']))
-    sheet=Image.new('RGB',(1024,512),(255,255,255)); cell={}
+    sheet=Image.new('RGB',(1024,1024),(255,255,255)); cell={}
     for i,(p,im) in enumerate(pics): sheet.paste(Image.eval(im.resize((256,256),Image.LANCZOS),{'crate':lambda v:min(255,int(v*1.95)),'bench':lambda v:min(255,int(v*1.5)),'pallet':lambda v:min(255,int(v*1.45))}.get(p,lambda v:v)),(i%4*256,i//4*256)); cell[p]=(i%4,i//4)
-    assert len(pics)<8,len(pics); os.makedirs(ROOT+'public/props',exist_ok=True); sheet.save(ROOT+'public/props/sheet.webp',quality=82,method=6); print('sheet',[p for p,_ in pics],os.path.getsize(ROOT+'public/props/sheet.webp')//1024,'KB')
+    assert len(pics)<16,len(pics); os.makedirs(ROOT+'public/props',exist_ok=True); sheet.save(ROOT+'public/props/sheet.webp',quality=82,method=6); print('sheet',[p for p,_ in pics],os.path.getsize(ROOT+'public/props/sheet.webp')//1024,'KB')
     raw=bytearray(); parts=[]
     for r in R:
         n=len(r['P'])
-        if r['U'] is None: U=np.full((n,3,2),[.9375,.25])
-        else: x,y=cell[r['pic']]; U=np.clip(r['U'],.004,.996); U=np.stack([(x+U[...,0])/4,1-(y+1-U[...,1])/2],2)
+        if r['U'] is None: U=np.full((n,3,2),[.875,.125])
+        else: x,y=cell[r['pic']]; U=np.clip(r['U'],.004,.996); U=np.stack([(x+U[...,0])/4,1-(y+1-U[...,1])/4],2)
         a=np.concatenate([r['P'].reshape(-1,3),U.reshape(-1,2),np.repeat(r['c'],3,0)],1).astype('<f4'); parts.append(dict(id=r['id'],at=len(raw),n=n*3,want=r['want'],pic=bool(r['pic']))); raw+=a.tobytes()
     open(O+'raw.bin','wb').write(raw); json.dump(parts,open(O+'raw.json','w')); print([(p['id'],p['n']//3) for p in parts])

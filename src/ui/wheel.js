@@ -76,7 +76,7 @@ export class WeaponWheel {
 
   open(touching = false) {
     if (this.isOpen || !this.allowed) return false
-    this.list = this.ui.link.weapons()
+    this.list = this.ui.link.ring()
     if (this.list.filter((w) => w.usable).length < 1) return false
     this.isOpen = true
     this.touching = touching
@@ -150,6 +150,17 @@ export class WeaponWheel {
 
   _turn(d) {
     let i = this.sel
+    // first through the weapons that share this place
+    const w = this.list[i], next = w?.sort[w.sort.indexOf(w) + d]
+    if (next) {
+      next.sort = w.sort
+      this.list[i] = next
+      this.cells[i].firstChild.replaceWith(weaponIcon(next.id))
+      const small = this.cells[i].querySelector('small')
+      if (small && next.clip !== null) small.textContent = next.clip + '/' + next.reserve
+      this.sel = -1
+      return this._select(i)
+    }
     for (let n = 0; n < N; n++) {
       i = (i + d + N) % N
       if (this.list[i].usable) return this._select(i)
@@ -165,7 +176,7 @@ export class WeaponWheel {
       this.cells[k]?.classList.toggle('nv-on', k === i)
     }
     const w = this.list[i]
-    this.name.textContent = w ? w.name : ''
+    this.name.textContent = !w ? '' : w.sort.length > 1 ? `${w.name} ${w.sort.indexOf(w) + 1}/${w.sort.length}` : w.name
     this.ammo.textContent = !w ? '' : !w.have ? this.ui.text('wheel.none') : !w.usable ? this.ui.text('wheel.car') : w.clip === null ? '' : w.kind === 'thrown' ? '×' + w.clip : w.clip + ' / ' + w.reserve
   }
 }

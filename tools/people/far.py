@@ -31,7 +31,8 @@ for f in inv:
     q = pv[f]; x0, y0 = np.floor(q.min(0)).astype(int); x1, y1 = np.ceil(q.max(0)).astype(int); X, Y = np.meshgrid(np.arange(max(0, x0), min(S - 1, x1) + 1), np.arange(max(0, y0), min(S - 1, y1) + 1)); d = (q[1, 1] - q[2, 1]) * (q[0, 0] - q[2, 0]) + (q[2, 0] - q[1, 0]) * (q[0, 1] - q[2, 1])
     if abs(d) < 1e-9: continue
     u = ((q[1, 1] - q[2, 1]) * (X - q[2, 0]) + (q[2, 0] - q[1, 0]) * (Y - q[2, 1])) / d; v = ((q[2, 1] - q[0, 1]) * (X - q[2, 0]) + (q[0, 0] - q[2, 0]) * (Y - q[2, 1])) / d; e = .6 / max(1, np.sqrt(abs(d))); m = (u > -e) & (v > -e) & (1 - u - v > -e); c = np.stack([u[m], v[m], 1 - u[m] - v[m]], 1); pos[Y[m], X[m]] = c @ V[f]; nor[Y[m], X[m]] = c @ VN[f]
-on = ~np.isnan(pos[..., 0]); nr = nor[on]; nr /= np.linalg.norm(nr, axis=1, keepdims=True) + 1e-9; g = tree.query(np.hstack([pos[on], nr * K]), k=5)[1]; pix = np.zeros((S, S, 3)); pix[on] = QC[g].mean(1); mp = np.zeros((S, S), 'u1'); mp[on] = QI[g[:, 0]]
+on = ~np.isnan(pos[..., 0]); nr = nor[on]; nr /= np.linalg.norm(nr, axis=1, keepdims=True) + 1e-9; g = tree.query(np.hstack([pos[on] + nr * .014, nr * K]), k=15, workers=3)[1] # a little outwards, or trousers show where they lie close under a shirt
+gi = QI[g]; most = np.array([np.bincount(r).argmax() for r in gi]); same = (gi == most[:, None]) * (np.cumsum(gi == most[:, None], 1) <= 5); pix = np.zeros((S, S, 3)); pix[on] = (QC[g] * same[..., None]).sum(1) / same.sum(1, keepdims=True); mp = np.zeros((S, S), 'u1'); mp[on] = most
 i = ndi.distance_transform_edt(~on, return_distances=False, return_indices=True); pix = pix[tuple(i)]; mp = mp[tuple(i)]
 Image.fromarray(pix.clip(0, 255).astype('u1')).save(f'{out}/{nid}.png'); Image.fromarray(mp).save(f'{out}/{nid}_id.png')
 uv[:, 1] = 1 - uv[:, 1]

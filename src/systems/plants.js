@@ -1,7 +1,9 @@
 // Trees, palms, bushes and flowers of the city: the owner's models in the places the old ones had (tools/map/plants).
 // They come and go with the tiles of the city. If they cannot be loaded, the old ones are drawn (public/plants/old).
 import * as THREE from 'three'
-import { loadPlants, trunks } from './plants/data.js'
+import { NUM, loadPlants, trunks } from './plants/data.js'
+import { walkGrid } from './peds/grid.js'
+import { SURFACE } from '../world/World.js'
 import { Flora, LEVELS, look, shade } from './plants/Flora.js'
 import { plantMaterial, plantDepth } from './plants/material.js'
 
@@ -34,6 +36,7 @@ export default class Plants {
     this.mesh.material = plantMaterial(null, this.mesh.u, strip)
     this.uArr = this.mesh.material.userData.uArr; this.uArr.value = this.texture
     this.mesh.name = 'plants'; this.mesh.receiveShadow = true
+    this.mesh.renderOrder = 1 // after walls, cars and people: leaves behind them cost nothing then
     this.mesh.onBeforeRender = (r, scene, camera) => { this._look(camera); this.mesh.tell(r) }
     // the city builds its shaders anew for night and rain, and these with them
     W.strips.push({ id: W.strips.length, def: { n: 0 }, material: this.mesh.material, state: 9, refs: 0 })
@@ -86,11 +89,27 @@ export default class Plants {
       this.tiles.set(key, p)
       const g = trunks(p, this.data.kinds)
       if (g) p.collider = this.game.world.addCollider(g)
+      this._stand(p)
     } else if (!on && this.tiles.delete(key) && p.collider) {
       this.game.world.removeCollider(p.collider); p.collider.geometry.dispose(); p.collider = null
     }
+    if (!on && p.held) { for (const i of p.held) this.grid.release(i); p.held = null }
     this.list = [...this.tiles.values()]; this.version++
     if (this.dark) this.dark.userData.off = !this.list.length
+  }
+
+  // Trunks where the old city had only leaves are not in the navigation map: walkers go round them while they stand there.
+  _stand(p) {
+    const g = this.game
+    if (!g.nav?.h) return void (this.late = true)
+    this.grid ??= walkGrid(g)
+    if (!this.grid.ready) return void (this.late = true)
+    if (p.held) return
+    p.held = []
+    for (let i = 0, q = 0; i < p.n; i++, q += NUM) if (p.P[q + 11] === 2) {
+      // the squares are two metres wide: one that stands at the rim takes the next one as well
+      for (let k = 0; k < 4; k++) { const c = this.grid.hold(p.P[q] + (k & 1 ? 0.5 : -0.5), p.P[q + 2] + (k & 2 ? 0.5 : -0.5)); if (c >= 0) p.held.push(c) }
+    }
   }
 
   _look(camera) {
@@ -115,10 +134,18 @@ export default class Plants {
 
   update() {
     const W = this.game.world
+    if (this.late && this.mesh && walkGrid(this.game).ready) { this.late = false; for (const p of this.tiles.values()) this._stand(p) }
     if (this.sheet === 2 && this.game.quality.loTex) return void this._sheet(false).catch(() => { this.sheet = 9 }) // low was picked while playing
     if (this.sheet === 1 && this.mesh && W.hiRes && !this.game.quality.loTex && !W.stats.loading && !W.pool.queue.length) this._sheet(true).catch(() => { this.sheet = 9 })
   }
   start() {}
+  // the shaders for day, night and rain, built behind the loading screen
+  warm() {
+    if (!this.mesh) return []
+    const top = this.game.quality.surface | 0, d = this.data
+    if (this.spares?.top !== top) this.spares = { top, l: [{ level: 0 }, ...(top ? [0, 1, 2, 3].map((i) => ({ level: top, night: !!(i & 1), wet: !!(i & 2), off: SURFACE.off })) : [])].map((as) => new Flora(d.geometry, plantMaterial(this.texture, this.mesh.u, this.game.world.strips[LEAVES].material.userData.uStrip, as), d.kinds, 1)) }
+    return this.spares.l
+  }
   stop() {}
 
   // ---- the old plants, for when the new ones do not arrive

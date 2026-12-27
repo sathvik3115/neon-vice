@@ -12,6 +12,9 @@ Z = zipfile.ZipFile(os.path.expanduser('~/Downloads/assets-vc/100 Retro PS1 Styl
 PNG = {int(re.match(r'T_PS1_(\d+)_', n).group(1)): n for n in Z.namelist() if n.endswith('.png')}
 OUT = {4, 74, 55, 89, 90, 91, 92, 93, 94, 96, 97, 98, 99, 100, 42, 73, 86, 88, 85} # fantasy, laboratory, night clothes; the lead's list by name
 
+FIXED = []
+LOOSE = {14, 54, 56, 61, 87}; LONG = {14, 61}
+
 def obj(n):
     V, T, NN, F = [], [], [], []
     for l in Z.read(f'model_{n - 1}.obj').decode('latin1').splitlines():
@@ -39,8 +42,15 @@ def surface(P, I):
         q = np.where(lab == c)[0]; d, j = T.query(wp[q]); k = np.argsort(d)[:max(2, len(q) // 4)]; add += [(q[a], ix[j[a]], d[a] + .004) for a in k if d[a] < .06]
     if add: add = np.array(add); e = np.concatenate([e, add[:, :2].astype(int)]); L = np.concatenate([L, add[:, 2]])
     G = coo_matrix((L, (e[:, 0], e[:, 1])), shape=(m, m)).tocsr(); waist = np.where((abs(wp[:, 1] - .56 * H) < .05 * H) & (abs(wp[:, 0]) < .075 * H))[0]; dw = dijkstra(G, directed=False, indices=waist, min_only=True); r = {'wi': wi}
+    T = {}
     for n, s in (('Left', 1), ('Right', -1)):
-        c = np.isfinite(dw) & (wp[:, 1] > .34 * H) & (wp[:, 1] < .62 * H) & (wp[:, 0] * s > .08 * H); c &= wp[:, 0] * s > .80 * (wp[c, 0] * s).max(); t = np.where(c)[0][dw[c].argmax()]; h = np.where((np.linalg.norm(wp - wp[t], axis=1) < .03) & (dw > dw[t] - .06))[0]; r[n] = (wp, dw, h, dijkstra(G, directed=False, indices=h, min_only=True))
+        c = np.isfinite(dw) & (wp[:, 1] > .34 * H) & (wp[:, 1] < .62 * H) & (wp[:, 0] * s > .08 * H); c &= wp[:, 0] * s > .80 * (wp[c, 0] * s).max(); T[n] = np.where(c)[0][dw[c].argmax()]
+    # an elbow that stands out wider than the hand passes for the fingertips: the lower side is right, the other looks in the mirrored place
+    a, b = sorted(T, key=lambda n: wp[T[n], 1])
+    if wp[T[b], 1] > .49 * H and wp[T[b], 1] - wp[T[a], 1] > .035 * H:
+        d = np.where(np.isfinite(dw) & (wp[:, 0] * wp[T[a], 0] < 0), np.linalg.norm(wp - wp[T[a]] * [-1, 1, 1], axis=1), 9.); c = (d < .075 * H) & (dw > dw[T[b]] + .02) # further along the arm than the elbow
+        T[b] = np.where(c)[0][dw[c].argmax()] if c.any() else d.argmin() # a hand that touches the thigh: the nearest to the mirrored fingertips
+    for n, t in T.items(): h = np.where((np.linalg.norm(wp - wp[t], axis=1) < .03) & (dw > dw[t] - .06))[0]; r[n] = (wp, dw, h, dijkstra(G, directed=False, indices=h, min_only=True))
     return r
 
 def hang(P, S, g):
@@ -60,6 +70,11 @@ def hang(P, S, g):
         tip = wp[np.nanargmin(np.where(np.isfinite(dh), dh, np.nan))]; L = np.linalg.norm(tip - sh); wr = ring(.105); el = ring(.105 + .5 * (L / H - .105))
         if wr is None: wr = sh + (tip - sh) * .765
         if el is None: el = sh + (wr - sh) * .54
+        # so few corners that a ring may sit almost anywhere: a wrist lies a hand from the fingertips, an elbow about half way
+        if not .080 * H < np.linalg.norm(tip - wr) < .135 * H: wr = sh + (tip - sh) * .765
+        u1 = np.linalg.norm(el - sh); u2 = np.linalg.norm(wr - el); line = wr - sh; ln = np.linalg.norm(line)
+        if not .44 < u1 / (u1 + u2) < .62 or u1 + u2 > ln * 1.12:
+            t = ((A - sh) @ line) / ln ** 2; near = sh + line * .53; q = A[(abs(t - .53) < .03) & (np.linalg.norm(A - near, axis=1) < .075)]; el = np.array([mid(q[:, k]) for k in range(3)]) if len(q) > 40 else near; el = near + np.clip(el - near, -.03, .03); FIXED.append(n)
         el = el + [0, 0, -.004]
         J[n + 'Shoulder'] = [.022 * s, sh[1] + .012, J['Spine2'][2] + .02]; J[n + 'Arm'] = sh; J[n + 'ForeArm'] = el; J[n + 'Hand'] = wr; J[n + 'ForeArmTwist'] = (el + wr) / 2
         u = tip - wr; hl = np.linalg.norm(u); u /= hl; w = np.array([0, 0, 1.])
@@ -95,6 +110,9 @@ def one(n):
         W[ok & g & (k > .5) & (A < .02), rig.BI[n2 + 'Arm']] += .05; W[ok & g & (k <= .5) & (R < .02), rig.BI['Spine1']] += .05; A, R = W[:, arm].sum(1), W[:, rest].sum(1); q = ok & g
         low = q & (P[:, 1] < J[n2 + 'Arm'][1] - .05 * H); kk = k[:, None]
         for sel, idx, tot, want in ((low, arm, A, kk), (low, rest, R, 1 - kk)): v = W[np.ix_(sel, idx)] / (tot[sel][:, None] + 1e-9) * want[sel]; W[np.ix_(sel, idx)] = v
+        if n in LOOSE: # wide short sleeves hang beside the arm without touching it: they belong to it by place
+            sh, el = J[n2 + 'Arm'], J[n2 + 'ForeArm']; u = np.clip((abs(P[:, 0]) - (abs(sh[0]) - .055)) / .06, 0, 1) * np.clip((sh[1] + .07 - P[:, 1]) / .05, 0, 1); hn = J[n2 + 'Hand']; dn = np.clip((sh[1] - P[:, 1]) / (sh[1] - hn[1]), 0, 1); u *= np.where(dn > .5, abs(P[:, 0]) > abs(sh[0]) + .015 + .02 * dn, 1); q = g & (P[:, 1] > (hn[1] - .03 if n in LONG else el[1] - .02)) & (P[:, 1] < sh[1] + .07) & ((P[:, 1] > el[1] - .02) | (u > 0)); u = np.maximum(u, W[:, arm].sum(1)); A, R = W[:, arm].sum(1), W[:, rest].sum(1)
+            W[q & (A < .02) & (P[:, 1] < el[1]), rig.BI[n2 + 'ForeArm']] += .05; W[q & (A < .02) & (P[:, 1] >= el[1]), rig.BI[n2 + 'Arm']] += .05; W[q & (R < .02), rig.BI['Spine2']] += .05; A, R = W[:, arm].sum(1), W[:, rest].sum(1); W[np.ix_(q, arm)] *= (u / (A + 1e-9))[q][:, None]; W[np.ix_(q, rest)] *= ((1 - u) / (R + 1e-9))[q][:, None]
         W[np.ix_(~g, arm)] = 0
     W /= W.sum(1, keepdims=True) + 1e-9; t = np.clip((P[:, 1] - .868 * H) / (.03 * H), 0, 1)[:, None]; hd = np.zeros(len(B)); hd[rig.BI['Head']] = 1; m = (abs(P[:, 0]) < .10 * H)[:, None]; W = np.where(m, W * (1 - t) + hd * t, W)
     P2, N2, Q = rig.canon(P, N, W, J); H2 = P2[:, 1].max(); reach = [(P2[:, 0] * q).max() / H2 for q in (1, -1)]; lost = int(((abs(P2[:, 0]) > .21 * H2) & (P2[:, 1] < .66 * H2)).sum()); bad = min(reach) < .36 or max(reach) > .56 or lost > 6; note = f'reach {reach[0]:.2f} {reach[1]:.2f} stray {lost}' + (' BAD' if bad else ''); top = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, top, 1); w /= w.sum(1, keepdims=True)
@@ -109,7 +127,7 @@ def one(n):
     for b in B:
         if rig.PAR[b]: a, c = J[rig.PAR[b]], J[b]; d.line([(105 + a[0] * 190, 370 - a[1] * 195), (105 + c[0] * 190, 370 - c[1] * 195)], (220, 0, 0), 1)
     for p in P2: d.point((310 + p[0] * 118, 370 - p[1] * 195), (0, 0, 0))
-    d.text((5, 5), f'{n}', (0, 0, 200)); im.save(name + '_dbg.png'); return f'{len(I)} {note}'
+    d.text((5, 5), f'{n}', (0, 0, 200)); im.save(name + '_dbg.png'); fx = ' '.join(FIXED); FIXED.clear(); return f'{len(I)} {note} elbow set: {fx or "none"}'
 
 if __name__ == '__main__':
     for n in [int(x) for x in sys.argv[1:]] or [n for n in range(1, 101) if n not in OUT]:

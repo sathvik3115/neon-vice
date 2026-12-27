@@ -37,7 +37,7 @@ export function meshOf(skin) { const m = new THREE.Mesh(geometryOf(skin), weapon
 const RARE = ['militia', 'militia', 'militia', 'carbine', 'marksman']
 function habit(a, hold) {
   if (a.isPlayer) return null
-  if (a.kind === 'cop') return hold === 'pistol' ? 'service' : hold === 'rifle' ? 'patrol' : null
+  if (a.kind === 'cop') return hold === 'pistol' ? 'service' : hold === 'rifle' ? 'patrol' : hold === 'bat' ? 'baton' : null
   return hold === 'rifle' ? RARE[(a.seed >>> 3) % 12] || null : null
 }
 const BLADES = new Set(['knife', 'machete', 'sword']), knife = () => geometryOf('knife')
@@ -47,6 +47,7 @@ export function dress(a) {
   openWeapons()
   const m = a.vis.weaponMesh, hold = a.vis.weapon
   if (!m) return
+  if (a.scoped) m.visible = false // the eye is behind the glass
   let want = a.driveBy && a.driveGun ? WEAPONS[a.driveGun]?.skin : a.skin
   if (want && !MAKE[want] && holdOf(want) !== hold || MAKE[want] && hold !== 'bat') want = null // the hand is a moment behind
   want ||= habit(a, hold) || hold

@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { fetchAsset } from '../../core/assets.js'
 
-const WHITE = [0.9375, 0.25]
+const WHITE = [0.875, 0.125]
 let pack = null
 
 const blank = () => { const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1, 1); return c }
@@ -36,7 +36,7 @@ export function packed(id) {
   g.computeBoundingSphere()
   return g
 }
-export const PACKED = ['hydrant', 'meter', 'bin', 'postbox', 'bollard', 'planter', 'bowl', 'bench', 'crate', 'pallet', 'board', 'busstop']
+export const PACKED = ['hydrant', 'meter', 'bin', 'postbox', 'bollard', 'planter', 'bowl', 'bench', 'crate', 'pallet', 'board', 'busstop', 'dumpster', 'atm', 'cart_hotdog']
 
 const users = new Set()
 // fn is called once the models are in, for what was made before; at once when they are already there

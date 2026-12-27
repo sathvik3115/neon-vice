@@ -206,6 +206,8 @@ class Mission {
     for (const s of this.def.supplies || []) {
       g.pickups.scatter(s[0], s[1], s[2], ['weapon:smg', 'weapon:shotgun', 'health', 'armor', 'ammo', 'weapon:rifle', 'health', 'cash', 'cash'], 'supply')
     }
+    // somebody at the café left a pan in the alley
+    if (this.def.id === 'freeroam') g.pickups.add('weapon:pan', 644.4, 4.25, 1012.3, { respawn: 1800, tag: 'find' })
     g.whenCars(() => {
       if (g.mission !== this) return
       for (const [car, team] of this.def.cars || []) {

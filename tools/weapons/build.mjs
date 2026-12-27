@@ -31,7 +31,7 @@ function make(id) {
   })
   tris = tris.map(t => {
     const m = G.centroid(t), z = (tall ? m[1] : m[2]) * 100, y = (tall ? m[2] : m[1]) * 100, mat = (typeof w.paint === 'function' ? w.paint(t.piece, z, y) : w.paint[t.piece]) || w.base
-    return { mat, v: t.v.map(v => { let p = G.sub(v.p, at).map(x => x * k); if (w.turn) p = [p[2], p[1], -p[0]]; return G.vert(p, v.n) }) }
+    return { mat, v: t.v.map(v => { let p = G.sub(v.p, at).map(x => x * k); if (w.turn === 1) p = [p[2], p[1], -p[0]]; if (w.turn === 2) p = [-p[0], p[2], p[1]]; return G.vert(p, v.n) }) }
   })
   tris = smooth(tris, 0.6)
   // welded by place, direction and colour; thinned as a whole
@@ -42,8 +42,8 @@ function make(id) {
   while (I.length > w.tris * 3 && e < 0.06) { I = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(idx), pos, 3, att, 4, [0.25, 0.25, 0.25, 4], null, w.tris * 3, e, ['Prune'])[0]; e *= 1.5 }
   const re = new Map(), o = { pos: [], nor: [], col: [], idx: [] }
   for (const i of I) { if (!re.has(i)) { re.set(i, re.size); o.pos.push(P[3 * i], P[3 * i + 1], P[3 * i + 2]); o.nor.push(A[4 * i], A[4 * i + 1], A[4 * i + 2]); const [hex, rough] = MATERIALS[M[i]]; c.set(hex); o.col.push(c.r, c.g, c.b, rough) } o.idx.push(re.get(i)) }
-  const top = Math.max(...o.pos.filter((_, i) => i % 3 === (w.bore ? 2 : 1))), r3 = x => +x.toFixed(3), pt = p => p && [0, r3((p[1] - w.at[1]) / 100 * k), r3((p[0] - w.at[0]) / 100 * k)]
-  o.grip = w.bore ? { muzzle: [0, r3((w.bore - w.at[1]) / 100 * k), r3(top)], ...(w.hold && { support: pt(w.hold) }), mag: pt(w.mag) } : { muzzle: [0, r3(top), 0] }
+  const top = Math.max(...o.pos.filter((_, i) => i % 3 === (w.bore || w.turn === 2 ? 2 : 1))), r3 = x => +x.toFixed(3), pt = p => p && [0, r3((p[1] - w.at[1]) / 100 * k), r3((p[0] - w.at[0]) / 100 * k)]
+  o.grip = w.bore ? { muzzle: [0, r3((w.bore - w.at[1]) / 100 * k), r3(top)], ...(w.hold && { support: pt(w.hold) }), mag: pt(w.mag) } : { muzzle: w.turn === 2 ? [0, 0, r3(top)] : [0, r3(top), 0] }
   return { ...o, was: raw.length }
 }
 async function write(name, ids, made) {
@@ -59,7 +59,7 @@ async function write(name, ids, made) {
 }
 // Outline from the side in a box of 120 by 48, as the other pictures of the interface: filled on a fine raster, then followed round
 function outline(id) {
-  const m = make(id), melee = !['pistol', 'smg', 'shotgun', 'rifle', 'revolver', 'heavy', 'sawnoff', 'sniper'].includes(id), a = melee ? 1 : 2, b = id === 'spade' ? 0 : melee ? 2 : 1, q = id === 'pan' ? 0 : b
+  const m = make(id), melee = !['pistol', 'smg', 'shotgun', 'rifle', 'revolver', 'heavy', 'sawnoff', 'sniper'].includes(id), a = melee && id !== 'baton' ? 1 : 2, b = id === 'spade' ? 0 : a === 1 ? 2 : 1, q = id === 'pan' ? 0 : b
   let x0 = 9, x1 = -9, y0 = 9, y1 = -9
   for (let i = 0; i < m.pos.length; i += 3) { x0 = Math.min(x0, m.pos[i + a]); x1 = Math.max(x1, m.pos[i + a]); y0 = Math.min(y0, m.pos[i + q]); y1 = Math.max(y1, m.pos[i + q]) }
   const S = 4, W = 120 * S, H = 48 * S, k = Math.min((W - 4 * S) / (x1 - x0), (H - 4 * S) / (y1 - y0)), ox = (W - (x1 - x0) * k) / 2, oy = (H - (y1 - y0) * k) / 2, g = new Uint8Array(W * H)

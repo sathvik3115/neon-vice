@@ -78,6 +78,13 @@ export const CARTS = {}
 const LOOT = { cart_hotdog: ['can', 'can', 'bottle', 'carton'], cart_ice: ['carton', 'carton', 'can'], cart_coffee: ['can', 'can', 'bottle', 'carton'], cart_fruit: ['fruit', 'fruit', 'fruit', 'fruit'], cart_news: ['flat', 'flat', 'carton', 'flat'], cart_gift: ['ball', 'carton', 'carton'], cart_flower: ['can', 'can', 'sack'] }
 for (const k in M) CARTS[k] = { h: [0.78, 0.48, 0.4], mass: 95, mat: 'wood', fix: 2.6, tough: 8, at: [0, 0.49, 0], max: 4, bits: 14, loot: LOOT[k], make: M[k] }
 
+// what stays ours on the pack's hot dog cart (tools/props): the parasol in the vendor's colour, and the goods
+CARTS.cart_hotdog.more = (b) => {
+  umbrella(b, 0.1, -0.05, 1.05, 2.62); b.cyl(0.025, 0.025, 1, CREAM, 0.1, 1.95, -0.05, 6)
+  for (let i = 0; i < 4; i++) b.cyl(0.03, 0.03, 0.2, 0xb5532a, -0.42 + i * 0.09, 0.99, 0.36, 6, Math.PI / 2)
+  b.cyl(0.035, 0.045, 0.16, 0xe02f22, -0.02, 1.04, 0.38, 7).cyl(0.035, 0.045, 0.16, 0xffc21f, 0.08, 1.04, 0.38, 7)
+}
+
 // the body of the ice cream van, on the bed of a pickup
 export function vanBody(b) {
   b.box(1.94, 1.5, 2.1, CREAM, 0, 1.5, -1.5).box(1.96, 0.22, 2.12, 0xff8fb8, 0, 0.95, -1.5).box(1.98, 0.08, 2.2, 0xff8fb8, 0, 2.28, -1.5)

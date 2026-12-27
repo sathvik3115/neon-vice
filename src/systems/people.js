@@ -18,7 +18,7 @@ export default class People {
   }
   _limits() {
     const n = this.game.quality.name
-    if (this.m) Object.assign(this.m.LIMITS, { low: { full: 1, cloth: 1, garment: 1, reach: 6, fine: false }, medium: { full: 3, cloth: 3, garment: 1, reach: 8, fine: false }, high: { full: 5, cloth: 3, garment: 0, reach: 12, fine: false } }[n])
+    if (this.m) Object.assign(this.m.LIMITS, { low: { full: 0, cloth: 0, garment: 1, reach: 6, near: 2, fine: false }, medium: { full: 3, cloth: 3, garment: 1, reach: 8, near: 2.6, fine: false }, high: { full: 5, cloth: 3, garment: 0, reach: 12, near: 3, fine: false } }[n])
   }
   async _crowd() {
     const { Crowd } = await import('../chars/people/Crowd.js')

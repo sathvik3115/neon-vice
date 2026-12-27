@@ -27,6 +27,7 @@ export class Stock {
   }
   // the models of the prop pack have come in: what was drawn with others is drawn anew
   redress() {
+    for (const k in KINDS) if (PACKED.includes(k)) KINDS[k].ready = null // made for the vendors before the pack was there
     for (const k in this.kinds) {
       const s = this.kinds[k]
       if (!PACKED.includes(KINDS[k].from || k)) continue

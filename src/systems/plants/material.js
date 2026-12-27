@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { makeWorldMaterial } from '../../world/World.js'
 import { plainBatch } from '../../world/Batches.js'
 
-export const ROW = 256, HEAD = 128 // texels in a row; numbers ahead of the first plant: where each version of a kind starts
+export const ROW = 256, HEAD = 192 // texels in a row; numbers ahead of the first plant: where each version of a kind starts
 
 const PARS = `
 attribute vec4 sort; // which version of which kind, leaf or stem, a flat picture, shade
@@ -40,8 +40,9 @@ vec4 texel = texture( uArr, vec3( ${uv}, floor( ${layer} + 0.5 ) ) );
   texel.a = ( texel.a - 0.1 ) / 0.9 * ( 1.0 + 0.22 * clamp( log2( max( max( nvE.x, nvE.y ), 1.0 ) ), 0.0, 4.0 ) );
 }`
 
-export function plantMaterial(texture, uPlants, strip) {
-  const m = makeWorldMaterial(texture, true), was = m.onBeforeCompile, key = m.customProgramCacheKey
+// as: always this version of the city's shader, whatever the hour and the weather (to have them all ready)
+export function plantMaterial(texture, uPlants, strip, as) {
+  const m = makeWorldMaterial(texture, true, as), was = m.onBeforeCompile, key = m.customProgramCacheKey
   m.polygonOffset = false; m.alphaTest = 0.42
   m.userData.uStrip = strip // the row of the old leaves in the city's table: what a leaf is like
   m.onBeforeCompile = (s, r) => {
@@ -51,6 +52,7 @@ export function plantMaterial(texture, uPlants, strip) {
       .replaceAll('int( layer + 0.5 )', '0')
       .replace('textureLod( uNvCover, ( position.xz - uNvRect.xy ) * uNvRect.zw, 0.0 ).r', 'nvFootP.y').replace('textureLod( uNvCover, nvAt, 0.0 ).r', 'nvFootP.y')
       .replace('nvPh = dot( position.xz,', 'nvPh = dot( nvFootP.xz + nvPlantP.xz * 0.15,').replace('float nvFl = sin(', 'float nvFl = sort.y * sin(')
+      .replace('nvFl * nvFq * 0.0013', 'nvFl * nvFq * 0.0028').replace('float nvBend = nvF * (', 'float nvBend = nvF * 1.35 * (') // whole crowns, not single pictures: they can take more
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vPlant;')
       .replace(TEXEL, OPEN('vMapUv', 'vLayer') + '\ntexel.rgb *= vPlant.x * mix( vec3( 0.86, 0.93, 0.9 ), vec3( 1.12, 1.04, 0.88 ), vPlant.y );')
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ), nonPerturbedNormal = normal;')

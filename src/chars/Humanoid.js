@@ -656,7 +656,7 @@ export class Humanoid {
     if (armed && (mode === 'sit' || mode === 'ride') && !(st.aiming && !WEAPON_GRIP[this.weapon].twoHanded)) armed = false
     this.stow = !!this.weapon && !armed && !dead
     const hasGun = armed && this.weapon !== 'bat'
-    const grip = armed ? WEAPON_GRIP[this.weapon] : null
+    const grip = armed ? this.weaponMesh?.userData.grip || WEAPON_GRIP[this.weapon] : null
     const aiming = st.aiming && !dead && !hard && !busy && !carry
     this._setProp(PROP_AT[carry] ? carry : PROP_AT[emote] ? emote : null)
     const kFast = damp(14, dt), kMid = damp(9, dt), kSlow = damp(5, dt)
@@ -1745,7 +1745,7 @@ export class Humanoid {
     this.weaponMesh.matrixWorldNeedsUpdate = true
     // Stowed while both hands are on the wheel
     this.weaponMesh.visible = this.lod < 2 && !this.stow && (this.b.wheel < 0.5 || this.b.aim > 0.3 || this.state.aiming)
-    this._muzzle.fromArray(WEAPON_GRIP[this.weapon].muzzle).applyMatrix4(this.weaponMesh.matrix)
+    this._muzzle.fromArray((this.weaponMesh.userData.grip || WEAPON_GRIP[this.weapon]).muzzle).applyMatrix4(this.weaponMesh.matrix)
   }
 
   // somebody in the scene and near enough to be drawn: now the model is worth having

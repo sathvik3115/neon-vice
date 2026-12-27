@@ -8,7 +8,12 @@ for e in info:
     if 'pic' not in e: continue
     i=e['pic']; 
     if i%4==0: cur=np.zeros((S,S,4),np.float32); L.append(cur)
-    im=pics[e['name']]; im=np.dstack([M.dilate(im[...,:3],im[...,3],.35),im[...,3]]); cur[i%4//2*256:i%4//2*256+256,i%2*256:i%2*256+256]=im; e['pl']=len(L)-1; e['pu']=i%2*.5; e['pv']=.5-i%4//2*.5
+    im=pics[e['name']]; al=im[...,3]>.12; rows=[]
+    # how wide the picture is at each height: three panes that follow it leave out most of what is empty
+    w=[(np.where(r)[0].min(),np.where(r)[0].max()+1) if r.any() else None for r in al]; top=next(i for i,r in enumerate(w) if r); cut=[256]
+    y=e['crown'] or e['h']*.42; cb=int(np.clip(256-(y*.8-e['py'])/e['px']*256,top+30,240)); c2=int(np.clip(256-(e['crown']-e['py'])/e['px']*256,top+12,cb-6)) if e['crown'] else (cb+top)//2; bands=[(cb,256),(c2,cb),(top,c2)]
+    for a,b in bands: q=[r for r in w[a:b] if r]; rows.append([1-b/256,1-a/256,(min(r[0] for r in q)-1.5)/256,(max(r[1] for r in q)+1.5)/256] if q else [1-b/256,1-a/256,.45,.55])
+    e['panes']=[[round(float(v),4) for v in r] for r in rows]; im=np.dstack([M.dilate(im[...,:3],im[...,3],.35),im[...,3]]); cur[i%4//2*256:i%4//2*256+256,i%2*256:i%2*256+256]=im; e['pl']=len(L)-1; e['pu']=i%2*.5; e['pv']=.5-i%4//2*.5
 cols=6
 # a browser's canvas forgets the colour of clear pixels, so nothing is quite clear: alpha starts at a tenth (plants/material.js)
 for size,name,q in ((512,'sheet',80),(256,'sheet_lo',78)):

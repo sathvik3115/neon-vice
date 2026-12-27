@@ -179,8 +179,8 @@ const HOLD = {
   revolver: 'pistol', heavy: 'pistol', sawnoff: 'pistol', service: 'pistol', sniper: 'rifle', patrol: 'rifle', militia: 'rifle', marksman: 'rifle', carbine: 'rifle',
 }
 export const holdOf = (shape) => (BUILD[shape] ? shape : HOLD[shape] || null)
-const AIM = { smg: [-0.1, 0.05, 0.37], shotgun: [-0.1, 0.09, 0.29], rifle: [-0.1, 0.07, 0.28] } // the sights lie higher above the hand than before
-const inCore = (shape) => !!BUILD[shape] || shape === 'knife'
+const AIM = { smg: [-0.1, 0.05, 0.37], shotgun: [-0.1, 0.09, 0.25], rifle: [-0.1, 0.07, 0.25] } // the sights lie higher above the hand than before
+const inCore = (shape) => !!BUILD[shape] || shape === 'knife' || shape === 'pan'
 const shapes = new Map(), files = {}, waiting = new Set(), VERSION = 1
 let open = false
 

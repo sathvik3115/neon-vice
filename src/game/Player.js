@@ -222,6 +222,7 @@ export class LocalPlayer {
     if (s === 'over' || s === 'enter') o.vel.clampLength(0, 3)
     o.grounded = a.grounded
     o.armed = aiming && !input.aim
+    o.zoom = isGun && !gun.away && !gun.swap ? w.zoom || 0 : 0
     if (s !== 'over') o.above = s === 'hang' && Math.cos(g.cam.viewYaw - a.yaw) < 0.2   // the camera stands on top of the wall
     o.pose = s === 'swim' ? (m.underwater ? 'dive' : 'swim') : s === 'hang' || (s === 'over' && o.above) ? 'hang' : s === 'climb' ? 'climb' : s === 'ragdoll' ? 'down' : hidden ? null : a.crouch || s === 'slide' || s === 'roll' ? 'low' : null
     o.shoulder = hidden ? (cover.edge && !cover.low ? cover.edge : 0) : 0

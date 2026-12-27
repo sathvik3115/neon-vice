@@ -8,8 +8,9 @@
 //   fires.add(x, y, z, radius, seconds, by), grenades.launch(...), brains.cover(...), local.handsFull = true
 import * as THREE from 'three'
 import { addStrings } from '../ui/i18n.js'
-import { WEAPONS, WEAPON_ORDER } from '../game/Weapons.js'
+import { WEAPONS, WEAPON_ORDER, likeOf } from '../game/Weapons.js'
 import { install, wearSkins } from './combat/hooks.js'
+import { dress } from './combat/skins.js'
 import { Marks } from './combat/marks.js'
 import { Fires } from './combat/fires.js'
 import { Grenades } from './combat/throwing.js'
@@ -67,6 +68,7 @@ export default class Combat {
   update(dt) {
     const t0 = performance.now(), g = this.game
     for (const p of g.playerList()) wearSkins(p)
+    for (const n of g.npcs.list) if (n.vis.weaponMesh) dress(n)
     this.marks.update(dt)
     this.fires.update(dt)
     this.grenades.update(dt)
@@ -100,7 +102,7 @@ export default class Combat {
   // a mark, dust and now and then a ricochet
   wallHit(p, n, surf, w) {
     this.game.fx.impact(p, n, surf)
-    this.marks?.hole(p.x, p.y, p.z, n.x, n.y, n.z, w.pellets ? 0.6 : w.id === 'rifle' ? 1.2 : 1)
+    this.marks?.hole(p.x, p.y, p.z, n.x, n.y, n.z, w.pellets ? 0.6 : likeOf(w.id) === 'rifle' ? 1.2 : 1)
     if (Math.random() < 0.3) this.game.audio?.play('ricochet', { pos: p, volume: 0.6 })
   }
 

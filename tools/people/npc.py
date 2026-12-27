@@ -6,6 +6,9 @@ import io, json, os, struct, sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
+from scipy.sparse import coo_matrix
+from scipy.spatial import cKDTree
+from scipy.sparse.csgraph import connected_components
 
 D = os.path.expanduser('~/Downloads/neon-vice-npcs/')
 S = 1024
@@ -23,8 +26,8 @@ def load(fn):
 
 def raster(P, N, UV, I, dom):
     """where on the body each texel lies"""
-    pos = np.full((S, S, 3), np.nan); nor = np.zeros((S, S, 3)); bone = np.full((S, S), -1)
-    for t in I:
+    pos = np.full((S, S, 3), np.nan); nor = np.zeros((S, S, 3)); bone = np.full((S, S), -1); tri = np.full((S, S), -1)
+    for ti, t in enumerate(I):
         a = (UV[t] % 1.0000001) * S - .5; x0, y0 = np.floor(a.min(0)).astype(int) - 1; x1, y1 = np.ceil(a.max(0)).astype(int) + 1
         if x1 - x0 > S / 2 or y1 - y0 > S / 2: continue
         X, Y = np.meshgrid(np.arange(max(x0, 0), min(x1, S - 1) + 1), np.arange(max(y0, 0), min(y1, S - 1) + 1)); d = (a[1, 1] - a[2, 1]) * (a[0, 0] - a[2, 0]) + (a[2, 0] - a[1, 0]) * (a[0, 1] - a[2, 1])
@@ -32,8 +35,8 @@ def raster(P, N, UV, I, dom):
         u = ((a[1, 1] - a[2, 1]) * (X - a[2, 0]) + (a[2, 0] - a[1, 0]) * (Y - a[2, 1])) / d; v = ((a[2, 1] - a[0, 1]) * (X - a[2, 0]) + (a[0, 0] - a[2, 0]) * (Y - a[2, 1])) / d; w = 1 - u - v
         m = (u > -.03) & (v > -.03) & (w > -.03)
         if not m.any(): continue
-        y, x = Y[m], X[m]; k = np.stack([u[m], v[m], w[m]], 1); pos[y, x] = k @ P[t]; nor[y, x] = k @ N[t]; bone[y, x] = np.bincount(dom[t]).argmax()
-    return pos, nor, bone
+        y, x = Y[m], X[m]; k = np.stack([u[m], v[m], w[m]], 1); pos[y, x] = k @ P[t]; nor[y, x] = k @ N[t]; bone[y, x] = np.bincount(dom[t]).argmax(); tri[y, x] = ti
+    return pos, nor, bone, tri
 
 def fill(a, m):
     """masked texels take what lies around them"""
@@ -41,12 +44,35 @@ def fill(a, m):
     i = ndi.distance_transform_edt(m, return_distances=False, return_indices=True); o = a[tuple(i)]
     b = ndi.gaussian_filter(o, (3, 3, 0)); o[m] = b[m]; return o
 
+def joined(n, I): return connected_components(coo_matrix((np.ones(len(I) * 2), (np.r_[I[:, 0], I[:, 1]], np.r_[I[:, 1], I[:, 2]])), shape=(n, n)), directed=False)[1]
+def pieces(n, P, I):
+    """which piece of clothing a triangle was sewn into: loose shells of the mesh where top and legs are two of them, else pieces of the picture"""
+    if n in (1, 12): w = np.unique(np.round(P * 20000).astype(int), axis=0, return_inverse=True)[1].ravel(); return joined(w.max() + 1, w[I])[w][I[:, 0]]
+    return joined(len(P), I)[I[:, 0]]
+def whole(n, ids, a, like, T, head, hand, foot, arm, leg, trunk, tri, P, I, H):
+    """Bones do not know where a shirt ends: thigh bones reach into its tails, hands into the cuffs, the neck into the collar. Every piece is one garment."""
+    on = tri >= 0; pc = pieces(n, P, I); k = np.where(on, pc[tri], -1); m = pc.max() + 1; skin = like & (arm | leg | head)
+    kind = np.zeros(ids.shape, int); kind[trunk | arm] = 1; kind[leg] = 2; kind[foot] = 3; kind[hand] = 4; kind[head] = 5
+    v = np.stack([np.bincount(k[on & (kind == q)], minlength=m) for q in range(6)], 1); best = v.argmax(1); lo, hi = np.full(m, 9.), np.zeros(m); y = P[I].mean(1)[:, 1] / H; np.minimum.at(lo, pc, y); np.maximum.at(hi, pc, y)
+    best[(lo < .30) & (hi > .40) & (hi < .66)] = 2; best[(lo > .40) & (hi > .66) & (best != 5) & (best != 4)] = 1; best[hi < .10] = 3
+    best[(best == 5) & (hi < .925) & (lo > .8) & np.isin(n, (3, 5))] = 1 # collars hang on the neck
+    b = np.where(on, best[k], 0); o = ids.copy(); armv = np.bincount(k[on & arm], minlength=m) > .55 * np.maximum(1, v.sum(1)); st = np.where(armv, 4 if n == 3 else 3, 3)
+    top = (b == 1) & ~(hand & (n == 12)); far = np.linalg.norm(a - T, axis=-1) > .30
+    under = (np.bincount(k[on & (ids == 4) & trunk], minlength=m) > .35 * np.maximum(1, v.sum(1)))[k] & on
+    f = top & ~skin & np.isin(ids, (5, 6, 2, 1, 3, 4)) & ~((ids == 4) & trunk); o[f] = st[k][f]
+    if n != 3: o[top & hand & far] = 0
+    o[under & top & ~skin] = 4
+    if n == 5: o[top & (head | trunk) & (lum(a) > lum(T) + .22) & (np.nan_to_num(P[I].mean(1)[tri][..., 1]) > H * .8)] = 4 # the shirt collar
+    if n == 5: o[head & ~like & (np.nan_to_num(P[I].mean(1)[tri][..., 1]) < H * .885) & (lum(a) < lum(T) + .22) & on] = 3
+    isl = joined(len(P), I)[I[:, 0]]; q = isl.max() + 1; e = np.where(on, isl[tri], 0); shoe = (np.bincount(e[on & foot], minlength=q) > .5 * np.maximum(1, np.bincount(e[on], minlength=q)))[e] & on
+    o[(b == 2) & ~skin & ~shoe] = 5; o[(b == 3) | shoe] = 6; return o
+
 def star(x, y, r, points=5, inner=.45):
     a = np.arctan2(x, y); s = np.pi / points; f = np.abs(((a / s) % 2) - 1); return np.hypot(x, y) < r * (inner + (1 - inner) * f ** 1.6)
 
 for n in [int(x) for x in sys.argv[1:]] or [1, 2, 3, 5, 10, 12, 16, 18, 19, 20]:
     P, N, UV, I, JO, WE, names, im = load(f'{D}rig/nv{n:02d}.glb'); dom = JO[np.arange(len(P)), WE.argmax(1)]; H = P[:, 1].max()
-    a = np.asarray(im.resize((S, S), Image.LANCZOS)).astype(float) / 255; pos, nor, bone = raster(P, N, UV, I, dom); on = bone >= 0
+    a = np.asarray(im.resize((S, S), Image.LANCZOS)).astype(float) / 255; pos, nor, bone, tri = raster(P, N, UV, I, dom); on = bone >= 0
     x, y, z = (np.nan_to_num(pos[..., k], nan=-9) for k in range(3)); part = np.array([0] * 54 + [0]); g = lambda *w: np.isin(bone, [i for i, b in enumerate(names) if any(b.startswith(q) or b[4:].startswith(q) or b[5:].startswith(q) for q in w)])
     head, hand, foot = g('Head', 'Neck'), g('Hand') & on, g('Foot', 'ToeBase'); leg = g('UpLeg', 'Leg') & ~foot; arm = g('Arm', 'ForeArm', 'Shoulder') & ~hand; trunk = g('Spine', 'Hips')
     # skin: the colour between the eyes and the mouth
@@ -60,7 +86,16 @@ for n in [int(x) for x in sys.argv[1:]] or [1, 2, 3, 5, 10, 12, 16, 18, 19, 20]:
     if n == 3: ids[arm & (ids == 3)] = 4
     if n in (3, 5): ids[trunk & (nor[..., 2] > .3) & (abs(x) < .07) & (np.linalg.norm(a - T, axis=-1) > .28) & (ids == 3)] = 4
     if n == 2: ids[head & (np.linalg.norm(a - T, axis=-1) < .2)] = 3 # the hood
+    if n in (1, 2, 3, 5, 12): ids = whole(n, ids, a, like, T, head, hand, foot, arm, leg, trunk, tri, P, I, H)
+    if n == 10: # one skin all over, but a white shirt on purple shorts
+        z_ = (trunk | leg) & (y > H * .40) & (y < H * .62) & ~like; ids[z_] = np.where(np.linalg.norm(a - T, axis=-1) < np.linalg.norm(a - L, axis=-1), 3, 5)[z_]
+    if n in (10, 12): ids[(leg | foot) & (y < H * .2) & (ids == 5)] = 0 # socks
     ids[on] = ndi.median_filter(ids, 5)[on]
+    if n in (3, 5): back = on & (z < 0) & ((trunk | head)) & (y > H * .78) & (y < H * (.885 if n == 5 else .862)) & (lum(a) < lum(T) + .22); ids[back] = 3 # the collar, not the neck
+    if n in (10, 12): # pictures in hundreds of scraps, with the black between them in every rim: rims take after the nearest clean place on the body
+        core = on & (ndi.distance_transform_edt(on) > 3.5) & (head | (lum(a) > lum(sk) * .5) | (n == 12) & (ids == 3) & (lum(a) > lum(T) * .6)); c, e = np.argwhere(core)[::2], np.argwhere(on & ~core); d, q = cKDTree(pos[c[:, 0], c[:, 1]]).query(pos[e[:, 0], e[:, 1]], distance_upper_bound=.03, workers=4); ok = np.isfinite(d); e, c = e[ok], c[q[ok]]
+        E, C = (e[:, 0], e[:, 1]), (c[:, 0], c[:, 1]); ok = ~head[E] & ~head[C] & (y[E] < H * .82) # on a head eyes, lips and hair are dark too
+        E, C = (E[0][ok], E[1][ok]), (C[0][ok], C[1][ok]); a[E] = a[C]; ids[E] = ids[C]
     # ---- brands
     kill = np.zeros((S, S), bool); grow = lambda m, k: ndi.binary_dilation(m, iterations=k)
     if n == 12: kill = grow((ids == 3) & (lum(a) > lum(T) + .13), 3) & on

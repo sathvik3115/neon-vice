@@ -1,10 +1,12 @@
 // What the interface reads from and asks of the running game: weapons for the wheel, the situation for the touch buttons,
 // the numbers for the statistics page. Everything works without a game too (menus, the preview page).
 import { t, hasKey } from './i18n.js'
+import { WEAPONS, WEAPON_ORDER, likeOf } from '../game/Weapons.js'
 
+// the places of the ring; weapons of one sort share a place
 export const WHEEL = ['fist', 'knife', 'bat', 'pistol', 'smg', 'shotgun', 'rifle', 'grenade', 'molotov']
-const KIND = { fist: 'melee', knife: 'melee', bat: 'melee', grenade: 'thrown', molotov: 'thrown' }
-const DRIVE_BY = new Set(['pistol', 'smg'])
+const kindOf = (id) => (WEAPONS[id].thrown ? 'thrown' : WEAPONS[id].melee ? 'melee' : 'gun')
+const DRIVE_BY = new Set(WEAPON_ORDER.filter((id) => WEAPONS[id].driveBy))
 const SLOW = 0.45
 const EVERY = 120
 
@@ -17,6 +19,7 @@ export class Link {
     this.last = 0
     this.wall = 0
     this.near = false
+    this.took = {}
     this.held = new Set()
   }
 
@@ -36,9 +39,9 @@ export class Link {
     const inv = this.inv
     const car = !!this.game?.player?.vehicle
     const away = !!this.game?.local?.gun?.away
-    return WHEEL.map((id) => {
+    return WEAPON_ORDER.map((id) => {
       const it = inv?.items?.[id]
-      const kind = KIND[id] || 'gun'
+      const kind = kindOf(id)
       return {
         id, kind, name: t('combat.w.' + id), have: !!it, usable: !!it && (!car || DRIVE_BY.has(id)), current: inv?.current === id && !(away && kind === 'gun'),
         clip: it && kind !== 'melee' ? it.clip : null, reserve: it && kind === 'gun' ? it.reserve : null,
@@ -46,7 +49,18 @@ export class Link {
     })
   }
 
+  // One entry for each place: the weapon in the hand, else the one last taken from there, else the first there is.
+  ring() {
+    const all = this.weapons()
+    return WHEEL.map((id) => {
+      const sort = all.filter((w) => likeOf(w.id) === id && w.usable)
+      const w = sort.find((x) => x.current) || sort.find((x) => x.id === this.took[id]) || sort[0] || all.find((x) => x.id === id)
+      return Object.assign(w, { sort })
+    })
+  }
+
   choose(id) {
+    this.took[likeOf(id)] = id
     const g = this.game
     if (!this.canArm) return false
     const gun = g.local.gun

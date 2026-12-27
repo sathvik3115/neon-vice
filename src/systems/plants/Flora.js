@@ -2,14 +2,14 @@
 // are in view, and how close, is worked out here before a picture whenever the camera has moved.
 import * as THREE from 'three'
 import { ROW, HEAD } from './material.js'
-import { NUM, CARD } from './data.js'
+import { NUM, CARD, EACH } from './data.js'
 
 const _f = new THREE.Frustum(), _m = new THREE.Matrix4(), _c = new THREE.Vector3()
 
 export class Flora extends THREE.Mesh {
   constructor(geometry, material, kinds, room = 1500) {
     super(geometry, material)
-    this.kinds = kinds; this.slots = kinds.length * 3
+    this.kinds = kinds; this.slots = kinds.length * EACH
     this.isBatchedMesh = true
     this._multiDrawCount = 0
     this._multiDrawStarts = this._multiDrawCounts = this._multiDrawInstances = new Int32Array(0)
@@ -49,9 +49,10 @@ export class Flora extends THREE.Mesh {
     }
     if (this._multiDrawCounts.length < items) { this._multiDrawStarts = new Int32Array(this.slots); this._multiDrawCounts = new Int32Array(this.slots); this._multiDrawInstances = new Int32Array(this.slots) }
     let i = 0
-    for (let s = 0; s < this.slots; s++) {
+    // near ones first, pictures last: what they hide need not be worked out
+    for (let v = 0; v < EACH; v++) for (let s = v; s < this.slots; s += EACH) {
       if (!count[s]) continue
-      const [from, len] = kinds[(s / 3) | 0].at[s % 3]
+      const [from, len] = kinds[(s / EACH) | 0].at[s % EACH]
       this._multiDrawStarts[i] = from * 4; this._multiDrawCounts[i] = len; this._multiDrawInstances[i++] = count[s]
       tris += len / 3 * count[s]
     }
@@ -72,15 +73,18 @@ export class Flora extends THREE.Mesh {
 // near: metres to which a nine metre tree is drawn in full, mid: to which it is a lighter mesh
 export const LEVELS = {
   low: { near: 9, mid: 34, small: 0.7, shade: 0, solid: 0 },
-  medium: { near: 17, mid: 62, small: 1, shade: 150, solid: 32 },
+  medium: { near: 15, mid: 50, small: 1, shade: 105, solid: 30 },
   high: { near: 28, mid: 105, small: 1.35, shade: 170, solid: 60 },
 }
 
+const nearer = (a, b) => a.away - b.away
 // what this camera sees of the loaded tiles
 export function look(flora, tiles, camera, fogEnd, L, hidden) {
   _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
   const e = camera.matrixWorld.elements, x = e[12], y = e[13], z = e[14], planes = _f.planes, zoom = Math.max(1, camera.projectionMatrix.elements[5] / 1.43), end = fogEnd * 0.84, kinds = flora.kinds
   flora.begin()
+  for (const t of tiles) { const b = t.box, dx = (b.min.x + b.max.x) / 2 - x, dz = (b.min.z + b.max.z) / 2 - z; t.away = dx * dx + dz * dz }
+  tiles.sort(nearer)
   for (const t of tiles) {
     const b = t.box, dx = Math.max(b.min.x - x, 0, x - b.max.x), dz = Math.max(b.min.z - z, 0, z - b.max.z)
     if (!(dx * dx + dz * dz < end * end) || !_f.intersectsBox(b) || hidden?.(b)) continue
@@ -94,7 +98,7 @@ export function look(flora, tiles, camera, fogEnd, L, hidden) {
       for (let j = 0; j < 4 && !out; j++) out = planes[j].normal.dot(_c) + planes[j].constant < r
       if (out) continue
       const k = P[q + 10], up = P[q + 1] - y, D = Math.sqrt(d * d + up * up) / zoom, size = Math.min(1.25, Math.max(0.4, h / 9)), at = kinds[k].at
-      flora.add(P, q, k * 3 + (D > L.mid * size && at[CARD] ? CARD : D > L.near * size && at[1] ? 1 : 0))
+      flora.add(P, q, k * EACH + (D > L.mid * size && at[CARD] ? CARD + (d < 85 ? 0 : d < 135 ? 1 : d < 210 ? 2 : 3) : D > L.near * size && at[1] ? 1 : 0))
     }
   }
   flora.end()
@@ -112,7 +116,7 @@ export function shade(flora, tiles, focus, L) {
       const px = P[q] - focus.x, pz = P[q + 2] - focus.z, d = Math.sqrt(px * px + pz * pz), h = P[q + 9]
       if (!(d < R) || h < 0.6 || (h < 2 && d > 45)) continue
       const k = P[q + 10], at = kinds[k].at
-      flora.add(P, q, k * 3 + (d > L.solid && at[CARD] ? CARD : at[1] ? 1 : 0))
+      flora.add(P, q, k * EACH + (d > L.solid && at[CARD] ? CARD : at[1] ? 1 : 0))
     }
   }
   flora.end()

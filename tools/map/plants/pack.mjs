@@ -8,7 +8,7 @@ await MeshoptEncoder.ready
 const raw = fs.readFileSync(C + 'plants/raw.bin'), J = JSON.parse(fs.readFileSync(C + 'plants/raw.json')), tiles = JSON.parse(fs.readFileSync(C + 'plants/listidx.json')), list = fs.readFileSync(C + 'plants/list.bin'), blobs = []
 let off = 0
 const put = (u8) => { const at = off, pad = (4 - (u8.byteLength % 4)) % 4; blobs.push(Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength), Buffer.alloc(pad)); off += u8.byteLength + pad; return [at, u8.byteLength] }
-const kinds = J.info.map((e) => ({ name: e.name, h: +e.h.toFixed(3), r: +e.r.toFixed(3), stem: +e.stem.toFixed(3), crown: +e.crown.toFixed(3), ...(e.pl ? { pic: [e.pl, e.pu, e.pv, +e.px.toFixed(3), +e.py.toFixed(3)] } : {}), ...(e.trunk ? { trunk: e.trunk.map((r) => r.map((v) => +v.toFixed(3))) } : {}), mesh: [] }))
+const kinds = J.info.map((e) => ({ name: e.name, h: +e.h.toFixed(3), r: +e.r.toFixed(3), stem: +e.stem.toFixed(3), crown: +e.crown.toFixed(3), ...(e.pl ? { pic: [e.pl, e.pu, e.pv, +e.px.toFixed(3), +e.py.toFixed(3)], panes: e.panes } : {}), ...(e.trunk ? { trunk: e.trunk.map((r) => r.map((v) => +v.toFixed(3))) } : {}), mesh: [] }))
 let V = 0, T = 0
 for (const p of J.parts) {
   const f = new Float32Array(raw.buffer.slice(raw.byteOffset + p.at, raw.byteOffset + p.at + p.n * 44)), map = new Map(), rows = [], index = new Uint32Array(p.n)

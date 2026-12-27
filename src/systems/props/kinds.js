@@ -4,6 +4,7 @@ import { Build } from '../streetlife/build.js'
 import { TYPES } from '../streetlife/models.js'
 import { BALL, BOX, CYL } from './solver.js'
 import { CARTS } from '../vendors/models.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { packed, plain } from './pack.js'
 
 const WOOD = 0xa9793f, DARKWOOD = 0x7d5730, STEEL = 0x9aa3ab, DARK = 0x23262d, WHITE = 0xffffff, CARD = 0xc79a63, CARD2 = 0xb58752
@@ -65,6 +66,11 @@ export const KINDS = {
 }
 // carts of street vendors: vendors/models.js. New kinds go at the end, the number travels over the network
 Object.assign(KINDS, CARTS)
+// wall: put with its back to the wall behind it (props.js)
+KINDS.dumpster = { h: [1, 0.66, 0.57], mass: 260, mat: 'heavy', fix: 3.4, wall: true, max: 14, make: (b) => {
+  b.box(1.9, 0.95, 1.08, 0x2c6b3f, 0, 0.62, 0).box(2, 0.08, 1.14, 0x25292d, 0, 1.2, 0, 0.16).box(0.5, 0.3, 0.01, 0xf2f2ea, -0.45, 0.72, 0.545)
+  for (const x of [-0.8, 0.8]) for (const z of [-0.42, 0.42]) b.cyl(0.08, 0.08, 0.05, DARK, x, 0.08, z, 8, 0, 0, Math.PI / 2)
+} }
 export const NAMES = Object.keys(KINDS)
 NAMES.forEach((k, i) => { KINDS[k].id = k; KINDS[k].n = i; KINDS[k].shape ??= BOX })
 
@@ -77,6 +83,7 @@ export function geometryOf(k) {
   let g
   if (K.from) g = TYPES[K.from].make()
   else if (!(g = packed(k))) { const b = new Build(); K.make(b); g = b.done() }
+  else if (K.more) { const b = new Build(); K.more(b); g = mergeGeometries([g, plain(b.done())]) }
   plain(g)
   g.translate(-at[0], -at[1], -at[2])
   g.computeBoundingSphere()

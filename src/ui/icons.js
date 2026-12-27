@@ -1,3 +1,4 @@
+import { WEAPON_ICONS } from '../chars/weaponIcons.js'
 import { svg } from './dom.js'
 
 const wrap = (vb, body, cls = 'ic') => `<svg class="nv-${cls}" viewBox="${vb}" aria-hidden="true">${body}</svg>`
@@ -149,6 +150,8 @@ const W = {
   car: fill('M4 28l3-9 20-3 14-10h32l18 11 21 4 4 8v5h-9a9 9 0 0 0-18 0H42a9 9 0 0 0-18 0H4z') + '<circle cx="33" cy="35" r="7" fill="currentColor"/><circle cx="98" cy="35" r="7" fill="currentColor"/>',
 }
 
+Object.assign(W, WEAPON_ICONS)
+
 export function icon(name) {
   return svg(wrap('0 0 24 24', UI[name] || ''))
 }
@@ -173,6 +176,7 @@ const RULES = [
 export function itemIcon(name) {
   const n = String(name)
   if (UI[n]) return icon(n)
+  if (WEAPON_ICONS[n]) return weaponIcon(n)
   if (/^(https?:|data:|blob:|\.?\/)/.test(n)) {
     const img = new Image()
     img.src = n

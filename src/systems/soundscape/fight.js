@@ -1,6 +1,6 @@
 // Where bullets land, what passes the ears, what a blow is made of, and things that are thrown.
 import * as THREE from 'three'
-import { WEAPONS } from '../../game/Weapons.js'
+import { WEAPONS, likeOf } from '../../game/Weapons.js'
 
 const GROUND = ['impact:stone', 'impact:stone', 'impact:stone', 'impact:dirt', 'impact:dirt', 'impact:dirt', 'impact:water', 'impact:stone']
 const FAST = 14          // impacts a second, whatever the number of guns
@@ -35,7 +35,7 @@ export class Fight {
     }
     if (!name) return
     this.left--
-    this.S.play(name, { pos: { x: to.x, y: to.y, z: to.z }, volume: weapon?.pellets ? 0.6 : 0.9, pitch: weapon?.id === 'rifle' ? 0.88 : 1 })
+    this.S.play(name, { pos: { x: to.x, y: to.y, z: to.z }, volume: weapon?.pellets ? 0.6 : 0.9, pitch: likeOf(weapon?.id) === 'rifle' ? 0.88 : 1 })
   }
 
   // closest point of the bullet's way to the head; played next frame, in place of the old whoosh
@@ -48,7 +48,7 @@ export class Fight {
   }
 
   _blow({ target, weapon, kind }) {
-    const S = this.S, pos = target?.pos, id = WEAPONS[weapon]?.id
+    const S = this.S, pos = target?.pos, id = WEAPONS[weapon] && likeOf(weapon)
     if (!pos) return
     if (kind === 'takedown') S.swap('punch', id === 'knife' ? 'knife' : 'takedown', { pos })
     else if (kind === 'block') { if (id === 'bat') S.play('bat', { pos, volume: 0.5 }) }

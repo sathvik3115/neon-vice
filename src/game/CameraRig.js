@@ -112,7 +112,7 @@ export class CameraRig {
   look(dt, input, mode) {
     this._looked = true
     if (this.cine) return
-    const k = this.sens * (mode === 'aim' ? 0.6 : 1)
+    const k = this.sens * (mode === 'aim' ? 0.6 * Math.min(1, this.camera.fov / (this.baseFov - 16)) : 1)
     const moved = Math.abs(input.lookDX) + Math.abs(input.lookDY)
     this.yaw -= input.lookDX * k
     const lo = mode === 'car' ? -0.75 : -1.2
@@ -195,6 +195,7 @@ export class CameraRig {
     if (mode === 'aim' && pose === 'low') height = 1.28
     if (opts.shoulder) side = opts.shoulder * (mode === 'aim' ? 0.75 : 0.45)
     if (fp) { fov = this.baseFov + (car ? Math.min(10, sp * 0.2) + 4 : 8 - (mode === 'aim' ? 16 : 0)) }
+    if (mode === 'aim' && opts.zoom) fov = Math.max(14, fov - opts.zoom)
     const quick = damp(mode === 'aim' ? 13 : 7, dt)
     this.dist += (dist - this.dist) * quick
     this.height += (height - this.height) * quick

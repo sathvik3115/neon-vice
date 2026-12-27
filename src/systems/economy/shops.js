@@ -70,7 +70,7 @@ export class Shops {
     items.push({ icon: 'armor', label: t('eco.gun.armour'), detail: t('eco.gun.armourInfo'), owned: g.player.armor >= 100, price: g.player.armor >= 100 ? undefined : armour, fn: () => { if (g.player.armor < 100 && this.eco.pay(armour, 'armour')) { g.player.armor = 100; ring() } } })
     for (const id of WEAPON_ORDER) {
       const w = WEAPONS[id]
-      if (id === 'fist' || !w) continue
+      if (id === 'fist' || !w || w.find) continue
       const base = this.gunPrice(id), have = inv.has ? inv.has(id) : !!inv.items[id]
       if (have && !w.melee) {
         const n = w.ammo || w.clip || 1, price = this.eco.price(w.ammoPrice ?? Math.max(8, base * 0.12), 'guns'), top = w.thrown && inv.items[id].clip >= w.clip

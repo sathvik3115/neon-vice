@@ -19,7 +19,9 @@ import { wearOf } from './wear.js'
 const _c = new THREE.Color(), I = new THREE.Matrix4(), SKIRT = /^(mini|midi|maxi)$/, _v = new THREE.Vector3()
 const all = new Set()
 // how many full people there may be, how many of them with moving cloth, and how fine their garments are
-export const LIMITS = { full: 3, cloth: 3, garment: 1, reach: 9, fine: false }
+// near: up to how many metres the long shader is used (eyes, weave, strands of hair); beyond that the same body with the short one, which
+// takes a third of the time on a small graphics card
+export const LIMITS = { full: 3, cloth: 3, garment: 1, reach: 9, near: 2.6, fine: false }
 
 const detached = (m, skeleton) => { m.bindMode = THREE.DetachedBindMode; m.bind(skeleton, I); m.bindMatrixInverse.identity(); m.raycast = () => {}; return m }
 // a geometry of its own that borrows its numbers; borrowed ones must not be thrown away with it
@@ -55,7 +57,7 @@ export class Skin {
 
   async _begin() {
     loadClips().then((c) => { this.clips = c }).catch(() => {})
-    const first = (this.d === 0 || this.force) && !this.plain ? 'full' : 'far'
+    const first = this.plain ? 'far' : this.force ? 'full' : this.d === 0 ? (LIMITS.full ? 'full' : 'low') : 'far'
     const [body] = await Promise.all([loadBody(this.id, first), first === 'full' ? loadClips().catch(() => null) : null])
     if (this.gone) return
     const h = this.h
@@ -92,8 +94,9 @@ export class Skin {
       addLimbs(pm.m, pm.depth, limb.u)
       const arm = limb.J.elbow - limb.J.a.x; this.team.uBandAt.value.set(limb.J.a.x + arm * 0.46, limb.J.a.x + arm * 0.66)
       band(pm.m, this.team)
+      if (full) { const L = liteMaterial(body.map, pm.u, THREE.DoubleSide, true); addLimbs(L.m, L.depth, limb.u); band(L.m, this.team); set.light = L.m }
       const m = (set.mesh = detached(new THREE.SkinnedMesh(geo, pm.m), this.rig.skeleton)); m.customDepthMaterial = pm.depth; set.pm = pm
-      m.onBeforeRender = (r, s, c) => { if (!c.isShadow) this.d = c.position.distanceToSquared(_v.setFromMatrixPosition(this.h.root.matrixWorld)) }
+      m.onBeforeRender = (r, s, c) => { if (c.isShadow) return; const e = this.h.root.matrixWorld.elements; _v.setFromMatrixPosition(this.h.root.matrixWorld); this.d = c.position.distanceToSquared(_v); _v.subVectors(c.position, _v); this.front = _v.x * e[8] + _v.z * e[10] > 0.5 * Math.sqrt(this.d) }
       this._add(set, m)
       await this._dress(set)
       if (this.stage && !this.gone) await prepare(this.stage, set)
@@ -134,6 +137,7 @@ export class Skin {
     }
     const J = limb.J, on = set.gar.length > 0, long = on && !skirt, U = limb.u, shoe = U.uShoe.value
     U.uTuck.value = on ? o.tuck ?? (skirt ? 0.02 : { '04': 0.022, '09': 0.022, 15: 0.02, 13: 0.018, '06': 0.018 }[this.id] ?? 0.013) : 0
+    U.uSlim.value = /^(jacket|coat)$/.test(on ? first : '') ? U.uSize.value : 0
     if (this.plain) return
     shoe.set(shoe.x, 0, 0, 0)
     if (on && skirt) shoe.set(shoe.x, J.hip.y - 0.1, J.hip.y + 0.072, 1)
@@ -190,6 +194,8 @@ export class Skin {
     const now = performance.now(); if (now - Skin.last > 220) arrange(now)
     const s = this.now, d = dt > 1 ? 1 / 60 : dt
     if (s.tier !== 'full') return
+    const fine = this.force || this.d < (LIMITS.near * (this.front ? 1.6 : 1)) ** 2 ? 1 : 0 // a face turned this way is looked at
+    if (s.fine !== fine) { s.fine = fine; s.mesh.material = fine ? s.pm.m : s.light }
     if (this.face) {
       const f = this.face
       f.closed = h.state.dead ? 1 : 0
@@ -204,7 +210,7 @@ export class Skin {
 
   dispose() {
     this.gone = true; this.on = false; all.delete(this)
-    for (const t in this.sets) { const s = this.sets[t]; this._undress(s); if (s.geo) giveBack(s.geo); s.pm?.m.dispose(); s.pm?.depth.dispose() }
+    for (const t in this.sets) { const s = this.sets[t]; this._undress(s); if (s.geo) giveBack(s.geo); s.pm?.m.dispose(); s.pm?.depth.dispose(); s.light?.dispose() }
     this.sets = {}; this.view.removeFromParent(); this.rig?.skeleton.dispose()
   }
 }
@@ -225,7 +231,7 @@ async function thin(meshes, share) {
 }
 
 const V3 = (x = 0) => ({ value: new THREE.Vector3(x, x, x) })
-const NO_LIMBS = { uCut: { value: new THREE.Vector4(9, -9, 0, 0) }, uShoe: { value: new THREE.Vector4() }, uArm: V3(), uHipJ: V3(), uKneeJ: V3(), uAnkJ: V3(), uSpan: { value: new THREE.Vector2(9, 9) }, uSize: { value: 1 }, uTuck: { value: 0 }, uHat: { value: new THREE.Vector2() }, uSole: V3(), uBare: V3(), uTights: { value: new THREE.Vector4() }, uGlove: { value: new THREE.Vector2(9, 9) } }
+const NO_LIMBS = { uCut: { value: new THREE.Vector4(9, -9, 0, 0) }, uShoe: { value: new THREE.Vector4() }, uArm: V3(), uHipJ: V3(), uKneeJ: V3(), uAnkJ: V3(), uSpan: { value: new THREE.Vector2(9, 9) }, uSize: { value: 1 }, uTuck: { value: 0 }, uSlim: { value: 0 }, uHat: { value: new THREE.Vector2() }, uSole: V3(), uBare: V3(), uTights: { value: new THREE.Vector4() }, uGlove: { value: new THREE.Vector2(9, 9) } }
 
 // One small thing for every shader the people use, for the loading screen (src/systems/people.js). They are kept, or the shaders would be dropped.
 let kept = null
@@ -235,7 +241,7 @@ export function samples() {
   f('position', 3); f('normal', 3); f('uv', 2); f('skinIndex', 4, Uint8Array); f('skinWeight', 4, Uint8Array, true); f('clothO', 3); f('clothN', 3); f('hairV', 1, Uint8Array); g.setIndex([0, 1, 2])
   const bones = [new THREE.Bone()], sk = new THREE.Skeleton(bones), look = { eye: [0, 0, 1.7], eh: [0.01, 0.005], mouth: [0, 1.6, 0.03], lid: [0.5, 0.3, 0.2], fz: 0.1, med: new Array(9).fill(1), id: '' }, team = { uBand: { value: new THREE.Vector4() }, uBandAt: { value: new THREE.Vector2() } }
   const src = { map: WHITE, side: THREE.DoubleSide, alphaTest: 0 }, make = (pm, limbs) => { if (limbs) addLimbs(pm.m, pm.depth, NO_LIMBS); band(pm.m, team); const m = detached(new THREE.SkinnedMesh(g, pm.m), sk); m.customDepthMaterial = pm.depth; return m }
-  kept = [make(liteMaterial(WHITE, liteUniforms(TOP, look.med)), true), make(personMaterial(src, look, TOP, true), true)]
+  kept = [make(liteMaterial(WHITE, liteUniforms(TOP, look.med)), true), make(liteMaterial(WHITE, liteUniforms(TOP, look.med), THREE.DoubleSide, true), true), make(personMaterial(src, look, TOP, true), true)]
   kept.push(make(wearGarment({ meta: { zc: 0, lo: 1 } }, null, look, 'jacket', ['#ffffff', 1], 'cotton', true).pm))
   for (const m of finishes()) kept.push(detached(new THREE.SkinnedMesh(g, m), sk))
   return kept

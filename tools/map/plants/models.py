@@ -98,6 +98,18 @@ def palm(file):
     return m
 _G=np.load(C+'gravel_trees.npz'); _ord=np.argsort(_G['S']); _of=np.full(len(_G['P']),-1); _of[_G['S']]=_G['L']
 LEAFMAT={3:'leaf_round',7:'leaf_ovate',9:'leaf_small',14:'leaf_narrow'}
+_box={}
+def crop(Q,QU,layer):
+    """a card only as large as the twig on it: more than half of every cell is empty, and empty costs as much as leaf"""
+    if layer not in _box:
+        a=TEXT[LAYER.index(layer)][...,3]>.3; h=S//2; _box[layer]={}
+        for c in (0,1):
+            for r in (0,1): k=a[(1-r)*h:(1-r)*h+h,c*h:c*h+h]; y=np.where(k.any(1))[0]; x=np.where(k.any(0))[0]; _box[layer][c,r]=((c*h+x[0]-2)/S,(c*h+x[-1]+3)/S,(r*h+h-y[-1]-3)/S,(r*h+h-y[0]+2)/S)
+    Q2,U2=Q.copy(),QU.copy(); m=QU.mean(1)
+    for i in range(len(Q)):
+        x0,x1,y0,y1=_box[layer][int(m[i,0]>.5),int(m[i,1]>.5)]; u0,v0=QU[i].min(0); u1,v1=QU[i].max(0); s=np.clip([(x0-u0)/(u1-u0),(x1-u0)/(u1-u0)],0,1); t=np.clip([(y0-v0)/(v1-v0),(y1-v0)/(v1-v0)],0,1)
+        for k,(a,b) in enumerate(((s[0],t[0]),(s[1],t[0]),(s[1],t[1]),(s[0],t[1]))): Q2[i,k]=(Q[i,0]*(1-a)+Q[i,1]*a)*(1-b)+(Q[i,3]*(1-a)+Q[i,2]*a)*b; U2[i,k]=(u0+(u1-u0)*a,v0+(v1-v0)*b)
+    return Q2,U2
 def tree(n,height,cards,twig,grow=1.,leaf=None,wide=1.,sink=0,bare=0):
     """cards: share of the leaf cards that stay; twig: branches thinner than this part of the height go"""
     s=np.where(_of==n)[0]; P,U,Mt=_G['P'][s].copy(),_G['UV'][s].copy(),_G['M'][s]; wood=np.isin(Mt,[0,2,4,6,8,11,13,15]); low=P[wood].reshape(-1,3); y0=low[:,1].min(); H=P[...,1].max()-y0; foot=low[low[:,1]<y0+.06*H]; b=(foot.min(0)+foot.max(0))/2
@@ -117,7 +129,7 @@ def tree(n,height,cards,twig,grow=1.,leaf=None,wide=1.,sink=0,bare=0):
             t=order[cut[i]:cut[i+1]]; p,u=A[t].reshape(-1,3),B[t].reshape(-1,2); a,c=u[:,0],u[:,1]; e=[np.argmin(a+c),np.argmax(a-c),np.argmax(a+c),np.argmin(a-c)]; Q.append(p[e]); QU.append(u[e])
         Q,QU=np.array(Q),np.array(QU); k=Q[...,1].mean(1)>bare*height; Q,QU=Q[k],QU[k]; pick=np.sort(r.permutation(len(Q))[:max(1,int(len(Q)*cards))]); Q,QU=Q[pick],QU[pick]; mid=Q.mean(1,keepdims=True); Q=mid+(Q-mid)*grow
         cell=np.clip(np.floor(QU.mean(1)[:,0]*4),0,3); QU=QU.copy(); QU[...,0]=(np.clip(QU[...,0]*4-cell[:,None],.02,.98)+(cell%2)[:,None])/2; QU[...,1]=np.clip(QU[...,1],.004,.996)
-        # whole cells: a card shows the twig of its cell to the rim, so nothing of it is cut
+        Q,QU=crop(Q,QU,leaf or LEAFMAT[mat])
         tri=np.concatenate([Q[:,[0,1,2]],Q[:,[0,2,3]]]); tu=np.concatenate([QU[:,[0,1,2]],QU[:,[0,2,3]]]); m.add(tri,fn(tri),tu,leaf or LEAFMAT[mat],True)
     m.done(); m.P[...,1]-=sink*height; c=m.P[m.F>0]; lo,hi=np.percentile(c[...,1],[3,97]); ce=np.array([c[...,0].mean(),lo+.35*(hi-lo),c[...,2].mean()]); soft(m,ce,.45,.8); ra=np.array([np.percentile(np.abs(c[...,0]-ce[0]),95),(hi-lo)*.6,np.percentile(np.abs(c[...,2]-ce[2]),95)]); d=np.linalg.norm((m.P-ce)/ra,axis=2); m.K=np.where(m.F[:,None]>0,np.clip(.58+.36*np.clip(d,0,1.1)+.12*(m.P[...,1]-lo)/(hi-lo),0,1),m.K); return m
 def obj(pack,n,layer,at,tol,height,up='Y',only=None,k=.5):
@@ -163,7 +175,7 @@ if __name__=='__main__':
     if 'list' in sys.argv:
         for p,n,u,t in (('lowpoly-palms',46,'Z',.6),('vegetation',9,'Y',0),('vegetation',3,'Y',6),('vegetation',8,'Y',6)): print(p,n,obj(p,n,None,'list',t,1,u))
         sys.exit()
-    T=layers(); info=[]; pics=[]
+    T=TEXT=layers(); info=[]; pics=[]
     for k,(a,b,pic) in KINDS.items():
         e=dict(name=k); ms=[a()]+([b()] if b else [])
         for i,m in enumerate(ms):

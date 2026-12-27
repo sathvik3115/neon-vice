@@ -99,6 +99,16 @@ const MOVE = /* glsl */`
 // game: garments need neither face nor hair, and a short shader is ready much sooner
 const PLAIN = 'gHead = 0.; gHR = .5; gHair = 0.; gStr = .5;\ngId = int(3);\nfloat logo = 0.;\n' + COLOUR.slice(COLOUR.indexOf('vec3 skinC'), COLOUR.indexOf('  if (gId == 1 && vBN.z')) + '}'
 // game: idTex and the head pictures come ready from store.js
+// The picture, never coarser than 32nds of itself: at a seam it seems to rush past, and the coarsest version is the average of everything
+// on the sheet, which shows as light specks along dark trousers.
+export const PICTURE = `{ vec2 ga = dFdx(vMapUv), gb = dFdy(vMapUv); float gk = min(1., .03 / sqrt(max(dot(ga, ga), dot(gb, gb)) + 1e-12)); diffuseColor *= textureGrad(map, vMapUv, ga * gk, gb * gk); }
+`
+// On the edge of a triangle the middle of the pixel may lie outside it, and there the sheet holds another scrap of picture: read it where
+// the pixel is covered instead.
+export function covered(s) { for (const k of ['vertex', 'fragment']) s[k + 'Shader'] = s[k + 'Shader'].replace(`#include <uv_pars_${k}>`, THREE.ShaderChunk['uv_pars_' + k].replace('varying vec2 vMapUv', 'centroid varying vec2 vMapUv')) }
+// Where two corners of a triangle face opposite ways there is a point between them that faces nowhere: divided by nothing, and the bloom
+// makes a lamp of it. There the triangle itself says which way is out.
+export const STEADY = THREE.ShaderChunk.normal_fragment_begin.replace('vec3 normal = normalize( vNormal );', 'float vnl = dot( vNormal, vNormal ); vec3 normal = vnl > .03 ? vNormal / sqrt( vnl ) : faceDirection * normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) + vec3( 0., 0., 1e-9 ) );')
 export function personMaterial(src, look, idTex, cloth, head = null, plain = false) {
   shared ??= tile()
   const v4 = () => Array.from({ length: 9 }, () => new THREE.Vector4()), u = {
@@ -111,8 +121,8 @@ export function personMaterial(src, look, idTex, cloth, head = null, plain = fal
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${cloth ? 'attribute vec3 clothO; attribute vec3 clothN;' : ''} varying vec3 vB; varying vec3 vBN; uniform vec3 uEye, uMouth; uniform vec2 uEh; uniform vec4 uFace; uniform float uFz, uRound, uAnger; flat varying mat3 vBV; varying float vJaw;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvB = position; vBN = normal;\n${plain ? '' : MOVE}`).replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>\nvBV = normalMatrix * mat3(skinMatrix);\n${cloth ? 'objectNormal += clothN;' : ''}`).replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${cloth ? 'transformed += clothO;' : ''}`)
   }
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); vert(s)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON).replace('#include <map_fragment>', '#include <map_fragment>\n' + (plain ? PLAIN : COLOUR))
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); vert(s); covered(s)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON).replace('#include <normal_fragment_begin>', STEADY).replace('#include <map_fragment>', PICTURE + (plain ? PLAIN : COLOUR))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat metalnessFactor_ = 0.;' + ROUGH).replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, metalnessFactor_);')
       .replace('#include <lights_fragment_end>', plain ? '#include <lights_fragment_end>' : `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0

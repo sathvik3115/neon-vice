@@ -3,8 +3,8 @@ import * as THREE from 'three'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { fetchAsset } from '../../core/assets.js'
 
-export const NUM = 12 // numbers for one plant: x, y, z, turn, size, more trunk, where its crown starts, tint, radius, height, kind, solid
-export const CARD = 2 // versions of a kind: 0 near, 1 middle, 2 a flat picture
+export const NUM = 12 // numbers for one plant: x, y, z, turn, size, more trunk, where its crown starts, tint, radius, height, kind, solid (2: not in the navigation map)
+export const CARD = 2, BANDS = 4, EACH = CARD + BANDS // versions of a kind: 0 near, 1 middle, then a flat picture for each of four distances
 
 export async function loadPlants(version) {
   const buf = await fetchAsset('plants/plants.bin?v=' + version)
@@ -18,7 +18,7 @@ export async function loadPlants(version) {
 // all versions of all kinds in one geometry; kind.at[v] says which stretch of the index is which
 function shapes(head, part) {
   let V = 0, I = 0
-  for (const k of head.kinds) { for (const m of k.mesh) { V += m.n; I += m.i } if (k.pic) { V += 6; I += 12 } }
+  for (const k of head.kinds) { for (const m of k.mesh) { V += m.n; I += m.i } if (k.pic) { V += k.panes.length * 4 * BANDS; I += k.panes.length * 6 * BANDS } }
   const pos = new Float32Array(V * 3), nrm = new Int8Array(V * 4), uv = new Float32Array(V * 2), layer = new Uint8Array(V), sort = new Uint8Array(V * 4), index = new Uint32Array(I)
   let v = 0, i = 0
   head.kinds.forEach((k, id) => {
@@ -32,22 +32,26 @@ function shapes(head, part) {
         pos[q * 3] = d.getInt16(o, true) * m.step; pos[q * 3 + 1] = d.getInt16(o + 2, true) * m.step; pos[q * 3 + 2] = d.getInt16(o + 4, true) * m.step
         nrm[q * 4] = d.getInt8(o + 8); nrm[q * 4 + 1] = d.getInt8(o + 9); nrm[q * 4 + 2] = d.getInt8(o + 10)
         uv[q * 2] = d.getInt16(o + 12, true) / 2048; uv[q * 2 + 1] = d.getInt16(o + 14, true) / 2048
-        layer[q] = l & 127; sort[q * 4] = id * 3 + lod; sort[q * 4 + 1] = l >> 7; sort[q * 4 + 3] = d.getInt8(o + 11) * 2
+        layer[q] = l & 127; sort[q * 4] = id * EACH + lod; sort[q * 4 + 1] = l >> 7; sort[q * 4 + 3] = d.getInt8(o + 11) * 2
       }
       for (let a = 0; a < m.i; a++) index[i + a] = x[a] + v
       k.at[lod] = [i, m.i]; v += m.n; i += m.i
     })
     if (!k.pic) return
-    // the picture: two panes, parted where the crown starts so that a longer trunk does not stretch the crown
-    const [L, U, W, size, low] = k.pic, cut = k.crown || k.h * 0.5
-    for (const [r, y] of [low, cut, low + size].entries()) for (const s of [0, 1]) {
-      const q = v + r * 2 + s
-      pos[q * 3] = (s - 0.5) * size; pos[q * 3 + 1] = y; nrm[q * 4 + 1] = 127
-      uv[q * 2] = U + 0.004 + s * 0.492; uv[q * 2 + 1] = 1 - (W + 0.004 + (y - low) / size * 0.492) // rows are counted from the top
-      layer[q] = L; sort[q * 4] = id * 3 + CARD; sort[q * 4 + 1] = 1; sort[q * 4 + 2] = 1; sort[q * 4 + 3] = 254
+    // the picture: panes that follow its outline from the foot up. [low, high, left, right] of each, in parts of the picture
+    const [L, U, W, size, low] = k.pic
+    for (let band = 0; band < BANDS; band++) {
+    k.panes.forEach(([y0, y1, x0, x1], p) => {
+      for (const [n, a, b] of [[0, x0, y0], [1, x1, y0], [2, x0, y1], [3, x1, y1]]) {
+        const q = v + p * 4 + n, X = Math.min(0.992, Math.max(0.008, a)), Y = Math.min(0.992, Math.max(0.008, b))
+        pos[q * 3] = (X - 0.5) * size; pos[q * 3 + 1] = low + Y * size; nrm[q * 4 + 1] = 127
+        uv[q * 2] = U + X * 0.5; uv[q * 2 + 1] = 1 - (W + Y * 0.5) // rows are counted from the top
+        layer[q] = L; sort[q * 4] = id * EACH + CARD + band; sort[q * 4 + 1] = 1; sort[q * 4 + 2] = 1; sort[q * 4 + 3] = 254
+      }
+      for (const [n, a] of [0, 1, 3, 0, 3, 2].entries()) index[i + p * 6 + n] = v + p * 4 + a
+    })
+    k.at[CARD + band] = [i, k.panes.length * 6]; v += k.panes.length * 4; i += k.panes.length * 6
     }
-    for (const [a, b] of [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4].entries()) index[i + a] = v + b
-    k.at[CARD] = [i, 12]; v += 6; i += 12
   })
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))

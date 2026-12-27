@@ -58,3 +58,39 @@ Period suits, vests, caps and masks of Modular enemies and Special Agent: gang a
 
 ## E. Weapons (`docs/asset-review/weapons-lowpoly-pro.jpg`, numbers from 0)
 pistol 23, smg 24, shotgun 16, rifle 21, bat 5, knife 13. New: revolver 19, heavy pistol 6, sawn-off 18, sniper rifle 20, machete 15, sword 12, axe 7, hammer 10, spade 29 as grave-digger tool, police baton 27, pan 25 as a joke find. Police: pistol 8, rifle 28. The other rifles as rare variants (skin of `rifle`), no new rules. Grenade and molotov stay generated. The pack has one texture only (the bat): materials are assigned by part.
+
+# Second wave (28 December 2026)
+
+Sources, unpacked: `~/Downloads/neon-vice-wave2/src/<pack>` (assets-vc zips of 28 December, `bikes`, and `rr-full`, `rr-hyper`, `rr-wrecked`, `rr-traffic` of assets-rr).
+Numbered pictures of every model, with the whole pack as it stands: `~/Downloads/neon-vice-wave2/sheets/<pack>.jpg`; `scripts/sheet.py y|z pack` draws one again.
+The packs have no material files: textures are matched by name. Never open `~/Documents/personal/redline-rush*`.
+
+## F. All cars of `assets-rr` (owner's priority) - nv-cars
+In use before: 11 different cars. Wanted: every complete, distinct car of full, hyper, wrecked and traffic; then the ones left of 1950s and the detailed ones of Traffic Cars.
+Leave out only true duplicates, loose parts and models broken beyond repair, each named in the hand-over with the reason. Same quality as the present ones: doors, bonnet, boot, lamps, glass, wheels,
+seats, damage, three distances. Invented names, no real badge, plate or logo. The open racing cars: at the races and parked in rich garages, not in daily traffic.
+
+## G. Bikes pack, all of it (owner's priority) - nv-vehicles
+In use before: 6 of about 24. Every complete one: turning wheels, steering fork, springs front and rear, lamps, indicators, stand where it has one, dash glow, exhaust point, rider's hands on the grips and feet on the pegs, pillion.
+Then in this order: H.
+
+## H. Other vehicles - nv-vehicles, after G
+| Pack | Becomes |
+|---|---|
+| different-vehicles-pack | fire truck (firetruck), helicopter (dragonfly, airone), speedboat (squall), small plane (sky and airport), backhoe, tractor, tuk-tuk, bicycle, flatbed; jets and tank only as things standing at the military base; the two jet packs are left out |
+| australian-vehicle-pack | coast guard boat, patrol boat, rubber boat (skipper or new), fire or rescue plane at the airport |
+| madiz-yacht | yacht at anchor off Ocean Beach, reduced hard, deck to walk on; cabins only if cheap |
+| construction packs (two) | the machines of roadworks (tumbler, stilts, whisk, burrow, ramhorn, flatfoot, grumble, heron) and new ones; the seated workers are not used, ours sit in them |
+
+## I. Animals, grenades, beach - nv-env
+dogs (both packs), cats, seagull (12 poses of one flight), birds (130 poses of one flight); grenade pack for grenade, smoke, flash (molotov stays unless one fits);
+psx-beach pack: loungers, parasols, lifeguard tower, beach hut, jetty pieces; payphone `old-bar` 39; cafe tables and chairs of `old-school-cafe-3d-motel`.
+
+## J. Rooms - after I
+Furniture into the existing rooms of `interiors`, room by room: police-station, hospital-furnitures, retro-office, 60-s-office, food-bar, old-bar, clothing-store, simple-shops, simple-indoor, garage, cafe.
+Room shapes, doors, counters and places people use stay as they are.
+
+## Rules for all
+- Start of the game: not one byte more than now. New models are fetched when first needed and dropped again; memory limits per kind. A missing file never breaks the game.
+- Medium at most 10% slower than 705a05f. Hard total for `public/`: 160 MB; largest single file 4 MB.
+- Real brands, badges, plates, agency names and flags of real services are painted out.

@@ -1,6 +1,6 @@
 // The local player with fists, a bat or a knife: a combo of three blows, kick, guard, dodge and the takedown from behind.
 import * as THREE from 'three'
-import { WEAPONS } from '../../game/Weapons.js'
+import { WEAPONS, likeOf } from '../../game/Weapons.js'
 import { t } from '../../ui/i18n.js'
 
 const _c = new THREE.Vector3(), _d = new THREE.Vector3()
@@ -88,7 +88,7 @@ export class Melee {
   }
 
   _combo(cmd, w) {
-    const set = MOVES[w.id] || MOVES.fist
+    const set = MOVES[likeOf(w.id)] || MOVES.fist
     this.stage = this.gapT > 0 ? (this.stage + 1) % set.length : 0
     this._start(set[this.stage], cmd, w)
   }
@@ -121,11 +121,11 @@ export class Melee {
     g.hurt(n, Math.round(dmg), { by: a, dir: _d.clone(), zone: 'torso', weapon: id })
     n.chestPos(_c)
     if (blocked) { this.local.body.vel.addScaledVector(_d, -2.5); this.stage = 0; this.want = 0; this.gapT = 0; g.events.emit('melee', { by: a, target: n, weapon: id, kind: 'block' }); return }
-    g.audio?.play(mv.shot === 8 ? 'kick' : id === 'bat' ? 'block' : 'punch', { pos: n.pos })
+    g.audio?.play(mv.shot === 8 ? 'kick' : likeOf(id) === 'bat' ? 'block' : 'punch', { pos: n.pos })
     if (id !== 'fist' || R() < 0.4) g.fx.blood(_c, _d)
     if (mv.fx && n.alive && (mv.fx !== 'floor' || n.kind !== 'enemy' || n.hp < n.maxHp * 0.7 || R() < 0.5)) g.combat.effect(n, mv.fx, _d.x, _d.z)
     else if (n.alive && R() < 0.35) g.combat.effect(n, 'reel', _d.x, _d.z)
-    g.cam.impulse(_d, mv.shot === 8 || id === 'bat' ? 0.35 : 0.16)
+    g.cam.impulse(_d, mv.shot === 8 || likeOf(id) === 'bat' ? 0.35 : 0.16)
     g.ui.hud.hitmarker(!n.alive)
     g.events.emit('melee', { by: a, target: n, weapon: id, kind: 'hit' })
   }
@@ -135,9 +135,9 @@ export class Melee {
     const g = this.game, a = this.local.actor, w = this.weapon
     _c.set(a.pos.x, a.pos.y + 1.05, a.pos.z)
     const r = g.traceShot(_c, _d, reach, a)
-    if (r.vehicle) { g.hurtVehicle(r.vehicle, w.id === 'bat' ? 45 : 12, a); _c.addScaledVector(_d, r.dist); g.fx.spark(_c, _d.clone().negate()); g.audio?.play('metal:light', { pos: _c }) } else if (r.world) {
+    if (r.vehicle) { g.hurtVehicle(r.vehicle, likeOf(w.id) === 'bat' ? 45 : 12, a); _c.addScaledVector(_d, r.dist); g.fx.spark(_c, _d.clone().negate()); g.audio?.play('metal:light', { pos: _c }) } else if (r.world) {
       _c.addScaledVector(_d, r.dist)
-      g.audio?.play(w.id === 'bat' ? 'wood' : 'block', { pos: _c, volume: 0.6 })
+      g.audio?.play(likeOf(w.id) === 'bat' ? 'wood' : 'block', { pos: _c, volume: 0.6 })
       if (r.collider?.props) g.combat.shot(a, a.chestPos(new THREE.Vector3()), _c.clone(), _d.clone(), WEAPONS[w.id], { actor: null, zone: null, vehicle: null, world: true }, 0)
     }
   }
@@ -195,7 +195,7 @@ export class Melee {
     if (!n?.alive) return
     this.cancel()
     const w = l.inv.def
-    this.kill = { n, t: 0, done: false, knife: w.id === 'knife', w }
+    this.kill = { n, t: 0, done: false, knife: likeOf(w.id) === 'knife', w }
     g.combat.hold(n, l.actor, 1.4)
     l.mover.play(6, 1)
     g.audio?.play('whoosh', { pos: n.pos, volume: 0.35 })

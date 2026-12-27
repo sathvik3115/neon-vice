@@ -34,8 +34,9 @@ async function body(file) {
   skin.listJoints().forEach((b, i) => { for (const c of b.listChildren()) { const k = skin.listJoints().indexOf(c); if (k >= 0) bones[k].p = i } })
   return { doc, bones, tex: root.listTextures()[0].getImage(), arrays: { pos: [pos, 3, 'f16'], nor: [facing(N, pos, prim.getIndices().getArray()), 3, 'i8'], uv: [uv, 2, 'f16'], j: [Uint8Array.from(j), 4, 'u8'], w: [W, 4, 'u8'], idx: [Uint32Array.from(prim.getIndices().getArray()), 3, n > 65535 ? 'u32' : 'u16'] } }
 }
-// a picture (or map) with everything outside its pieces painted like the nearest piece, so that a straightened seam shows no foreign colour
-function padded(data, w, h, c, A, reach = 14) {
+// a picture (or map) with everything outside its pieces painted like the nearest piece, so that a straightened seam shows no foreign colour.
+// All the way: at a seam the card may take a very coarse version of the picture, and a white background shows there as white specks.
+function padded(data, w, h, c, A, reach = 1e4) {
   const on = new Uint8Array(w * h), uv = A.uv[0], I = A.idx[0]
   for (let t = 0; t < I.length; t += 3) {
     const p = [0, 1, 2].map((k) => { const u = uv[I[t + k] * 2], v = uv[I[t + k] * 2 + 1]; return [(u - Math.floor(u)) * w - 0.5, (v - Math.floor(v)) * h - 0.5] }), [a, b, d] = p, D = (b[1] - d[1]) * (a[0] - d[0]) + (d[0] - b[0]) * (a[1] - d[1])
@@ -53,14 +54,14 @@ function padded(data, w, h, c, A, reach = 14) {
   return data
 }
 async function paddedPicture(file, size, A, quality) {
-  const { data, info } = await sharp(file).resize(size, size, { fit: 'fill' }).removeAlpha().raw().toBuffer({ resolveWithObject: true })
-  return sharp(padded(data, info.width, info.height, 3, A), { raw: { width: info.width, height: info.height, channels: 3 } }).webp({ quality, effort: 6 }).toBuffer()
+  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true }), s = sharp(padded(data, info.width, info.height, 3, A), { raw: { width: info.width, height: info.height, channels: 3 } })
+  return (size ? s.resize(size, size, { fit: 'fill' }) : s).webp({ quality, effort: 6 }).toBuffer()
 }
-// a corner without a direction turns into a black block on the screen: it takes that of its triangles, or up
+// a corner without a direction, or facing away from its own triangles, turns into a black block with a glow: it takes theirs, or up
 function facing(nor, pos, idx) {
   const n = pos.length / 3, sum = new Float32Array(pos.length); let bad = 0
   for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], u = [0, 1, 2].map((k) => pos[b + k] - pos[a + k]), v = [0, 1, 2].map((k) => pos[c + k] - pos[a + k]), f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const o of [a, b, c]) for (let k = 0; k < 3; k++) sum[o + k] += f[k] }
-  for (let i = 0; i < n; i++) { const o = i * 3; if (Math.hypot(nor[o], nor[o + 1], nor[o + 2]) > 60) continue; bad++; const l = Math.hypot(sum[o], sum[o + 1], sum[o + 2]); for (let k = 0; k < 3; k++) nor[o + k] = l > 1e-12 ? Math.round(sum[o + k] / l * 127) : k === 1 ? 127 : 0 }
+  for (let i = 0; i < n; i++) { const o = i * 3; const l = Math.hypot(sum[o], sum[o + 1], sum[o + 2]), with_ = (nor[o] * sum[o] + nor[o + 1] * sum[o + 1] + nor[o + 2] * sum[o + 2]) / (l * 127 || 1); if (Math.hypot(nor[o], nor[o + 1], nor[o + 2]) > 60 && with_ > -0.1) continue; bad++; for (let k = 0; k < 3; k++) nor[o + k] = l > 1e-12 ? Math.round(sum[o + k] / l * 127) : k === 1 ? 127 : 0 }
   if (bad) console.log('      corners without a direction:', bad)
   return nor
 }
@@ -77,6 +78,14 @@ const idMap = async (file, wide) => { // one byte a texel, the commonest of the 
   const { data, info } = await sharp(file).extractChannel(0).raw().toBuffer({ resolveWithObject: true }), k = info.width / wide, high = info.height / k, out = new Uint8Array(wide * high)
   for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) { const c = new Map(); let best = 0, m = 0; for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) { const v = data[(y * k + j) * info.width + x * k + i], q = (c.get(v) || 0) + 1; c.set(v, q); if (q > m) { m = q; best = v } } out[y * wide + x] = best }
   return out
+}
+
+// 06: the light shirt in the picture is a little wider than its part of the map, and its rim became a white line along the coat
+async function mended(id, I, wide, tex) {
+  if (id !== '06') return I
+  const high = I.length / wide, L = await sharp(tex).resize(wide, high, { fit: 'fill' }).greyscale().raw().toBuffer(), at = I.slice(), r = Math.round(wide / 60)
+  for (let y = 0; y < high; y++) for (let x = r; x < wide - r; x++) { const i = y * wide + x; if (at[i] !== 60 || L[i] < 92) continue; for (let d = -r; d <= r; d++) if (at[i + d] === 80) { I[i] = 80; break } }
+  return I
 }
 
 if (what.includes('clips')) {
@@ -123,7 +132,7 @@ for (const id of ids) {
     const pos = take(Float32Array, n * 3), nor = take(Float32Array, n * 3), uv = take(Float32Array, n * 2), j = take(Uint8Array, n * 4), w = take(Float32Array, n * 4), idx = take(Uint32Array, t * 3), W = new Uint8Array(n * 4)
     for (let i = 0; i < n; i++) { let left = 255; for (let k = 1; k < 4; k++) left -= W[i * 4 + k] = Math.round(w[i * 4 + k] * 255); W[i * 4] = left }
     const simple = SIMPLE.includes(id), b = await body(simple ? path.join(SRC2, `rig/nv${id}.glb`) : path.join(SRC, `game0/nv${id}.glb`)), look = simple ? JSON.parse(fs.readFileSync(path.join(SRC2, `paint/nv${id}.json`))) : json(`looks/nv${id}.json`)
-    put(`${id}-far.nvp`, pack({ id, look, bones: b.bones, idSize: 512 }, { pos: [pos, 3, 'f16'], nor: [facing(Int8Array.from(nor, (v) => Math.round((v || 0) * 127)), pos, idx), 3, 'i8'], uv: [uv, 2, 'f16'], j: [j, 4, 'u8'], w: [W, 4, 'u8'], idx: [idx, 3, 'u16'], ids: [await idMap(F + '_id.png', 512), 512, 'u8'] }, { map: await sharp(F + '.png').webp({ quality: 76, effort: 6 }).toBuffer() }))
+    put(`${id}-far.nvp`, pack({ id, look, bones: b.bones, idSize: 512 }, { pos: [pos, 3, 'f16'], nor: [facing(Int8Array.from(nor, (v) => Math.round((v || 0) * 127)), pos, idx), 3, 'i8'], uv: [uv, 2, 'f16'], j: [j, 4, 'u8'], w: [W, 4, 'u8'], idx: [idx, 3, 'u16'], ids: [await idMap(F + '_id.png', 512), 512, 'u8'] }, { map: await paddedPicture(F + '.png', null, { uv: [uv], idx: [idx] }, 76) }))
   }
   if (SIMPLE.includes(id)) { // one weight only, close or not
     if (!what.includes('low')) continue
@@ -145,14 +154,14 @@ for (const id of ids) {
     const P = new Float32Array(A.pos[0]); for (let i = 0; i < n; i++) if (P[i * 3 + 1] > neck && Math.abs(P[i * 3]) < 0.16) for (let k = 0; k < 3; k++) P[i * 3 + k] = P[i * 3 + k] * 2.2 - (k === 1 ? neck * 1.2 : 0)
     const [few, err] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(full), P, 3, at, 5, [0.35, 0.35, 0.35, 0.6, 0.6], lock, Math.round(full.length * 0.3 / 3) * 3, 0.02, [])
     A.idx2 = [few, 3, A.idx[2]]; console.log('   ', id, full.length / 3, '->', few.length / 3, 'error', err.toFixed(4))
-    A.ids = [await idMap(T + '_id.png', 1024), 1024, 'u8']
-    const blobs = { map: await sharp(b.tex).resize(1024, 1024, { fit: 'fill' }).webp({ quality: 80, effort: 6 }).toBuffer() }
+    const I = await mended(id, await idMap(T + '_id.png', 1024), 1024, b.tex); A.ids = [padded(I, 1024, I.length / 1024, 1, A), 1024, 'u8']
+    const blobs = { map: await paddedPicture(b.tex, 1024, A, 80) }
     if (look.cyl) { blobs.head = await sharp(T + '_head.jpg').webp({ quality: 78, effort: 6 }).toBuffer(); blobs.headn = await sharp(T + '_headn.jpg').resize(1024, 512).webp({ quality: 82, effort: 6 }).toBuffer() }
     put(`${id}.nvp`, pack(meta, A, blobs))
   }
   if (what.includes('low')) {
     const b = await body(path.join(SRC, `game0/nv${id}.glb`)), meta = { id, look, bones: b.bones, idSize: 512 }, A = b.arrays
-    const I = await idMap(T + '_id.png', 512); A.ids = [padded(I, 512, I.length / 512, 1, A), 512, 'u8']
+    const I = await mended(id, await idMap(T + '_id.png', 512), 512, b.tex); A.ids = [padded(I, 512, I.length / 512, 1, A), 512, 'u8']
     put(`${id}-low.nvp`, pack(meta, A, { map: await paddedPicture(b.tex, 512, A, 78) }))
   }
   if (what.includes('garments') && has(`garments/nv${id}.json`)) {

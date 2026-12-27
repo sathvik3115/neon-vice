@@ -123,7 +123,14 @@ function recolour(w, c) {
 }
 
 // what to put on: a role's own clothes while the look still has them, otherwise what the look says
+// Light trousers over the picture of worn blue jeans: at full strength their fading and stitching look like dirt.
+const light = (c) => { const n = parseInt(c.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255 }
 export function wearOf(look) {
+  const w = worn(look), t = w.tint?.[5]
+  if (!t || typeof t[0] !== 'string' || light(t[0]) < 0.6 || t[1] <= 0.35) return w
+  return { ...w, tint: { ...w.tint, 5: [t[0], 0.35, ...t.slice(2)] } }
+}
+function worn(look) {
   const id = personOf(look), n = /^o[1-6]$/.test(look.outfit || '') ? +look.outfit[1] - 1 : -1, own = roleOf(look), was = own && bornOf(look)
   if (!was) return look.wear || wearFrom(id, look)
   const same = key(was, CLOTHES) === key(look, CLOTHES), w = same && n >= 0 ? ready(id, n) : same ? { cut: {}, over: [], ...own } : wearFrom(id, look)

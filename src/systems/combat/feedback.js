@@ -2,6 +2,7 @@
 // and a short look at the last enemy of a stage going down.
 import * as THREE from 'three'
 import { t } from '../../ui/i18n.js'
+import { WEAPONS } from '../../game/Weapons.js'
 
 const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _hit = {}
 const LOW = 34
@@ -15,12 +16,13 @@ export class Feedback {
     this.sight = el('position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid rgba(255,255,255,.85);border-radius:50%;box-shadow:0 0 3px #000,inset 0 0 3px #000;pointer-events:none;display:none')
     this.word = el('position:fixed;left:50%;top:44%;transform:translateX(-50%);font:700 15px/1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#ffd23e;text-shadow:0 1px 4px #000;pointer-events:none;opacity:0')
     this.skipEl = el('position:fixed;right:28px;bottom:112px;font:600 13px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none;display:none', '')
-    if (root.parentElement?.parentElement === document.body) document.body.insertBefore(this.edge, root.parentElement)
+    this.scope = el('position:fixed;inset:0;pointer-events:none;display:none;background:radial-gradient(circle at 50% 50%,rgba(4,5,9,0) 36vmin,rgba(4,5,9,.75) 37.2vmin,#04050a 38.4vmin)')
+    if (root.parentElement?.parentElement === document.body) { document.body.insertBefore(this.edge, root.parentElement); document.body.insertBefore(this.scope, root.parentElement) }
     document.body.append(this.sight, this.word, this.skipEl)
     this.w = -1; this.beat = 0; this.setT = 0; this.cam = null
     this.off = g.events.on('npcKilled', (e) => this._killed(e))
   }
-  stop() { this.off?.(); for (const e of [this.edge, this.sight, this.word, this.skipEl]) e?.remove(); if (this.cam) this.game.cam.release(0); this.cam = null; this.game.cam.shakeScale = 1 }
+  stop() { this.off?.(); for (const e of [this.edge, this.scope, this.sight, this.word, this.skipEl]) e?.remove(); if (this.cam) this.game.cam.release(0); this.cam = null; this.game.cam.shakeScale = 1 }
 
   update(dt) {
     const g = this.game, a = g.player
@@ -37,6 +39,9 @@ export class Feedback {
     if (w !== this.w) { this.w = w; this.edge.style.opacity = w; this.edge.style.display = w ? '' : 'none' }
     const s = !!a.driveBy && !!a.vehicle && !g.cam.cinematicActive
     if (s !== this.sighted) { this.sighted = s; this.sight.style.display = s ? '' : 'none' }
+    // looking through a scope: a dark ring once the view has narrowed
+    const z = a.alive && a.aiming && !a.vehicle && !g.cam.cinematicActive && !!WEAPONS[g.local?.gun?.hand]?.zoom && g.camera.fov < g.cam.baseFov - 20
+    if (z !== this.scoped) { this.scoped = a.scoped = z; this.scope.style.display = z ? '' : 'none' }
     if (this.cam) this._watch(dt)
   }
 

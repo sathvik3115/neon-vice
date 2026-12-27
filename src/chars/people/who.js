@@ -17,7 +17,7 @@ const ROLES = {
   civilian: ['01 02 03 05 12 13 09 15 r001 r008 r010 r014 r015 r019 r025 r031 r034 r047', '06 07 08 14 17 r003 r011 r013 r032 r035 r045 r065 r075 r080'],
   // uniforms and trades, known by their colours (below)
   swat: ['19 18', '20'], soldier: ['16', '16'], agent: ['13 09', '08'], medic: ['r052 r054', 'r052 r053'], firefighter: ['r051', 'r051'], crew: ['r071 r071 r063', 'r060 r075'], binman: ['r071 r059', 'r039'],
-  shopkeeper: ['r034 r023', 'r035 r045'], waitress: ['r041', 'r026'], barman: ['r029 r041', 'r050'], receptionist: ['r027 r070', 'r032 r045'], chef: ['r028', 'r028'], prisoner: ['r083 r084', 'r083'], mechanic: ['r059 r061', 'r011'], athlete: ['r038 r036 r037 11', 'r043 r018'],
+  shopkeeper: ['r034 r023', 'r035 r045'], waitress: ['r041', 'r026'], barman: ['r029 r041', 'r050'], receptionist: ['r034 r023', 'r032 r045'], chef: ['r028', 'r028'], prisoner: ['r083 r084', 'r083'], mechanic: ['r059 r061', 'r011'], athlete: ['r038 r036 r037 11', 'r043 r018'],
 }
 for (const k in ROLES) ROLES[k] = ROLES[k].map((s) => s.split(' '))
 // Trades are dressed in src/systems/police/uniforms.js, roadworks/crew.js and interiors/people.js, always in the same colours: top and legs

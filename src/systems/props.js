@@ -264,9 +264,16 @@ export default class Props {
       if (guess === null) continue
       const gr = w.ground(d.x, d.z, guess + 1.6, 3.4, _hit)
       if (!gr || gr.normal.y < 0.94 || Math.abs(gr.y - guess) > 1.2) continue
-      const y = gr.y, K = KINDS[d.kind], r = Math.hypot(K.h[0], K.h[2]) * (K.small ? 1 : 0.95) + 0.04
+      const y = gr.y, K = KINDS[d.kind]
+      if (K.wall) { // prop pack: a dumpster slides back until it stands against its wall, or is not there at all
+        const s = Math.sin(d.yaw), c = Math.cos(d.yaw), hit = w.raycast(_v.set(d.x + s * 0.6, y + 0.5, d.z + c * 0.6), _d.set(-s, 0, -c), 3.4, _hit)
+        if (!hit || Math.abs(hit.normal.y) > 0.3 || hit.normal.x * s + hit.normal.z * c < 0.9) continue
+        const back = hit.distance - 0.6 - K.h[2] - 0.1
+        d.x -= s * back; d.z -= c * back
+      }
+      const r = Math.hypot(K.h[0], K.h[2]) * (K.small ? 1 : 0.95) + 0.04
       let ok = true
-      if (!d.up) for (let i = 0; i < 4 && ok; i++) { const a = d.yaw + 0.785 + i * 1.571; _d.set(Math.sin(a), 0, Math.cos(a)); if (w.raycast(_v.set(d.x, y + Math.min(0.5, K.h[1]) + 0.05, d.z), _d, r, _hit)) ok = false; else if (!K.small) { const h = w.ground(d.x + _d.x * r * 0.8, d.z + _d.z * r * 0.8, y + 0.4, 1, _hit); if (!h || Math.abs(h.y - y) > 0.05) ok = false } }
+      if (!d.up) for (let i = 0; i < 4 && ok; i++) { const a = K.wall ? d.yaw + (i > 1 ? Math.PI : 0) + (i & 1 ? 1 : -1) * Math.atan2(K.h[0], K.h[2]) : d.yaw + 0.785 + i * 1.571; _d.set(Math.sin(a), 0, Math.cos(a)); if (w.raycast(_v.set(d.x, y + Math.min(0.5, K.h[1]) + 0.05, d.z), _d, r, _hit)) ok = false; else if (!K.small) { const h = w.ground(d.x + _d.x * r * 0.8, d.z + _d.z * r * 0.8, y + 0.4, 1, _hit); if (!h || Math.abs(h.y - y) > 0.05) ok = false } }
       // a thing on top of another needs the one below
       else if (d.up < 0.8 && K.id !== 'bottle') { ok = false; for (const o of this._within(d.x, y + 0.2, d.z, 0.7)) if (Math.hypot(o.body.x - d.x, o.body.z - d.z) < 0.5) ok = true }
       if (ok) this._define(q.e, id, { kind: d.kind, x: d.x, y: y + d.up + this._lift(d.kind), z: d.z, yaw: d.yaw, tint: d.tint })

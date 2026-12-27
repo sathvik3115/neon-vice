@@ -20,6 +20,7 @@ const TABLE = {
 }
 const FRUIT = [0xff9a2e, 0xe23b2e, 0x8ccf3c, 0xffd23f], CANS = [0xe23b2e, 0x2f7fd6, 0x37b26a, 0xffc23d]
 export const MAX = 60
+const DUMPSTER = { downtown: 0.6, havana: 0.55, docks: 0.5, strip: 0.5, beach: 0.45, airport: 0.4, suburb: 0.3 } // how often rubbish has one
 
 // [{ kind, x, z, yaw, up (above the ground), tint }]
 // a generator: it stops every so many places, so that the planning can be spread over frames
@@ -49,6 +50,7 @@ export function* scatter(grid, chunk) {
     } else if (it.type === 'cafe' && r() < 0.55) { const [x, z] = at(0.1, 0.22); add('bottle', x, z, 0, 0.825) } else if (it.type === 'busstop' && r() < 0.5) { const [x, z] = at(-1.9, 0.9); litter(x, z, 1, 0.6) } else if (it.type === 'towel' && r() < 0.08) { const [x, z] = at(1.6, 0.8); add('ball', x, z) }
   }
 
+  const late = []
   const N = CHUNK / 2 - 2, order = []
   for (let i = 0; i < N * N; i++) order.push(i)
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t }
@@ -100,10 +102,20 @@ export function* scatter(grid, chunk) {
         const n = 2 + Math.floor(r() * 3)
         for (let i = 0; i < n; i++) add('sack', wx + sx * (i - n / 2) * 0.56 + (r() - 0.5) * 0.12, wz + sz * (i - n / 2) * 0.56 + (r() - 0.5) * 0.12)
         litter(wx - shut.x * 0.7, wz - shut.z * 0.7, 2 + Math.floor(r() * 3), 0.9)
+        // rubbish by a back wall has its dumpster beside it. No dice are thrown for it and it comes last, so that all else stays where it was
+        const h = Math.abs(Math.sin(wx * 12.9898 + wz * 78.233) * 43758.5453) % 1, side = h * 8 % 1 < 0.5 ? 1 : -1
+        if (h < (DUMPSTER[where] || 0)) for (const s of [side, -side]) {
+          const px = wx + sx * 2.1 * s, pz = wz + sz * 2.1 * s
+          if (isShut(grid.baseAt(px, pz)) || !isShut(grid.baseAt(px + shut.x * 2.2, pz + shut.z * 2.2)) || isShut(grid.baseAt(px - shut.x * 2, pz - shut.z * 2)) || isRoad(grid.baseAt(px, pz))) continue
+          if (chunk.solids.some((q) => (q.x - px) ** 2 + (q.z - pz) ** 2 < (1.3 + q.r) ** 2) || out.some((q) => (q.x - px) ** 2 + (q.z - pz) ** 2 < 2) || late.some((q) => (q.x - px) ** 2 + (q.z - pz) ** 2 < 400)) continue
+          late.push({ kind: 'dumpster', x: px, z: pz, yaw, up: 0, tint: 0xffffff }); break
+        }
       }
     } else if (k === G.tarmac && shut.n === 0 && grid.pull(x, z, 3, isShut).n > 0.03) {
       if (r() < 0.2 && want('works', x, z, 2)) add('trolley', x, z)
     }
   }
+  // a thing that came to lie on its place later on goes before it
+  for (const l of late) if (!out.some((q) => (q.x - l.x) ** 2 + (q.z - l.z) ** 2 < 1.7)) out.push(l)
   return out
 }
