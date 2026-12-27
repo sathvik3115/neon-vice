@@ -26,6 +26,8 @@ const _wy = [0, 0, 0, 0], _m = new THREE.Matrix4()
 const _q = new THREE.Quaternion(), _iq = new THREE.Quaternion()
 const _hit = {}
 const MOVES = { bike: Bike, boat: Boat, heli: Heli }
+// what flies: helicopters and aeroplanes
+const AIR = { heli: 1, plane: 1 }
 const _ray = new THREE.Raycaster(), _seen = []
 const shown = (o, not) => { if (!o.visible || o === not) return; if (o.isMesh && !o.isInstancedMesh) _seen.push(o); for (const c of o.children) shown(c, not) }
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
@@ -245,7 +247,7 @@ export class Vehicle {
   // fuel, heat and gear on the machine that simulates
   _engine(dt) {
     const t = this.throttle, def = this.def
-    if (this.driver?.isPlayer || this.kind === 'heli') {
+    if (this.driver?.isPlayer || AIR[this.kind]) {
       const was = this.fuel
       // a tank lasts about nine minutes of full throttle, heavy vehicles have larger ones
       if (!this.hotwire && was > 0) this.fuel = Math.max(0, was - dt * (0.00018 + t * 0.0018) * (def.kind === 'heli' ? 1.2 : def.accel > 9 ? 1.35 : 1))
@@ -253,7 +255,7 @@ export class Vehicle {
     }
     this.dmg.engine(dt, t)
     Engine.heat(this, dt)
-    if (this.kind === 'boat' || this.kind === 'heli') this.gear = null
+    if (this.kind === 'boat' || AIR[this.kind]) this.gear = null
   }
 
   // height of the drivable ground under a point: real geometry where it is loaded, the road graph and map grid elsewhere
@@ -290,7 +292,7 @@ export class Vehicle {
 
   // what the driver wants, once a frame; ctl = { throttle -1..1, steer -1..1 (left positive), handbrake }. The physics does the rest.
   simulate(dt, ctl) {
-    if (this.kind === 'boat' || this.kind === 'heli') { this.move.simulate(this, dt, ctl); this._engine(dt); return }
+    if (this.kind === 'boat' || AIR[this.kind]) { this.move.simulate(this, dt, ctl); this._engine(dt); return }
     const c = this.motion.car
     c.ctl = ctl; c.dead = this.wrecked; c.wet = this.game.weather?.wetness ?? 0; c.act = this.dmg.drive
     c.power = this.engineOn(ctl)
@@ -377,7 +379,7 @@ export class Vehicle {
     const n0 = a0 * big * (was > 0 ? 0.93 : 1), f0 = b0 * big * (was > 1 ? 0.95 : 1)
     const lod = this.driver === this.game.player ? 0 : Math.max(this.most ?? 1, z2 < n0 * n0 ? 0 : z2 < f0 * f0 ? 1 : 2)
     if (lod !== this._lod && setCarLod(this.vis, lod)) this._lod = lod
-    this.vis.visible = d2 < (this.kind === 'heli' ? 420 * 420 : 260 * 260)
+    this.vis.visible = d2 < (AIR[this.kind] || this.def.length > 24 ? 420 * 420 : 260 * 260)
     // far away and not seen closely: wheels, springs and doors move every fourth frame
     this._late = (this._late || 0) + dt
     if (lod === 2 && !HOVER[this.kind] && (this._turn = (this._turn ?? Math.random() * 4 | 0) + 1) & 3 && this._late < 0.12) return
@@ -431,7 +433,7 @@ export class Vehicle {
     if (this.locked) s.lk = 1
     if (this.hotwire) s.hw = 1
     if (this.alarm > 0) s.al = Math.ceil(this.alarm)
-    if (this.rotor) s.ro = r2(this.rotor)
+    if (this.rotor || this.pw) s.ro = r2(this.rotor || this.pw)
     if (this.throttle && !this.ai) s.th = r2(this.throttle)
     return s
   }
@@ -661,7 +663,7 @@ export class Vehicles {
     const g = this.game, players = g.playerList()
     for (let i = this.list.length - 1; i >= 0; i--) {
       const v = this.list[i]
-      if (v.mission || v.ai || v.owner || v.occupants.some(Boolean)) continue
+      if (v.mission || v.keep || v.ai || v.owner || v.occupants.some(Boolean)) continue
       let far = true
       for (const p of players) if (Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z) < 190) { far = false; break }
       if (far) { g.net?.sendVehicleRemove(v); this.remove(v) }
@@ -703,7 +705,8 @@ export class Vehicles {
       m.after(a, dt)
       v._moved(dt)
       // nobody at the wheel and nothing left to do: it rests until it is touched
-      if (v.driver?.isPlayer || v.controller || v.hold || !m.car) continue
+      // (a machine at work, v.rotor or v.pw above 0, stays awake: its arms move and others have to be told)
+      if (v.driver?.isPlayer || v.controller || v.hold || !m.car || v.rotor > 0 || v.pw > 0) continue
       if (m.car.rest(dt)) { v.active = false; v.vel.set(0, 0, 0); v.speed = 0; v.slip = 0; m.car.throttle = v.throttle = 0; v.brake = false; m._write(); if (v.owner === me && !g.isHost) v.release = true }
     }
     this._detail()
@@ -735,11 +738,11 @@ export class Vehicles {
         if (gr) { v.motion.put(v.pos.x, gr.y, v.pos.z, v.yaw); v.settled = true; v.active = true; v.onWorld = true }
       }
     }
-    const heli = v.kind === 'heli'
+    const air = AIR[v.kind]
     // held on a starting grid: the engine may roar, the car stays
-    if (v.hold) { v.simulate(dt, heli ? IDLE : HELD); v.throttle = Math.abs(g.carControl.throttle) } else if (v.driver && v.driver === g.player) { v.active = true; v.simulate(dt, heli ? this._stick(g) : g.carControl) } else if (v.controller) { v.active = true; v.idle = 0; v.simulate(dt, v.controller.control(v, dt)) } else if (v.active) {
+    if (v.hold) { v.simulate(dt, air ? IDLE : HELD); v.throttle = Math.abs(g.carControl.throttle) } else if (v.driver && v.driver === g.player) { v.active = true; v.simulate(dt, air ? this._stick(g) : g.carControl) } else if (v.controller) { v.active = true; v.idle = 0; v.simulate(dt, v.controller.control(v, dt)) } else if (v.active) {
       v.simulate(dt, IDLE)
-      if (heli && v.vel.lengthSq() < 0.05 && v.grounded && !v.dmg.fire && !(v.rotor > 0) && (v.idle += dt) > 1) { v.active = false; v.vel.set(0, 0, 0); if (v.owner === me && !g.isHost) v.release = true }
+      if (air && v.vel.lengthSq() < 0.05 && v.grounded && !v.dmg.fire && !(v.rotor > 0) && !(v.pw > 0) && (v.idle += dt) > 1) { v.active = false; v.vel.set(0, 0, 0); if (v.owner === me && !g.isHost) v.release = true }
     } else if (v.dmg.fire || v.dmg.spark > 0) v.dmg.engine(dt, 0)
   }
 
@@ -782,7 +785,7 @@ export class Vehicles {
     s.throttle = c.throttle; s.steer = c.steer
     s.up = c.handbrake ? 1 : 0
     s.down = d.has('crouch') || g.input._snap?.crouch ? 1 : 0
-    if (g.input.touch?.active && c.throttle < -0.6 && g.player.vehicle.speed < 3) { s.down = 1; s.throttle = 0 }
+    if (g.input.touch?.active && g.player.vehicle.kind === 'heli' && c.throttle < -0.6 && g.player.vehicle.speed < 3) { s.down = 1; s.throttle = 0 }
     return s
   }
 

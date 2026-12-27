@@ -28,7 +28,7 @@ export function springs(v, W, full) {
   const f = full ? clamp((two ? W[0].c : (W[0].c + W[1].c) / 2) - sag, -0.12, 0.12) : 0, r = full ? clamp((two ? W[1].c : (W[2].c + W[3].c) / 2) - sag, -0.12, 0.12) : 0
   if (n.slider && n.slider.parent === n.fork && n.swing && w.r) {
     n.slider.position.y += (f / k / Math.cos(v.def.rake || 0.4) - n.slider.position.y) * 0.6
-    const to = -r / k / Math.max(0.2, Math.abs(w.r.position.z))
+    const to = r / k / Math.max(0.2, Math.abs(w.r.position.z))
     n.swing.rotation.x += (to - n.swing.rotation.x) * 0.6
     return
   }

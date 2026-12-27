@@ -1,6 +1,6 @@
 // Between a vehicle of the game and its body in the physics. `v.pos`, `v.quat`, `v.vel`, `v.yaw` and `v.yawRate` are what
 // everybody reads and may write; whatever somebody wrote since the last frame is given to the body before it moves.
-//   full   a real body on its wheels            own    boats and helicopters: forces of their own, contacts of the solver
+//   full   a real body on its wheels            own    boats and what flies: forces of their own, contacts of the solver
 //   rail   led along the road graph, pushes but is not pushed until something touches it
 //   echo   worked out on another machine        sleep  stands still, solid             off  too far away to matter
 import * as THREE from 'three'
@@ -9,19 +9,20 @@ import { Body } from '../../physics/body.js'
 import { specOf } from '../../physics/specs.js'
 
 const NEAR = 95, _s = {}, _p = { x: 0, y: 0, z: 0 }, _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0)
+const OWN = { boat: 1, heli: 1, plane: 1 }
 const MAT = { bike: 'metal', boat: 'plastic' }
 
 export class Motion {
   constructor(v) {
     this.v = v; this.game = v.game; this.mode = 'off'
-    const d = v.def, wheels = v.kind !== 'boat' && v.kind !== 'heli'
+    const d = v.def, wheels = !OWN[v.kind]
     this.car = wheels ? new Car(specOf(d), MAT[v.kind] || 'sheet') : null
     if (this.car) { this.rb = this.car.body; this.cy = this.car.spec.com; this.cz = this.car.spec.comZ; this.car.solver = v.game.physics.solver } else {
       // a row of balls along the keel or the skids
       const r = d.radius, h = (v.kind === 'boat' ? d.waterline * 0.7 : 0.75) + r, balls = [], bars = []
       this.cy = Math.max(h, d.height * 0.4); this.cz = 0
       d.balls.forEach((z, i) => { balls.push(0, h - this.cy, z, r); if (i) bars.push(i - 1, i) })
-      this.rb = new Body({ h: [d.bodyWidth / 2, d.height * 0.42, v.kind === 'heli' ? 2.4 : d.length / 2], off: [0, d.height * 0.5 - this.cy, 0], mass: d.mass, mat: MAT[v.kind] || 'sheet', friction: 0.3, bounce: 0.15, hull: { balls, bars } })
+      this.rb = new Body({ h: [d.bodyWidth / 2, d.height * 0.42, v.kind === 'heli' ? 2.4 : v.kind === 'plane' ? d.length * 0.45 : d.length / 2], off: [0, d.height * 0.5 - this.cy, 0], mass: d.mass, mat: MAT[v.kind] || 'sheet', friction: 0.3, bounce: 0.15, hull: { balls, bars } })
     }
     this.rb.car = v
     this.im = this.rb.im

@@ -14,6 +14,7 @@ const CLASS = {
   muscle:  { com: 0.5, hz: 1.5, damp: 0.36, bar: 0.6, drive: 'rear', gears: 5, red: 6200, shift: 0.22, peak: 0.13, fall: 0.2, help: 0.3, front: 0.52, rear: 1.2 },
   sport:   { com: 0.45, hz: 1.75, damp: 0.42, bar: 0.7, drive: 'rear', gears: 6, red: 7600, shift: 0.14, peak: 0.12, fall: 0.17, help: 0.5, front: 0.46, rear: 1.12 },
   hyper:   { com: 0.41, hz: 1.8, damp: 0.46, bar: 0.8, drive: 'all', gears: 6, red: 8400, shift: 0.08, peak: 0.115, fall: 0.18, help: 0.6, front: 0.43 },
+  race:    { com: 0.36, hz: 2.1, damp: 0.5, bar: 1, drive: 'rear', gears: 6, red: 9500, shift: 0.05, peak: 0.11, fall: 0.17, help: 0.55, front: 0.44, rear: 1.14, grip: 1.12 },
   classic: { com: 0.6, hz: 1.2, damp: 0.26, bar: 0.35, drive: 'rear', gears: 4, red: 4800, shift: 0.42, peak: 0.16, fall: 0.2, help: 0.55, front: 0.54, abs: false },
   service: { com: 0.6, hz: 1.35, damp: 0.38, bar: 0.6, drive: 'rear', gears: 5, red: 5200, shift: 0.3, peak: 0.145, fall: 0.17, help: 0.8, front: 0.53 },
   truck:   { com: 1.12, hz: 1.35, damp: 0.42, bar: 1.1, drive: 'rear', gears: 6, red: 2700, shift: 0.45, peak: 0.17, fall: 0.18, help: 0.9, front: 0.42, grip: 0.8 },
@@ -58,12 +59,12 @@ function make(d) {
   // springs by the load of each corner
   const om = C.hz * Math.PI * 2
   s.sag = GRAVITY / (om * om)
-  s.droop = Math.min(0.16, s.sag * 1.15); s.bump = d.heavy ? 0.13 : bike ? 0.12 : kind === 'suv' ? 0.14 : kind === 'sport' || kind === 'hyper' ? 0.07 : 0.1
+  s.droop = Math.min(0.16, s.sag * 1.15); s.bump = d.heavy ? 0.13 : bike ? 0.12 : kind === 'suv' ? 0.14 : kind === 'sport' || kind === 'hyper' || kind === 'race' ? 0.07 : 0.1
   s.load = s.feet.map((f) => { const front = f[2] > z0, share = front ? C.front : 1 - C.front; return m * GRAVITY * share / (bike ? 1 : 2) })
   s.k = s.load.map(l => l / s.sag); s.c = s.load.map(l => 2 * C.damp * om * l / GRAVITY); s.bar = s.k.map(k => k * C.bar)
 
   s.mu = (0.72 + 0.5 * (d.grip || 0.75)) * (C.grip || 1)
-  s.down = kind === 'hyper' ? 0.9 : kind === 'sport' ? 0.45 : 0       // newton per (m/s)2 of downforce
+  s.down = kind === 'race' ? 2.2 : kind === 'hyper' ? 0.9 : kind === 'sport' ? 0.45 : 0       // newton per (m/s)2 of downforce
 
   // gearbox: speed at the red line in each gear, first to last in even steps
   const n = s.gears = C.gears, v1 = d.topSpeed * (n > 5 ? 0.24 : n > 4 ? 0.28 : 0.33), last = d.topSpeed * 1.06

@@ -2,14 +2,17 @@
 import { intel } from '../cars/shot.mjs'
 import { ok, failed, URL0, OUT } from './play.mjs'
 const b = await intel(), logs = []
-const open = async (tag) => { const p = await (await b.newContext()).newPage(); await p.setViewportSize({ width: 640, height: 360 }); await p.addInitScript(() => localStorage.setItem('nv.settings', JSON.stringify({ quality: 'low' }))); p.on('pageerror', e => logs.push(tag + e.message)); await p.goto(URL0, { waitUntil: 'load' }); await p.waitForFunction(() => window.__nv?.ui, null, { timeout: 60000 }); await p.waitForTimeout(2500); return p }
+const open = async (tag) => { const p = await (await b.newContext()).newPage(); await p.setViewportSize({ width: 640, height: 360 }); await p.addInitScript(() => localStorage.setItem('nv.settings', JSON.stringify({ quality: 'low' }))); p.on('pageerror', e => logs.push(tag + e.message)); await p.goto(URL0, { waitUntil: 'load' }); await p.waitForFunction(() => window.__nv?.ui, null, { timeout: 60000, polling: 250 }); await p.waitForTimeout(2500); return p }
 const bail = async (e) => { console.log('FAILED', String(e?.message || e).slice(0, 500), logs.join('\n')); await b.close().catch(() => {}); process.exit(1) }
 process.on('unhandledRejection', bail); process.on('uncaughtException', bail)
 const A = await open('host '), G = await open('guest ')
-await A.evaluate(() => window.__nv.ui.emit('host', { name: 'Hosty' })); await A.waitForFunction(() => window.__nv.net?.lobby.code, null, { timeout: 40000 }); const code = await A.evaluate(() => window.__nv.net.lobby.code)
-await G.evaluate((c) => window.__nv.ui.emit('join', { name: 'Guesty', code: c }), code); await A.waitForFunction(() => window.__nv.net.lobby.players.length === 2, null, { timeout: 40000 })
+// (polling: a page in the background may draw no frames, which is what waitForFunction counts by itself)
+// the menu does nothing before the game has loaded: ask until it does
+const press = async (p, what, o) => { for (let i = 0; i < 60; i++) { await p.evaluate(([w, o]) => window.__nv.ui.emit(w, o), [what, o]); if (await p.evaluate(() => !!window.__nv.net)) return; await p.waitForTimeout(1000) } }
+await press(A, 'host', { name: 'Hosty' }); await A.waitForFunction(() => window.__nv.net?.lobby.code, null, { timeout: 40000, polling: 250 }); const code = await A.evaluate(() => window.__nv.net.lobby.code)
+await press(G, 'join', { name: 'Guesty', code }); await A.waitForFunction(() => window.__nv.net.lobby.players.length === 2, null, { timeout: 40000, polling: 250 })
 await A.evaluate(() => window.__nv.ui.emit('lobbyStart', { mode: 'coop', missionId: 'freeroam' }))
-for (const p of [A, G]) await p.waitForFunction(() => window.__nv.game.state === 'playing', null, { timeout: 120000 })
+for (const p of [A, G]) await p.waitForFunction(() => window.__nv.game.state === 'playing', null, { timeout: 120000, polling: 250 })
 const setup = () => { const g = window.__nv.game; g.debug.god = true; g.wanted.crime = () => {}; const was = g.local._drive.bind(g.local); window.pedals = null; g.local._drive = (dt, i) => { was(dt, i); if (window.pedals) Object.assign(g.carControl, { throttle: 0, steer: 0, handbrake: false }, window.pedals) } }
 await A.evaluate(setup); await G.evaluate(setup); await A.waitForTimeout(2500)
 // a quiet straight: the guest's car, and one of the host's in its way
