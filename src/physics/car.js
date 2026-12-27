@@ -19,6 +19,13 @@ export function lockOf(s, v) { const q = Math.max(4, Math.abs(v)); return Math.m
 
 // the same for whoever only has the definition of a vehicle: a full turn of the wheel at this speed
 export const steerLock = (def, v) => lockOf(specOf(def), v)
+// how far to steer (-1 to 1) for a bend of 1 / k metres at speed v; a motorcycle leans for it instead of turning its wheel
+const LEAN = 0.78
+export function steerFor(def, v, k) {
+  const s = specOf(def)
+  if (!s.bike || Math.abs(v) < 5) return clamp(Math.atan(s.wheelBase * k) / lockOf(s, v), -1, 1)
+  return clamp(k * v * v / Math.min(s.mu * GRAVITY * LEAN, v * v * Math.tan(lockOf(s, v)) / s.wheelBase), -1, 1)
+}
 
 class Wheel {
   constructor(at, i, spec) {
@@ -62,7 +69,7 @@ export class Car {
   // comes off its rails at this speed: the wheels already turn, the right gear is in
   join(v) {
     const s = this.spec
-    this.speed = v; this.gear = v < -0.5 ? -1 : 1; this.shift = 0; this.still = 0; this.hold = 0; this.push = 0
+    this.speed = v; this.gear = v < -0.5 ? -1 : 1; this.shift = 0; this.still = 0; this.hold = 0
     while (this.gear > 0 && this.gear < s.gears && v > s.top[this.gear - 1] * 0.7) this.gear++
     for (const w of this.wheels) { w.spin = v / s.r; if (!w.c) w.c = s.sag }
   }
@@ -326,12 +333,12 @@ export class Car {
     this.lean = Math.asin(clamp(R[3], -1, 1))
     this.nose = this.tail = 1
     if (this.fallen) return 0
-    const q = Math.max(3, Math.abs(vf)), low = clamp((Math.abs(vf) - 2.5) / 4, 0, 1), most = s.mu * GRAVITY * (0.78 - 0.25 * this.wet)
+    const q = Math.max(3, Math.abs(vf)), low = clamp((Math.abs(vf) - 2.5) / 4, 0, 1), most = s.mu * GRAVITY * (LEAN - 0.25 * this.wet)
     const ay = steer * Math.min(most, q * q * Math.tan(lockOf(s, vf)) / s.wheelBase) * low
     const to = this.ridden || Math.abs(vf) > 1.5 ? -Math.atan(ay / GRAVITY) : -0.2
     const wf = V[3] * fx + V[4] * fy + V[5] * fz, grip = this.on ? 1 : 0.35
     this.leanTo += clamp(to - this.leanTo, -3.2 * h, 3.2 * h)
-    const f = ((this.leanTo - this.lean) * 62 - wf * 14) * h * grip
+    const f = ((this.leanTo - this.lean) * (low ? 95 : 190) - wf * (low ? 19 : 24) - (Math.abs(this.lean) > 0.92 ? (this.lean - Math.sign(this.lean) * 0.92) * 260 : 0)) * h * grip
     V[3] += fx * f; V[4] += fy * f; V[5] += fz * f
     // two wheels in line follow each other: the nose comes round with the lean and swings back into the way it goes
     const tl = Math.tan(clamp(-this.lean, -1.1, 1.1)) * GRAVITY / q * low * (vf < 0 ? -1 : 1), yr = V[3] * R[1] + V[4] * R[4] + V[5] * R[7]
@@ -378,7 +385,7 @@ export class Car {
   // may it rest? Nobody at the wheel, no speed left, held up by something
   rest(h) {
     const V = this.body.V, e = V[0] * V[0] + V[1] * V[1] + V[2] * V[2] + (V[3] * V[3] + V[4] * V[4] + V[5] * V[5]) * 0.6
-    this.still = e < 0.012 && (this.on >= 2 || this.body.touch > 0) ? this.still + h : 0
+    this.still = e < 0.012 && !(this.push > 0) && (this.on >= 2 || this.body.touch > 0) ? this.still + h : 0
     return this.still > 0.7
   }
 }

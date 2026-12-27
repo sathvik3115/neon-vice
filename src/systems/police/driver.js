@@ -2,7 +2,8 @@
 // Used by police cars, vans, trucks, ambulances and fire engines. `v.ai` points here, so traffic treats the car as one
 // of its own kind: the fields under "what traffic looks at" are read by src/systems/traffic/Agent.js.
 import * as THREE from 'three'
-import { steerLock } from '../../physics/car.js'
+import { steerFor, steerLock } from '../../physics/car.js'
+import { specOf } from '../../physics/specs.js'
 import { MASK } from '../../world/Nav.js'
 
 const NEAR = 105, FAR = 135
@@ -234,10 +235,10 @@ export class RoadDriver {
     let tx, tz, want
     if (this.mode === 'route') {
       this._project()
-      const left = this.end - this.s, quick = clamp((sp - 9) / 8, 0, 1), look = clamp(5 + sp * 0.5, 6, 18) * quick + (3 + Math.max(0, sp) * 0.42 + v.def.wheelBase * 0.25) * (1 - quick)
+      const left = this.end - this.s, quick = clamp((sp - 9) / 8, 0, 1), bike = v.kind === 'bike' && !v.def.quad, look = bike ? clamp(5 + sp * 0.75, 6, 26) : clamp(5 + sp * 0.5, 6, 18) * quick + (3 + Math.max(0, sp) * 0.42 + v.def.wheelBase * 0.25) * (1 - quick)
       const a = this._at(Math.min(this.end, this.s + look), _o)
       tx = a.x; tz = a.z
-      want = Math.min(this._bendSpeed(8 * v.def.grip * (1 - 0.3 * (this.game.weather?.wetness ?? 0)) + 1.5), Math.sqrt(Math.max(0, left - 1) * 11))
+      want = Math.min(this._bendSpeed(specOf(v.def).mu * 7 * (1 - 0.3 * (this.game.weather?.wetness ?? 0))), Math.sqrt(Math.max(0, left - 1) * 11))
       if (left < 5 || (left < 12 && this.stopped)) { this.arrived = true; want = 0 }
       if (this.off > 25) this.planT = 0
     } else {
@@ -273,8 +274,11 @@ export class RoadDriver {
     if (Math.abs(err) > 0.9) want = Math.min(want, 7.5)
     // the arc that takes the rear axle to that point
     const wb = v.def.wheelBase, rx = tx - v.pos.x + Math.sin(v.yaw) * wb / 2, rz = tz - v.pos.z + Math.cos(v.yaw) * wb / 2, bend = wrap(Math.atan2(rx, rz) - v.yaw)
-    const lock = steerLock(v.def, sp), fast = clamp((sp - 9) / 8, 0, 1)      // at speed the tyres need more than the arc says
-    c.steer = clamp((Math.atan2(2 * wb * Math.sin(clamp(bend, -1.4, 1.4)), Math.hypot(rx, rz)) * 1.05 * (1 - fast) + err * 1.15 * fast) / lock, -1, 1)
+    if (v.kind === 'bike' && !v.def.quad) c.steer = steerFor(v.def, sp, 2 * Math.sin(clamp(bend, -1.4, 1.4)) / Math.max(2, Math.hypot(rx, rz)))
+    else {
+      const lock = steerLock(v.def, sp), fast = clamp((sp - 9) / 8, 0, 1)      // at speed the tyres need more than the arc says
+      c.steer = clamp((Math.atan2(2 * wb * Math.sin(clamp(bend, -1.4, 1.4)), Math.hypot(rx, rz)) * 1.05 * (1 - fast) + err * 1.15 * fast) / lock, -1, 1)
+    }
     c.throttle = clamp((want - sp) * 0.45, -1, 1)
     if (sp > want + 9) c.throttle = -1
     // going nowhere: back off and try another line

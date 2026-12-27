@@ -1,7 +1,7 @@
 // One AI car. Normally it runs on rails: a point moves along its lane and the body follows, front and rear axle on the
 // path, which is cheap, smooth and exact. After a knock it is a normal car with tyres, steered back to its lane.
 import * as THREE from 'three'
-import { steerLock } from '../../physics/car.js'
+import { steerFor, steerLock } from '../../physics/car.js'
 import { addDriver, angry, flee, getOut, goBack } from './drivers.js'
 
 // metres from a player within which cars run on their own wheels
@@ -452,10 +452,10 @@ export class Agent {
   // pedals and wheel for the plan
   _pedals(c) {
     const v = this.v, d = v.def, sp = v.speed, a = this.a
-    const reach = clamp(2.6 + Math.abs(sp) * 0.55, 3.4, 16) + (this.big ? d.wheelBase * 0.35 : 0), w = d.wheelBase / 2
+    const reach = clamp(2.6 + Math.abs(sp) * 0.55, 3.4, 16) * (v.kind === 'bike' ? 1.4 : 1) + (this.big ? d.wheelBase * 0.35 : 0), w = d.wheelBase / 2
     const p = this.at(reach, _a), x = p.x - Math.cos(p.yaw) * this.off, z = p.z + Math.sin(p.yaw) * this.off
     const dx = x - v.pos.x + Math.sin(v.yaw) * w, dz = z - v.pos.z + Math.cos(v.yaw) * w, err = wrap(Math.atan2(dx, dz) - v.yaw)
-    c.steer = clamp(Math.atan2(2 * d.wheelBase * Math.sin(err), Math.hypot(dx, dz)) / steerLock(d, sp), -1, 1)
+    c.steer = steerFor(d, sp, 2 * Math.sin(err) / Math.max(1.5, Math.hypot(dx, dz)))
     if (this.back > 0) { c.steer = 0; c.throttle = clamp((-1.7 - sp) * 0.5, -0.6, sp < -0.2 ? 0.5 : 0); return c }
     if (sp < 0.35 && a <= 0.15) c.handbrake = true
     else if (a < -0.35) { if (sp < 0.8) c.handbrake = true; else c.throttle = -clamp((-a - 0.2) / (11 * (d.stop || 1)), 0.03, 1) } else if (a > 0) c.throttle = clamp((a + 0.2) / Math.max(0.6, d.accel * (1 - Math.min(0.95, Math.pow(Math.max(0, sp) / d.topSpeed, 1.6)))), 0.06, 1)

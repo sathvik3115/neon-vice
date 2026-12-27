@@ -2,12 +2,36 @@
 //   node tools/physics/drivers.mjs [track ...]      each kind of car alone on each course: time, how far off its line, bumps
 import { readFileSync } from 'node:fs'
 import { Roads } from '../../src/world/Roads.js'
+import { RoadDriver } from '../../src/systems/police/driver.js'
 import { Racer } from '../../src/systems/races/racer.js'
 import { TRACKS, build, runway } from '../../src/systems/races/tracks.js'
 import { Lab, defOf, pos, yawOf, f, upright } from './lab.mjs'
 
 const roads = new Roads(JSON.parse(readFileSync(new URL('../../public/world/roads.json', import.meta.url))))
 const quiet = { x: 0, y: 0, z: 0 }
+// a service driver through a string of places, as in the side jobs
+export function errand(id, stops, top = 24, { log = false, most = 600 } = {}) {
+  const at = (x, z) => { const n = roads.nearestLane(x, z, null, null, 120), l = roads.lanes[n.lane.id ?? n.lane]; return roads.pointAt(n.lane, Math.max(3, Math.min(n.lane.length - 3, n.s)), {}) }
+  const a = at(...stops[0]), L = new Lab().floor(-3000, -3000, 3000, 3000), c = L.car(id, a.x, 0, a.z, a.yaw), d = defOf(id); c.ridden = d.kind === 'bike'
+  const V = (x, y, z) => ({ x, y, z, set() {}, length() { return Math.hypot(this.x, this.z) } })
+  const v = { def: d, pos: V(a.x, 0, a.z), vel: V(0, 0, 0), quat: { setFromEuler() {}, setFromAxisAngle() {} }, yaw: a.yaw, speed: 0, radius: d.width * 0.46, halfLen: d.length / 2, kind: d.kind, get yawRate() { return c.body.V[4] } }
+  const game = { time: 0, roads, nav: { isOpen: () => true, heightAt: () => 0 }, vehicles: { list: [v] }, npcs: { list: [] }, playerList: () => [{ pos: v.pos }], world: { ready: () => true }, weather: { wetness: 0 }, traffic: { seen: () => true, agents: [] } }
+  const D = new RoadDriver(game, v, top); D.far = false; v.rail = false
+  let way = 0, off = 0, sum = 0, n = 0, where = null, px = a.x, pz = a.z, fell = 0, i = 1, slide = 0; const legs = []
+  L.run(most, () => {
+    game.time = L.time; const s = pos(c); v.pos.x = s.x; v.pos.z = s.z; v.yaw = yawOf(c); v.speed = c.speed; v.vel.x = c.body.V[0]; v.vel.z = c.body.V[2]
+    way += Math.hypot(s.x - px, s.z - pz); px = s.x; pz = s.z
+    const g = at(...stops[i]), q = Math.hypot(g.x - s.x, g.z - s.z)
+    if (q < 6) D.halt(); else if (q < 34) D.direct(g.x, g.z, Math.max(3.5, q * 0.45)); else D.go(g.x, g.z)
+    D.nearT = 9; D.update(1 / 60); c.ctl = D.control(v, 1 / 60)
+    if (D.mode === 'route' && D.pts) { n++; sum += D.off; if (D.off > off) { off = D.off; where = [f(s.x, 0), f(s.z, 0), f(c.speed, 0)] } }
+    slide = Math.max(slide, Math.abs(c.beta)); if (upright(c) < 0.4) fell++
+    if (log && Math.round(L.time * 60) % 60 === 0) console.log(f(L.time, 0), D.mode, 'left', f(q, 0), 'v', f(c.speed, 1), 'off', f(D.off, 1), 'steer', f(c.ctl.steer), 'gas', f(c.ctl.throttle), 'lean', f(c.lean, 2), 'b', f(c.beta, 2))
+    if (q < 6 && Math.abs(c.speed) < 1) { legs.push(f(L.time, 0)); if (++i >= stops.length) return false }
+    return D.jams < 4 && fell < 30
+  })
+  return { id, done: i >= stops.length, legs, km: f(way / 1000, 2), kmh: f(way / L.time * 3.6, 0), off: f(off, 1), at: where, avg: f(sum / n, 2), fell, slide: f(slide / Math.PI * 180, 0), jams: D.jams }
+}
 export function drive(T, id, skill = 1, { most = 900, log = false, traffic = 0 } = {}) {
   build({ roads }, T)
   const way = runway(T), L = new Lab().floor(-3000, -3000, 3000, 3000), p = way.pts[Math.max(1, way.pts.findIndex(q => q.s >= way.zero))], q = way.pts[Math.max(2, way.pts.findIndex(q => q.s >= way.zero) + 1)]
@@ -34,5 +58,5 @@ export function drive(T, id, skill = 1, { most = 900, log = false, traffic = 0 }
 }
 if (import.meta.url === 'file://' + process.argv[1]) {
   const want = process.argv.slice(2).filter(a => a[0] !== '-')
-  for (const T of TRACKS) if (T.kind === 'car' && (!want.length || want.includes(T.id))) for (const id of new Set([T.cars[0], T.cars[T.cars.length - 1]])) console.log(JSON.stringify(drive(T, id, 1, { traffic: process.argv.includes('-t') ? 70 : 0, log: process.argv.includes('-v') })))
+  if (process.argv.includes('-e')) { for (const id of want.length ? want : ['taxi', 'ambulance', 'firetruck', 'police', 'gravelback', 'packhorse', 'bayline', 'razor', 'marrow', 'scooter', 'quad']) console.log(JSON.stringify(errand(id, [[640, 1000], [430, 760], [700, 700], [560, 1335], [640, 1000]], 24, { log: process.argv.includes('-v') }))) } else for (const T of TRACKS) if (T.kind === 'car' && (!want.length || want.includes(T.id))) for (const id of new Set([T.cars[0], T.cars[T.cars.length - 1]])) console.log(JSON.stringify(drive(T, id, 1, { traffic: process.argv.includes('-t') ? 70 : 0, log: process.argv.includes('-v') })))
 }

@@ -72,7 +72,7 @@ export function simulate(v, dt, ctl) {
       const h = shore(v, e * s)
       if (h < keel) continue
       const into = v.vel.x * nx * s + v.vel.z * nz * s
-      if (into > 3) contacts.emit({ kind: 'hit', a: v.rb, matB: _hit.surf === 4 ? 'sand' : 'concrete', pos: _p, normal: { x: -nx * s, y: 0, z: -nz * s }, speed: into, impulse: into * def.mass, dvA: into })
+      if (into > 3) contacts.emit({ kind: 'hit', a: v.rb, matB: _hit.surf === 4 ? 'sand' : 'concrete', pos: _p, normal: { x: -nx * s, y: 0, z: -nz * s }, speed: into, impulse: into * def.mass, dvA: into * (_hit.surf === 4 || _hit.surf === 5 ? 0.3 : 0.55) })
       if (into > 0) { v.vel.x -= nx * s * into; v.vel.z -= nz * s * into }
       v.pos.x -= nx * s * dt * clamp((h - keel) * 3, 0.3, 3); v.pos.z -= nz * s * dt * clamp((h - keel) * 3, 0.3, 3)
     }
