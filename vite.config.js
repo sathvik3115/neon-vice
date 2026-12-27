@@ -28,7 +28,7 @@ const warmMirror = () => ({
 
 export default defineConfig({
   plugins: [warmMirror()],
-  server: { port: 3000 },
+  server: { port: 3000, ...(process.env.NO_HMR ? { hmr: false } : {}) },   // NO_HMR=1: files saved by others do not reload a page under test
   define: { __NV_CDN__: JSON.stringify(process.env.NV_CDN ?? cdn) },
   worker: { format: 'es' },
   build: {
