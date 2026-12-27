@@ -6,12 +6,13 @@ import sharp from 'sharp'
 import { parseObj } from './obj.mjs'
 
 export const CACHE = new URL('./.cache/', import.meta.url).pathname
-const ZIPS = { full: 'rr-cars-full-pack.zip', traffic: 'rr-cars-traffic.zip', hyper: 'rr-cars-hypercars.zip' }
+const ZIPS = { full: 'rr-cars-full-pack.zip', traffic: 'rr-cars-traffic.zip', hyper: 'rr-cars-hypercars.zip', wrecked: 'rr-cars-wrecked-pack.zip' }
 
 export function ensureExtracted(pack, files) {
   const dir = CACHE + pack
   fs.mkdirSync(dir, { recursive: true })
   const missing = files.filter(f => !fs.existsSync(path.join(dir, f)))
+  if (missing.length && !ZIPS[pack]) throw new Error(`${pack}: run python3 ${pack}.py first`)
   if (missing.length) execFileSync('unzip', ['-qo', path.join(process.env.CAR_PACKS || path.join(os.homedir(), 'Downloads/assets-rr'), ZIPS[pack]), ...missing, '-d', dir])
 }
 

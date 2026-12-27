@@ -32,7 +32,7 @@ export const STAGES = {
   board: {
     async begin(R, s) { if (s.car !== true) R.v = await R.car(s.car) },
     tick(R, s) {
-      if (s.car === true) return R.crew.some((p) => p.alive && p.vehicle && p.seat === 0 && p.vehicle.kind !== 'boat' && p.vehicle.kind !== 'heli')
+      if (s.car === true) return R.crew.some((p) => p.alive && p.vehicle && p.seat === 0 && p.vehicle.kind !== 'boat' && p.vehicle.kind !== 'heli' && p.vehicle.kind !== 'plane')
       const v = R.v
       if (!R.game.vehicles.byId.has(v.id) || v.wrecked || v.sunk) { R.fail('car'); return false }
       R.at = { ...goal(v.pos, Math.max(2.2, v.halfLen * 0.8)), y: v.kind === 'boat' ? 0.4 : v.pos.y }

@@ -18,7 +18,7 @@ export function aim(v, wx) {
 }
 
 export function heat(v, dt) {
-  const g = v.game, mine = v.driver?.isPlayer && v.kind !== 'boat' && v.kind !== 'heli'
+  const g = v.game, mine = v.driver?.isPlayer && v.kind !== 'boat' && v.kind !== 'heli' && v.kind !== 'plane'
   // a car that stood still was not simulated: it has cooled in the meantime
   const gap = g.time - (v.heatAt ?? g.time)
   v.heatAt = g.time

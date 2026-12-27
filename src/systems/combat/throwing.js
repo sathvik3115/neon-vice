@@ -2,7 +2,7 @@
 // from the same start; the host says where and when it goes off.
 import * as THREE from 'three'
 import { carBetween } from './ballistics.js'
-import { meshOf } from './skins.js'
+import { leverOf, meshOf } from './skins.js'
 import { t } from '../../ui/i18n.js'
 
 const G = 13, FUSE = 2.7, R = Math.random
@@ -48,9 +48,10 @@ export class Grenades {
   }
   fly(m) {
     if (this.list.some(o => o.i === m.i) || this.list.length > 24) return null
-    const o = { i: m.i, kind: m.w, p: new THREE.Vector3(...m.p), v: new THREE.Vector3(...m.v), by: this.game.actorById(m.b), t: 0, mesh: meshOf(m.w === 'molotov' ? 'molotov' : 'grenade'), still: false, done: false }
+    const o = { i: m.i, kind: m.w, p: new THREE.Vector3(...m.p), v: new THREE.Vector3(...m.v), by: this.game.actorById(m.b), t: 0, mesh: meshOf(m.w === 'molotov' ? 'molotov' : 'grenade:bare'), still: false, done: false }
     o.mesh.position.copy(o.p)
     this.game.scene.add(o.mesh)
+    if (m.w !== 'molotov') { o.lever = leverOf('grenade'); if (o.lever) { o.lever.position.copy(o.p); o.lv = new THREE.Vector3(o.v.x * 0.45 + (R() - 0.5) * 2, o.v.y * 0.5 + 2, o.v.z * 0.45 + (R() - 0.5) * 2); this.game.scene.add(o.lever) } }
     this.list.push(o)
     return o
   }
@@ -60,6 +61,7 @@ export class Grenades {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const o = this.list[i]
       o.t += dt
+      if (o.lever) { o.lv.y -= G * dt; o.lever.position.addScaledVector(o.lv, dt); o.lever.rotation.x += dt * 19; o.lever.rotation.y += dt * 11; if (o.t > 0.9) { o.lever.removeFromParent(); o.lever = null } }
       if (o.done) { if (o.t > o.done) this._drop(i); continue }
       const mol = o.kind === 'molotov'
       let left = Math.min(dt, 0.06), hit = 0
@@ -100,7 +102,7 @@ export class Grenades {
 
   // one that will land or lies near somebody (for the minds)
   near(pos, r) { for (const o of this.list) if (!o.done && o.p.distanceToSquared(pos) < r * r && o.t > 0.35) return o; return null }
-  _drop(i) { this.list[i].mesh.removeFromParent(); this.list.splice(i, 1) }
+  _drop(i) { this.list[i].mesh.removeFromParent(); this.list[i].lever?.removeFromParent(); this.list.splice(i, 1) }
   clear() { while (this.list.length) this._drop(0); this.arc?.dispose(); this.arc = null }
 }
 

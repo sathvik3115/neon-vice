@@ -110,7 +110,7 @@ export default class Save {
     if ((this.safeT -= dt) <= 0) {
       this.safeT = 1
       const v = a.vehicle
-      if (a.alive && !g.interiors?.current && !g.local.frozen && (v ? v.grounded && v.kind !== 'boat' && v.kind !== 'heli' : a.grounded && g.local.mover.state !== 'swim')) {
+      if (a.alive && !g.interiors?.current && !g.local.frozen && (v ? v.grounded && v.kind !== 'boat' && v.kind !== 'heli' && v.kind !== 'plane' : a.grounded && g.local.mover.state !== 'swim')) {
         const s = this.safe ||= {}
         s.x = +a.pos.x.toFixed(2); s.y = +a.pos.y.toFixed(2); s.z = +a.pos.z.toFixed(2); s.yaw = +a.yaw.toFixed(3)
       }

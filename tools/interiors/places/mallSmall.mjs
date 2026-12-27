@@ -1,7 +1,8 @@
 // The small arcade: two floors, eight fronts, one flight of stairs at the back and a little fountain in the middle.
 import { Cell, m } from '../kit.mjs'
 import { F } from '../furniture.mjs'
-import { S, bench, fountain, railing, snack, unit } from '../shops.mjs'
+import { bench, fountain, railing, snack, unit } from '../shops.mjs'
+import { P as S, cafeTable } from '../packs/shops_upg.mjs'
 export default () => {
   const c = new Cell('mallSmall', { env: 'hall', ambient: [0.075, 0.072, 0.078], sheet: 1024, density: 9 })
   const U = 4.6, G = 4.3, T = 8.9, L = 20, W = 10.6, C = 5
@@ -22,8 +23,8 @@ export default () => {
   left(4, 0, { sign: ['sign5', 1], band: 0xff8a70, wall: m('plaster', 0xfff0d8), floor: m('checker', 0xffe8d8) }, S.gifts); left(12, 0, { sign: ['sign5', 0], band: 0x2a2c48, wall: m('plaster', 0x6a6090), floor: m('carpet', 0x4a4a6a), neon: 0xff5ab0 }, S.gadgets)
   right(4, 0, { sign: ['sign6', 0], band: 0xffc0d4, wall: m('plaster', 0xf8d6e0) }, S.clothes); right(12, 0, { sign: ['sign6', 1], band: 0x3a6a5a, wall: m('panel', 0xc8a070), floor: m('planks', 0xb08050), neon: null }, S.kiosk)
   left(4, U, { sign: ['sign6', 3], band: 0x38a8bc, open: 0 }, S.shut('flamingo')); right(4, U, { sign: ['sign5', 3], band: 0x4a3080, wall: m('stripes', 0xe8dcf4), floor: m('carpet', 0x8a70b0), neon: 0xff8ac8 }, S.shoes); right(12, U, { sign: ['sign6', 2], band: 0x2a2834, open: 0, neon: 0xf0d080 }, S.shut('deco'))
-  left(12, U, { sign: ['sign5', 2], band: 0xf0b840, wall: m('stripes', 0xffd8b0), floor: m('checker', 0xfff0e0) }, (c, w, d) => { c.at(-1.2, d - 2.7, 0, () => snack(c, { w: 3.8, shop: 'food', sign: ['sign4', 3], col: 0xd87848 })); for (const x of [2.4, -0.2]) { const z = x > 1 ? 3.6 : 1.1; F.roundTable(c, x, z, { r: 0.42 }); for (const s of [-1, 1]) F.steelChair(c, x + s * 0.8, z, -s * Math.PI / 2, { seat: 0x58c0b8 }) } })
-  fountain(c, 0, 8.6, 1.25); for (const s of [-1, 1]) { bench(c, s * 3.4, 8.0, -s * Math.PI / 2, 0xff9a60); F.plant(c, s * 2.4, 5.4, { h: 1.9, pot: 0xffffff }); F.plant(c, s * 2.4, 11.8, { h: 1.9, pot: 0x58c8c0 }) } F.atm(c, 0.6, 16.4 + 3.35, Math.PI)
+  left(12, U, { sign: ['sign5', 2], band: 0xf0b840, wall: m('stripes', 0xffd8b0), floor: m('checker', 0xfff0e0) }, (c, w, d) => { c.at(-1.2, d - 2.7, 0, () => snack(c, { w: 3.8, shop: 'food', sign: ['sign4', 3], col: 0xd87848 })); for (const x of [2.4, -0.2]) cafeTable(c, x, x > 1 ? 3.6 : 1.1, 0) })
+  c.item('shp_claw', 4.55, 17.6, -Math.PI / 2); c.item('shp_toyride', 4.2, 1.2, -0.3); fountain(c, 0, 8.6, 1.25); for (const s of [-1, 1]) { bench(c, s * 3.4, 8.0, -s * Math.PI / 2, 0xff9a60); F.plant(c, s * 2.4, 5.4, { h: 1.9, pot: 0xffffff }); F.plant(c, s * 2.4, 11.8, { h: 1.9, pot: 0x58c8c0 }) } F.atm(c, 0.6, 16.4 + 3.35, Math.PI)
   c.at(0, 0, 0, () => { bench(c, 0, 14.6, 0, 0xff9a60); F.plant(c, -1.7, 1.0, { h: 1.8, pot: 0xffffff }); F.plant(c, 1.7, 1.0, { h: 1.8, pot: 0xffffff }) }, U)
   c.npc('guard', 1.6, 2.4, 0, { does: 'wander', look: 'security' }); c.npc('patron', 0, 4, 0, { does: 'wander', n: 4 }); c.npc('patron', 0, 4, 0, { does: 'browse', n: 4 }); c.npc('patron', 0, 4, 0, { does: 'sit', n: 2 }); c.npc('patron', -8, 12, 0, { does: 'eat', seats: 3, y: U })
   for (const [x, z] of [[0, 2.6], [-3.4, 3.6], [3.4, 12], [0, 14.6]]) c.spot('walk', x, z); for (const [x, z, y] of [[0, 2.8, 0], [-3.4, 8, 1.57], [3.4, 8, -1.57], [2.6, 15, 0]]) c.spot('walk', x, z, y, { y: U })

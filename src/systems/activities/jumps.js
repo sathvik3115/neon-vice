@@ -85,7 +85,7 @@ export class Jumps {
   update(dt) {
     const g = this.game, v = g.player.vehicle, F = this.fly
     if (F) { this._flight(dt, F, v); return }
-    if (!v || g.player.seat !== 0 || v.kind === 'boat' || v.kind === 'heli' || v.wrecked) { this.was = false; return }
+    if (!v || g.player.seat !== 0 || v.kind === 'boat' || v.kind === 'heli' || v.kind === 'plane' || v.wrecked) { this.was = false; return }
     if (this.was && !v.grounded && v.speed > 8 && !v.fallen) {
       const r = this.on(v.pos)
       this.fly = { v, r, t: 0, x: v.pos.x, z: v.pos.z, top: v.pos.y, down: 0 }

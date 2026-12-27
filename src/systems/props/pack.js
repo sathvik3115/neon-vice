@@ -5,8 +5,10 @@ import * as THREE from 'three'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { fetchAsset } from '../../core/assets.js'
 
-const WHITE = [0.875, 0.125]
-let pack = null
+// The picture is two sheets side by side: props.bin and sheet.webp behind the loading screen, more.bin and more.webp (beach,
+// phone, cafe, newspaper box) a few seconds into the game.
+const WHITE = [0.4375, 0.125], HALF = 1024
+let packs = [], canvas = null
 
 const blank = () => { const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1, 1); return c }
 export const SHEET = new THREE.Texture()
@@ -21,7 +23,7 @@ export function plain(g) {
 
 // the model of the pack, without shared corners like those of Build; null while there is none
 export function packed(id) {
-  const m = pack?.items[id]
+  const pack = packs.find((p) => p.items[id]), m = pack?.items[id]
   if (!m) return null
   const vb = new Uint8Array(m.n * 20), ib = new Uint8Array(m.i * 4), at = ([o, l]) => pack.raw.subarray(pack.base + o, pack.base + o + l)
   MeshoptDecoder.decodeVertexBuffer(vb, m.n, 20, at(m.v)); MeshoptDecoder.decodeIndexBuffer(ib, m.i, 4, at(m.x))
@@ -29,7 +31,7 @@ export function packed(id) {
   for (let i = 0; i < m.i; i++) {
     const o = ix[i] * 20
     for (let k = 0; k < 3; k++) { P[i * 3 + k] = d.getInt16(o + k * 2, true) / 8000; N[i * 3 + k] = d.getInt8(o + 8 + k) / 127; C[i * 3 + k] = (d.getUint8(o + 16 + k) / 255) ** 2 }
-    U[i * 2] = d.getUint16(o + 12, true) / 65535; U[i * 2 + 1] = d.getUint16(o + 14, true) / 65535
+    U[i * 2] = pack.half * 0.5 + d.getUint16(o + 12, true) / 131070; U[i * 2 + 1] = d.getUint16(o + 14, true) / 65535
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2))
@@ -37,13 +39,18 @@ export function packed(id) {
   return g
 }
 export const PACKED = ['hydrant', 'meter', 'bin', 'postbox', 'bollard', 'planter', 'bowl', 'bench', 'crate', 'pallet', 'board', 'busstop', 'dumpster', 'atm', 'cart_hotdog']
+export const MORE = ['newsbox', 'lounger', 'parasol', 'guard', 'phone', 'cafe', 'table', 'chair', 'shade']
 
 const users = new Set()
-// fn is called once the models are in, for what was made before; at once when they are already there
-export function whenPacked(fn) { if (pack) { fn(); return () => {} } users.add(fn); return () => users.delete(fn) }
+// fn is called with the names of models that have come in, for what was made before; at once for those already there
+export function whenPacked(fn) { users.add(fn); for (const p of packs) fn(p.names); return () => users.delete(fn) }
 
-export async function loadPack(version = '') {
-  const [bin, pic] = await Promise.all([fetchAsset('props/props.bin?v=' + version), fetchAsset('props/sheet.webp?v=' + version, { as: 'blob' })])
+export const loadPack = (version) => load(0, 'props.bin', 'sheet.webp', PACKED, version)
+let more = null
+export const loadMore = (version) => (more ||= load(1, 'more.bin', 'more.webp', MORE, version).catch((e) => console.warn('[props pack] more', e?.message || e)))
+
+async function load(half, data, sheet, names, version = '') {
+  const [bin, pic] = await Promise.all([fetchAsset(`props/${data}?v=${version}`), fetchAsset(`props/${sheet}?v=${version}`, { as: 'blob' })])
   const raw = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   await MeshoptDecoder.ready
   const n = new DataView(raw.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n)))
@@ -51,8 +58,9 @@ export async function loadPack(version = '') {
   im.src = url
   await im.decode()
   URL.revokeObjectURL(url)
-  SHEET.dispose(); SHEET.image = im; SHEET.needsUpdate = true
-  pack = { items: head.items, raw, base: 4 + n }
-  for (const f of users) { try { f() } catch (e) { console.warn('[props pack]', e) } }
-  users.clear()
+  if (!canvas) { canvas = document.createElement('canvas'); canvas.width = HALF * 2; canvas.height = HALF; const x = canvas.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, HALF * 2, HALF) }
+  canvas.getContext('2d').drawImage(im, half * HALF, 0, HALF, HALF)
+  SHEET.dispose(); SHEET.image = canvas; SHEET.needsUpdate = true
+  packs.push({ items: head.items, raw, base: 4 + n, half, names })
+  for (const f of users) { try { f(names) } catch (e) { console.warn('[props pack]', e) } }
 }

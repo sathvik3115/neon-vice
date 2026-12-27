@@ -71,7 +71,7 @@ export default class Skills {
     if (d < 90 * dt + 0.5) {
       if (!v) n.walked += d
       else if (v.kind === 'boat') n.sailed += d
-      else if (v.kind === 'heli') { n.flown += d; if (v.driver === a && v.speed > 4) this.add('flying', dt * 0.0011) } else { n.driven += d; if (v.driver === a && Math.abs(v.speed) > 9) this.add('driving', d * 0.000022) }
+      else if (v.kind === 'heli' || v.kind === 'plane') { n.flown += d; if (v.driver === a && v.speed > 4) this.add('flying', dt * 0.0011) } else { n.driven += d; if (v.driver === a && Math.abs(v.speed) > 9) this.add('driving', d * 0.000022) }
     }
     // stamina: running trains it, and trained runners lose less of it
     const m = g.local.mover, s = m.stamina

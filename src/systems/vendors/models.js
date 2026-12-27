@@ -80,6 +80,8 @@ for (const k in M) CARTS[k] = { h: [0.78, 0.48, 0.4], mass: 95, mat: 'wood', fix
 
 // what stays ours on the pack's hot dog cart (tools/props): the parasol in the vendor's colour, and the goods
 CARTS.cart_hotdog.more = (b) => {
+  // the sign hangs above heads, so that one sees who is selling
+  b.box(1.16, 0.3, 0.02, CREAM, 0.02, 2.1, 0.486); for (const x of [-0.5, 0.54]) b.box(0.03, 0.95, 0.03, CREAM, x, 1.66, 0.47)
   umbrella(b, 0.1, -0.05, 1.05, 2.62); b.cyl(0.025, 0.025, 1, CREAM, 0.1, 1.95, -0.05, 6)
   for (let i = 0; i < 4; i++) b.cyl(0.03, 0.03, 0.2, 0xb5532a, -0.42 + i * 0.09, 0.99, 0.36, 6, Math.PI / 2)
   b.cyl(0.035, 0.045, 0.16, 0xe02f22, -0.02, 1.04, 0.38, 7).cyl(0.035, 0.045, 0.16, 0xffc21f, 0.08, 1.04, 0.38, 7)

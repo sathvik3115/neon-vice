@@ -56,7 +56,7 @@ export class Places {
   // which model belongs here in this match, or null for an empty place
   model(s) {
     const r = hash(s.n * 7 + this.salt)
-    if (s.boat) return r < 0.5 ? 'squall' : r < 0.74 ? 'skipper' : null
+    if (s.boat) return r < 0.36 ? 'squall' : r < 0.52 ? 'skipper' : r < 0.66 ? 'rescue' : r < 0.8 ? 'inflatable' : null
     return s.pad.kind === 'army' ? 'airone' : s.pad.kind === 'airport' && r > 0.6 ? null : 'dragonfly'
   }
 

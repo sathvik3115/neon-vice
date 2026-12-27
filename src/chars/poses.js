@@ -106,6 +106,22 @@ function climbLimb(p, S) {
 }
 
 // Every generator fills m. c: { t, dt, s, ph (cycle phase kept by the caller), speed, strafe, vy, steer, lean, breathe, sway, ... }
+// Forward bend with which the hands reach the bars: 0 upright, 1 folded. The hips take 0.55 rad of it, the chest 0.95.
+function bent(R, s) {
+  if (R.fold === undefined) {
+    const [x, y, z] = R.bars.map((v) => v / s)
+    let a = 0.4
+    while (a < 1.35 && Math.hypot(z + 0.03 - 0.26 * Math.sin(a * 0.55) - 0.2 * Math.sin(a * 0.95), y - 0.125 - 0.26 * Math.cos(a * 0.55) - 0.2 * Math.cos(a * 0.95), x - 0.19) > 0.53) a += 0.04
+    R.fold = a
+  }
+  return R.fold
+}
+// Outward pull of the knee that takes it past a tank of half the width `w`.
+function splay(w, fx, fy, fz) {
+  const d = Math.hypot(fx - 0.1, fy - 0.09, fz), h = Math.sqrt(Math.max(0.0025, 0.172 - d * d / 4)), r = clamp((w - (fx + 0.1) / 2) / h, 0, 0.88)
+  return (r / Math.sqrt(1 - r * r)) * 1.12
+}
+
 export const MODES = {
   // Surface: treading water, blending to front crawl. Hands and feet are relative to the shoulder centre and hips.
   swim1(m, c) {
@@ -206,14 +222,19 @@ export const MODES = {
   ride(m, c) {
     const R = c.bike, s = c.s, stop = 1 - smooth(0.5, 1.8, Math.abs(c.speed))
     const tuck = smooth(8, 28, Math.abs(c.speed)), ln = clamp(c.lean, -0.9, 0.9)
-    body(m, -ln * 0.05, 0.125, -0.03, 0.16 + tuck * 0.16, 0, ln * 0.1, 0.34 + tuck * 0.36, -c.steer * 0.1, ln * 0.22, 0.02 + tuck * 0.1, -c.steer * 0.3 - ln * 0.15, -ln * 0.25)
+// The hands decide how far the rider bends forward: upright on a chopper, folded over the tank of a racer
+    const fold = Math.max(0.36 + tuck * 0.4, bent(R, s) + tuck * 0.08)
+    body(m, -ln * 0.05, 0.125, -0.03, fold * 0.55, 0, ln * 0.1, fold * 0.95, -c.steer * 0.1, ln * 0.22, 0.02 + tuck * 0.1 - Math.max(0, fold - 0.4) * 0.12, -c.steer * 0.3 - ln * 0.15, -ln * 0.25)
     const a = -c.steer * 0.38, ca = Math.cos(a), sa = Math.sin(a), [bx, by, bz] = R.bars
     for (const sd of [1, -1]) {
       // Bars turn about the steering head, a little ahead of the grips
       const px = sd * bx, pz = -0.1
       hand(m, sd, (px * ca + pz * sa) / s, by / s, (bz + 0.1 - px * sa + pz * ca) / s, sa * 1 - sd * 0.12, -0.42, 0.9 * ca, 0, -0.9, -0.42, sd * 0.9, -0.35, -0.35, 1.3)
-      const down = sd > 0 ? stop : 0
-      foot(m, sd, lerp(sd * R.pegs[0], sd * 0.3, down) / s, lerp(R.pegs[1] / s + ANKLE, -R.saddle / s + ANKLE, down), lerp(R.pegs[2] / s - 0.06, 0.06, down), lerp(0.08, 0, down), sd * lerp(0.05, 0.35, down), sd * lerp(0.12, 0.5, down), 0.5, 1)
+      const down = sd > 0 && !R.pillion ? stop : 0
+      // pedals go round, the left one half a turn behind
+      const cr = R.crank || 0, ty = cr * Math.cos(R.turn || 0) * sd, tz = cr * Math.sin(R.turn || 0) * sd
+      const fx = lerp(R.pegs[0], Math.max(0.3, (R.knee || 0) + 0.13), down) / s, fy = lerp((R.pegs[1] - ty) / s + ANKLE, -R.saddle / s + ANKLE, down), fz = lerp((R.pegs[2] - tz) / s - 0.06, 0.06, down)
+      foot(m, sd, sd * fx, fy, fz, lerp(0.08, 0, down), sd * lerp(0.05, 0.35, down), sd * Math.max(lerp(0.12, 0.5, down), splay((R.knee || 0) / s + 0.075, fx, fy, fz)), 0.5, 1)
     }
   },
   lean(m, c) {

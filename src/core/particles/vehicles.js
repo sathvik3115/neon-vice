@@ -61,7 +61,9 @@ export class WheelsAndSmoke {
     if (S.ex < 1) return
     S.ex = Math.min(S.ex - 1, 1)
     const side = v.kind === 'bike' ? 0.16 : v.def.bodyWidth * 0.3
-    _p.set(side, big ? 0.55 : 0.3, -v.halfLen * 0.98).applyQuaternion(v.quat).add(v.pos)
+    const e = v.def.exhaust, s = v._ms || 1 // the end of the pipe, where the model says so
+    if (e) _p.set(e[0] * s, e[1] * s, e[2] * s); else _p.set(side, big ? 0.55 : 0.3, -v.halfLen * 0.98)
+    _p.applyQuaternion(v.quat).add(v.pos)
     _f.set(0, 0.12, -1).applyQuaternion(v.quat)
     const k = big ? 1.7 : 1, dark = big && work > 0.5
     if (this.P.hazy && work > 0.45 && (big || v.def.topSpeed > 60) && R() < 0.5) this.P.emit('hot', _p, { dir: _f, spread: 0.1, speed: 1.4, up: 0.4, vel: v.vel, carry: 0.85, size: 0.6 * k, grow: 0.9, life: 0.7, alpha: 3.5 * work, rank: 1, floor: -1000 })

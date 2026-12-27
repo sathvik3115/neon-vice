@@ -105,7 +105,7 @@ export class Cloth {
       if (h < b) { const f = b - h; x += TN[o] * f; y += TN[o + 1] * f; z += TN[o + 2] * f }
       if (q) { const S = this.mats[this.back], bx = this.bp[o], bz = this.bp[o + 2] - this.outZ, k = 1 / (Math.hypot(bx, bz) + 1e-6), u = (S[0] * bx + S[2] * bz) * k, v = (S[4] * bx + S[6] * bz) * k, w = (S[8] * bx + S[10] * bz) * k, d = q - x * u - y * v - z * w; if (d > 0) { x += u * d; y += v * d; z += w * d } }
       const l = Math.sqrt(x * x + y * y + z * z), r1 = r + q; if (l > r1) { const f = r1 / l; x *= f; y *= f; z *= f }
-      X[o] = C[o] + x; X[o + 1] = Math.max(C[o + 1] + y, fl); X[o + 2] = C[o + 2] + z
+      X[o] = C[o] + x; X[o + 1] = Math.max(C[o + 1] + y, Math.min(fl, C[o + 1])); /* in a saddle the root is above the ground */ X[o + 2] = C[o + 2] + z
     }
   }
   step(f) {

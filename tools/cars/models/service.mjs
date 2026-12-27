@@ -16,11 +16,11 @@ const LAMP = { lamp_head: ['hl', 'headlamp'], lamp_tail: ['tl', 'taillamp'], lam
 const right = { hl: 'hr', tl: 'tr', rvl: 'rvr' }
 
 // what nobody can see from outside: seats, floors and the back of panels are left out of the distance versions
-export function inside(tris, { loose = false, eps = 0.004, only = null, trust = false } = {}) {
+export function inside(tris, { loose = false, eps = 0.004, only = null, trust = false, views: sides = 40 } = {}) {
   const pos = new Float32Array(tris.length * 9), g = new THREE.BufferGeometry(), ray = new THREE.Ray()
   tris.forEach((t, i) => t.v.forEach((v, j) => pos.set(v.p, i * 9 + j * 3)))
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  const bvh = new MeshBVH(g, { indirect: true }), dirs = Array.from({ length: 40 }, (_, i) => { const y = 1 - 2 * (i + 0.5) / 40, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [r * Math.cos(a), y, r * Math.sin(a)] })
+  const bvh = new MeshBVH(g, { indirect: true }), dirs = Array.from({ length: sides }, (_, i) => { const y = 1 - 2 * (i + 0.5) / sides, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [r * Math.cos(a), y, r * Math.sin(a)] })
   const views = (c, n, enough) => {
     let k = 0
     for (const d of dirs) {

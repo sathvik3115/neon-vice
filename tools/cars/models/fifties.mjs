@@ -16,6 +16,8 @@ export function fifties(cfg) {
   let pieces = [...byObj.values()].flatMap(l => G.split(l)).map(tris => ({ tris, obj: tris[0].obj, b: G.bounds(tris) })).filter(p => Math.max(...p.b.s) > 0.02)
     // letters standing on the paint: no names of real makers
     .filter(p => !(S.paint.includes(p.obj) && Math.max(...p.b.s) < 0.14 && Math.abs(p.b.c[2]) > 1.6))
+    // badges and lettering on other parts: small pieces of an object within a box, [object, x0, x1, y0, y1, z0, z1]
+    .filter(p => !S.badge?.some(([o, ...c]) => o === p.obj && Math.max(...p.b.s) < 0.3 && [0, 1, 2].every(k => p.b.c[k] > c[2 * k] && p.b.c[k] < c[2 * k + 1])))
   // wheels: round the four biggest tyres
   const tyres = pieces.filter(p => TYRE.has(p.obj) && p.b.s[1] > 0.5 && Math.abs(p.b.c[1] - p.b.s[1] / 2) < 0.08 && Math.abs(p.b.c[0]) > 0.4), at = {}
   for (const p of tyres) { const k = (p.b.c[2] > 0 || S.trailer && p.b.c[2] > -9 ? 'f' : 'r') + (p.b.c[0] > 0 ? 'l' : 'r'); if (!at[k] || p.b.s[1] > at[k].s[1]) at[k] = p.b }
@@ -74,6 +76,8 @@ export function fifties(cfg) {
     const tone = S.second?.[o] || S.tone?.[o] || (SEAT.has(o) ? S.seat || 'seat' : CABIN.has(o) ? 'cabin' : TONE[o] || 'dark')
     return { ...base, ...detail(tone, S.second?.[o] ? { mark: 1, stay: false } : {}) }
   })
+  // panes face outwards: wound the other way round they mirror the sky
+  if (cfg.fresh) for (const t of tris) if (t.obj === 84) { const n = G.areaVec(t), c = G.centroid(t); if (Math.abs(n[0]) > Math.abs(n[2]) ? n[0] * c[0] < 0 : n[2] * c[2] < 0) t.v = [t.v[0], t.v[2], t.v[1]].map(v => G.vert(v.p, v.n.map(x => -x))) }
   tris = K.smooth(tris, 0.62)
   tris.push(...(S.add?.() || []))
   for (const t of tris) if (t.group === 'glass') delete t.zone

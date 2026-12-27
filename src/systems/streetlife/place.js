@@ -119,11 +119,17 @@ export function* placeChunk(grid, cx, cz) {
     }
   }
   more(grid, cx, cz, order, { add, free, spaced, flat })
+  for (const [hx, hz] of HUTS) if (Math.floor(hx / CHUNK) === cx && Math.floor(hz / CHUNK) === cz) {
+    const sea = seaward(grid, hx, hz)
+    // no dice, and moved along the water's edge when somebody sunbathes there
+    if (sea) for (const s of [0, 3, -3, 6, -6]) { const x = hx + sea.x * 7 - sea.z * s, z = hz + sea.z * 7 + sea.x * s; if (isSand(grid.baseAt(x, z)) && free(x, z, 1.6)) { out.push({ type: 'guard', x, z, yaw: Math.atan2(sea.x, sea.z), room: 1.4, tint: 0xffffff }); break } }
+  }
   return out
 }
 
 // What came with the prop packs: post boxes and rows of bollards at the kerb, planters at shop fronts. Last, and with
 // dice of its own, so that everything above stands where it always stood.
+const HUTS = [[1248, -870], [1163, -10], [1160, 135], [1118, 263], [1089, 417], [1050, 573], [969, 710], [931, 863], [898, 1002], [852, 1163]] // lifeguard huts of the map
 const MORE = {
   //          post box     bollards      planters
   beach: [0.3, 0.55, 0.3], strip: [0.35, 0.3, 0.45], downtown: [0.4, 0.12, 0.55], havana: [0.3, 0, 0.12], docks: [0.12, 0, 0],

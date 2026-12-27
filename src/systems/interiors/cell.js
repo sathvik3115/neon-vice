@@ -11,6 +11,29 @@ const inflate = async (buf) => new Response(new Blob([buf]).stream().pipeThrough
 const b64 = (s) => { const t = atob(s), a = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return a }
 async function picture(url) { const blob = await fetchAsset(url, { as: 'blob' }); return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }) }
 
+// the pictures of the pack furniture a room uses, as one texture array; a missing picture stays grey
+const PACK = 512
+async function loadPack(names, base, v, aniso) {
+  const data = new Uint8Array(PACK * PACK * 4 * names.length).fill(160), cv = document.createElement('canvas'); cv.width = cv.height = PACK
+  const ctx = cv.getContext('2d', { willReadFrequently: true })
+  for (let i = 0; i < names.length; i++) {
+    try {
+      const img = await picture(`${base}furn/${names[i]}.webp?v=${v}`)
+      ctx.clearRect(0, 0, PACK, PACK); ctx.setTransform(1, 0, 0, -1, 0, PACK); ctx.drawImage(img, 0, 0, PACK, PACK); ctx.setTransform(1, 0, 0, 1, 0, 0)
+      data.set(ctx.getImageData(0, 0, PACK, PACK).data, i * PACK * PACK * 4); img.close()
+    } catch (e) { console.warn('[interiors] no picture', names[i]) }
+    await new Promise(r => setTimeout(r, 0))
+  }
+  return packTexture(data, names.length, PACK, aniso)
+}
+function packTexture(data, n, size, aniso = 1) {
+  const tex = new THREE.DataArrayTexture(data, size, size, n)
+  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = aniso; tex.needsUpdate = true
+  return tex   // the pixels stay: after a lost graphics context they are sent again (they go with forget())
+}
+let blank = null
+const noPack = () => blank ||= packTexture(new Uint8Array([160, 160, 160, 255]), 1, 1)
+
 // the surfaces every interior shares, as one texture array
 export function loadKit(base = 'interiors/', aniso = 4) {
   return kit ||= (async () => {
@@ -39,38 +62,45 @@ export function loadType(type, base = 'interiors/') {
     const len = new DataView(raw).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, len))), o = 4 + len
     for (const q of [...head.probes]) q.d = b64(q.d)
     for (const q of head.walk) q.g = b64(q.g)
-    return { head, verts: new Uint8Array(raw, o, head.verts * 24), index: new Uint32Array(raw.slice(o + head.verts * 24, o + head.verts * 24 + (head.solid + head.cut) * 4)), floor: new Uint32Array(raw.slice(o + head.verts * 24 + (head.solid + head.cut) * 4)), light }
+    const pack = head.tex ? await loadPack(head.tex, base, k.info.v, k.tex.anisotropy) : null
+    return { head, pack, verts: new Uint8Array(raw, o, head.verts * 24), index: new Uint32Array(raw.slice(o + head.verts * 24, o + head.verts * 24 + (head.solid + head.cut) * 4)), floor: new Uint32Array(raw.slice(o + head.verts * 24 + (head.solid + head.cut) * 4)), light }
   })().catch((e) => { files.delete(type); throw e })
   files.set(type, p)
   return p
 }
 export function dropKit() { const k = kit; kit = null; k?.then((v) => v.tex.dispose()).catch(() => {}) }
-export function forget(type) { const p = files.get(type); files.delete(type); p?.then((f) => f.light.close?.()).catch(() => {}) }
+export function forget(type) { const p = files.get(type); files.delete(type); p?.then((f) => { f.light.close?.(); f.pack?.dispose() }).catch(() => {}) }
 
 const VERT = `
 #include <common>
-attribute vec2 iid; attribute vec2 iuv; attribute vec2 ilm; attribute vec4 itint; attribute vec2 iglow;
-uniform mat4 uPart[ ${PARTS} ];
+attribute vec2 iid; attribute vec2 iuv; attribute vec2 ilm; attribute vec4 itint; attribute vec2 iglow; attribute vec4 ivl; attribute vec2 ivl2;
+uniform mat4 uPart[ ${PARTS} ]; uniform vec3 uPaint;
 varying vec2 vUv; varying vec2 vLm; varying vec4 vTint; varying vec3 vP; varying vec2 vGlow; flat varying float vLayer;
+varying vec3 vVa; varying vec3 vVb; flat varying float vVert;
 void main() {
   vec4 p = uPart[ int( iid.x + 0.5 ) ] * vec4( position * 0.001, 1.0 );
-  vUv = iuv / 512.0; vLm = ilm; vTint = itint; vGlow = vec2( iglow.x / 32.0, iglow.y ); vLayer = iid.y; vP = p.xyz;
+  float f = iglow.y, paint = step( 15.5, f ); f -= paint * 16.0; vVert = step( 7.5, f ); f -= vVert * 8.0;
+  vUv = iid.y > 127.5 ? iuv / mix( 1024.0, 4096.0, vVert ) : iuv / 512.0; vLm = ilm; vTint = vec4( mix( itint.rgb, itint.rgb * uPaint, paint ), itint.a ); vGlow = vec2( iglow.x / 32.0, f ); vLayer = iid.y; vP = p.xyz;
+  vVa = ivl.rgb; vVb = vec3( ivl.a, ivl2 );
   gl_Position = projectionMatrix * modelViewMatrix * p;
 }`
 const FRAG = `
 precision highp sampler2DArray;
 #include <common>
-uniform sampler2DArray uKit; uniform sampler2D uLight; uniform vec3 uMain, uDay, uA, uB, uEye; uniform float uNight, uTv, uTime, uDayTile, uNightTile;
+uniform sampler2DArray uKit; uniform sampler2DArray uPack; uniform sampler2D uLight; uniform vec3 uMain, uDay, uA, uB, uEye; uniform float uNight, uTv, uTime, uDayTile, uNightTile;
 uniform vec4 uGleam[ 10 ]; uniform vec3 uGleamC[ 10 ];
 varying vec2 vUv; varying vec2 vLm; varying vec4 vTint; varying vec3 vP; varying vec2 vGlow; flat varying float vLayer;
+varying vec3 vVa; varying vec3 vVb; flat varying float vVert;
 void main() {
   float L = floor( vLayer + 0.5 );
-  vec4 t = texture( uKit, vec3( vUv, L ) );
+  vec2 dx = dFdx( vUv ), dy = dFdy( vUv );
+  vec4 t = L > 127.5 ? textureGrad( uPack, vec3( vUv, L - 128.0 ), dx, dy ) : textureGrad( uKit, vec3( vUv, L ), dx, dy );
   #ifdef CUT
   if ( t.a < 0.5 ) discard;
   #endif
   vec3 tint = vTint.rgb * vTint.rgb * ( 0.4 * vTint.rgb + 0.6 ), base = t.rgb * tint;
-  vec3 a = texture2D( uLight, vec2( vLm.x, vLm.y * 0.5 ) ).rgb, b = texture2D( uLight, vec2( vLm.x, vLm.y * 0.5 + 0.5 ) ).rgb;
+  vec3 a = vVa, b = vVb;
+  if ( vVert < 0.5 ) { a = texture2D( uLight, vec2( vLm.x, vLm.y * 0.5 ) ).rgb; b = texture2D( uLight, vec2( vLm.x, vLm.y * 0.5 + 0.5 ) ).rgb; }
   a *= a * 4.0; b *= b * 4.0;
   vec3 light = a * uMain + b.r * uDay + b.g * uA + b.b * uB;
   vec3 col = base * light;
@@ -93,21 +123,25 @@ void main() {
   #include <colorspace_fragment>
 }`
 
+export const hashOf = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0 }
+const paintOf = (list, seed) => { const c = list?.length ? list[hashOf(seed + 'paint') % list.length] : 0xffffff; return new THREE.Vector3((c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255) }
+
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _s = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1)
 
 export class Cell {
-  constructor(file, kit) {
+  // seed: picks this door's colour for the walls marked as paint
+  constructor(file, kit, seed = '') {
     const h = this.head = file.head
     const lt = new THREE.Texture(file.light); lt.flipY = false; lt.generateMipmaps = false; lt.minFilter = lt.magFilter = THREE.LinearFilter; lt.needsUpdate = true
     this.lightTex = lt
     const buf = new THREE.InterleavedBuffer(new Int16Array(file.verts.slice().buffer), 12), u8 = new THREE.InterleavedBuffer(new Uint8Array(file.verts.slice().buffer), 24), u16 = new THREE.InterleavedBuffer(new Uint16Array(file.verts.slice().buffer), 12)
     const g = this.geometry = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.InterleavedBufferAttribute(buf, 3, 0, false)); g.setAttribute('iuv', new THREE.InterleavedBufferAttribute(buf, 2, 4, false)); g.setAttribute('ilm', new THREE.InterleavedBufferAttribute(u16, 2, 6, true))
-    g.setAttribute('iid', new THREE.InterleavedBufferAttribute(u8, 2, 6, false)); g.setAttribute('itint', new THREE.InterleavedBufferAttribute(u8, 4, 16, true)); g.setAttribute('iglow', new THREE.InterleavedBufferAttribute(u8, 2, 20, false))
+    g.setAttribute('iid', new THREE.InterleavedBufferAttribute(u8, 2, 6, false)); g.setAttribute('itint', new THREE.InterleavedBufferAttribute(u8, 4, 16, true)); g.setAttribute('iglow', new THREE.InterleavedBufferAttribute(u8, 2, 20, false)); g.setAttribute('ivl', new THREE.InterleavedBufferAttribute(u8, 4, 12, true)); g.setAttribute('ivl2', new THREE.InterleavedBufferAttribute(u8, 2, 22, true))
     g.setIndex(new THREE.BufferAttribute(file.index, 1)); g.addGroup(0, h.solid, 0); if (h.cut) g.addGroup(h.solid, h.cut, 1)
     const v3 = (r = 1, q = r, b = r) => ({ value: new THREE.Vector3(r, q, b) })
     this.pose = Array.from({ length: PARTS }, () => new THREE.Matrix4())
-    const u = this.u = { uPart: { value: this.pose }, uKit: { value: kit.tex }, uLight: { value: lt }, uMain: v3(), uDay: v3(), uA: v3(0), uB: v3(0), uEye: v3(), uNight: { value: 0 }, uTv: { value: 1 }, uTime: { value: 0 }, uDayTile: { value: kit.info.day }, uNightTile: { value: kit.info.night },
+    const u = this.u = { uPart: { value: this.pose }, uPaint: { value: paintOf(h.paints, seed) }, uKit: { value: kit.tex }, uPack: { value: file.pack || noPack() }, uLight: { value: lt }, uMain: v3(), uDay: v3(), uA: v3(0), uB: v3(0), uEye: v3(), uNight: { value: 0 }, uTv: { value: 1 }, uTime: { value: 0 }, uDayTile: { value: kit.info.day }, uNightTile: { value: kit.info.night },
       uGleam: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, uGleamC: { value: Array.from({ length: 10 }, () => new THREE.Vector3()) } }
     const mk = (cut) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, side: cut ? THREE.DoubleSide : THREE.DoubleSide, defines: cut ? { CUT: 1 } : {} })
     this.mesh = new THREE.Mesh(g, [mk(false), mk(true)]); this.mesh.frustumCulled = false

@@ -5,6 +5,7 @@ import { t } from '../../ui/i18n.js'
 import { listCars, getCarDef, setCarPaint, allVehiclesReady } from '../../vehicles/CarModels.js'
 import { defOf } from '../../game/vehicles/kinds.js'
 import { carValue, tidy, hash } from './prices.js'
+import { BAYS } from './property.js'
 
 export const PAINTS = [['white', 0xf4f1ea], ['black', 0x15161b], ['silver', 0xaab0ba], ['red', 0xc4182c], ['orange', 0xe8641e], ['yellow', 0xf2b71c], ['green', 0x1f7a4a], ['teal', 0x17a7a2], ['blue', 0x1f4fb8], ['sky', 0x7fb8e6], ['purple', 0x5b2aa8], ['pink', 0xf06a9f], ['cream', 0xe9dcc0], ['gold', 0xb98a2e]]
 // share of the car's value, then what each level does
@@ -32,7 +33,8 @@ export class Garage {
     this.offs = [
       g.events.on('vehicleEnter', ({ actor, vehicle }) => { if (actor === g.player) this.fit(vehicle) }),
       g.events.on('vehicleExit', ({ actor, vehicle }) => { if (actor === g.player && vehicle) this.fit(vehicle) }),
-      g.events.on('interiorEntered', ({ id, type }) => { if (type === 'garage' && g.player.vehicle) this.auto = { id, t: 0.7 } }),
+      g.events.on('interiorEntered', ({ id, type }) => { if (type === 'garage' && g.player.vehicle) this.auto = { id, t: 0.7 }; if (type === 'safehouse') this.park(id) }),
+      g.events.on('interiorLeft', ({ id, type }) => { if (type === 'safehouse') this.unpark(id) }),
     ]
   }
   stop() {
@@ -44,21 +46,44 @@ export class Garage {
     this.mat = null; this.geo?.dispose(); this.geo = null
   }
 
-  room() { let n = 0; for (const id of this.eco.property.own.keys()) if (id.startsWith('garage')) n += SLOTS; return n }
+  room() { let n = 0; for (const id of this.eco.property.own.keys()) n += id.startsWith('garage') ? SLOTS : BAYS[id] || 0; return n }
+
+  // your own cars and bikes stand in the stalls of your home while you are there
+  park(id) {
+    const g = this.game, r = g.interiors.rooms.get(id), stalls = g.interiors.anchors(id)?.stall
+    if (!r || !stalls || !this.eco.owns(id)) return
+    const free = stalls.filter((s) => !g.vehicles.list.some((v) => Math.hypot(v.pos.x - s.x, v.pos.z - s.z) < 1.6 && Math.abs(v.pos.y - s.y) < 2))
+    for (const c of this.cars) {
+      if (c.st !== 'in' || !free.length) continue
+      if (!getCarDef(c.car)) continue
+      const s = free.shift(), v = this.place(c, s.x, s.y + 0.1, s.z, s.yaw)
+      c.at = null; v.stall = id   // a save made now brings it back as stored, not at a spot in the sky
+    }
+  }
+  // left in the garage: stored again
+  unpark(id) {
+    const g = this.game, r = g.interiors.rooms.get(id)
+    for (const c of this.cars) {
+      const v = c.st === 'out' ? this.live(c) : null
+      if (!v || !r || !r.holds(v.pos) || v === g.player.vehicle || v.occupants.some(Boolean)) continue
+      this.record(v, c); c.st = 'in'; c.vid = null; c.at = null
+      g.net?.sendVehicleRemove(v); g.vehicles.remove(v)
+    }
+  }
   live(c) { return c.vid ? this.game.vehicles.byId.get(c.vid) || null : null }
   of(v) { return this.cars.find((c) => c.vid === v.id) || null }
   name(c) { return getCarDef(c.car)?.name || c.car }
   fee(c) { return tidy(150 + carValue(getCarDef(c.car) || {}) * 0.12) }
-  bay() { const r = this.game.interiors.here; return r ? this.game.vehicles.list.find((v) => r.holds(v.pos)) || null : null }
+  bay() { const r = this.game.interiors.here, p = this.game.player.pos; return r ? this.game.vehicles.list.filter((v) => r.holds(v.pos)).sort((a, b) => a.pos.distanceToSquared(p) - b.pos.distanceToSquared(p))[0] || null : null }
 
   // the definition a car drives with: the model's own, better parts, and a little of the driver's skill
   fit(v) {
-    const base = defOf(v.carId), g = this.game, me = v.driver === g.player && g.skills, u = v.tune, s = me ? g.skills.get(v.kind === 'heli' ? 'flying' : 'driving') : 0
+    const base = defOf(v.carId), g = this.game, me = v.driver === g.player && g.skills, u = v.tune, s = me ? g.skills.get(v.kind === 'heli' || v.kind === 'plane' ? 'flying' : 'driving') : 0
     if (!base) return
     if (!s && !(u && Object.keys(u).length)) { v.def = base; return }
     const d = v.def = { ...base }
     for (const k in PARTS) for (const f in PARTS[k]) if (f !== 'cost') d[f] = base[f] * PARTS[k][f][u?.[k] || 0]
-    if (v.kind === 'heli') { d.accel *= 1 + 0.12 * s; d.topSpeed *= 1 + 0.06 * s } else { d.grip *= 1 + 0.06 * s; d.stop *= 1 + 0.08 * s; d.accel *= 1 + 0.03 * s }
+    if (v.kind === 'heli' || v.kind === 'plane') { d.accel *= 1 + 0.12 * s; d.topSpeed *= 1 + 0.06 * s } else { d.grip *= 1 + 0.06 * s; d.stop *= 1 + 0.08 * s; d.accel *= 1 + 0.03 * s }
   }
 
   paint(v, color) { v.color = color; setCarPaint(v.vis, color) }
@@ -130,7 +155,7 @@ export class Garage {
       items.push({ icon: 'shop', label: t('eco.gar.buy'), detail: t('eco.gar.buyInfo'), disabled: this.cars.length >= this.room(), fn: () => M.push(() => this.dealer(id)) })
     }
     const p = this.eco.property.get(id)
-    if (p && !own) items.push({ icon: 'property', label: t('eco.prop.buyThis'), detail: t('eco.prop.garageInfo', { n: p.income, slots: SLOTS }), price: p.price, fn: () => this.eco.property.buy(id) })
+    if (p && !own && !p.home) items.push({ icon: 'property', label: t('eco.prop.buyThis'), detail: t('eco.prop.garageInfo', { n: p.income, slots: SLOTS }), price: p.price, fn: () => this.eco.property.buy(id) })
     return { title: t('eco.gar.title'), subtitle: v ? v.def.name : this.eco.mood('garage'), items }
   }
 
@@ -235,7 +260,7 @@ export class Garage {
   }
 
   dealer(id) {
-    const l = listCars('all').filter((d) => (d.kind === 'car' || d.kind === 'bike') && !d.service && d.id !== 'police' && d.id !== 'taxi')
+    const l = listCars('all').filter((d) => (d.kind === 'car' || d.kind === 'bike') && !d.service && d.id !== 'police' && d.id !== 'taxi' && d.topSpeed > 5).sort((a, b) => carValue(a) - carValue(b))
     return { title: t('eco.gar.buy'), subtitle: this.eco.mood('cars'), columns: 2, items: l.map((d) => ({ icon: 'car', label: d.name, detail: t('eco.gar.spec', { n: Math.round(d.topSpeed * 3.6) }), price: this.eco.price(carValue(d), 'cars'), disabled: this.cars.length >= this.room(), fn: () => this.order(d) })) }
   }
   order(d) {

@@ -1434,7 +1434,7 @@ export class Humanoid {
 
   _wheelHand(A, side, C) {
     const w = SEAT.wheel
-    const a = (side > 0 ? 0.15 : PI - 0.15) - this.b.steer * -1.15
+    const turn = this.b.steer * side, a = side > 0 ? 0.15 + turn * (turn > 0 ? 0.62 : 1.15) : PI - 0.15 - turn * (turn > 0 ? 0.62 : 1.15)   // the hand that goes over the top lets the rim slide through
     const ca = Math.cos(a), sa = Math.sin(a), ct = Math.cos(w.tilt), sn = Math.sin(w.tilt)
     // Rim point; the wheel plane leans back by tilt
     const rx = ca * w.radius, ry = sa * w.radius

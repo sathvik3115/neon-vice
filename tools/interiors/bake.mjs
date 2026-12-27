@@ -39,8 +39,12 @@ export async function bake(cell, dir, { rays = 40, preview = false } = {}) {
   // ---- geometry for the rays
   const clear = (p) => p.mat.cut || p.wrap && p.mat.e > 0 || p.part && cell.parts[p.part - 1].kind === 'cupboard' // leaves, glass tubes and lamp shades let light through; cupboards are lit inside as if open
   let tris = 0; for (const p of pats) if (!clear(p)) tris += p.nu * p.nv * 2
-  const pos = new Float32Array(tris * 9), who = new Uint32Array(tris), st = new Float32Array(tris * 6); let n = 0
+  const meshes = cell.meshes || []
+  for (const q of meshes) if (!q.mat.cut) tris += q.I.length / 3
+  const pos = new Float32Array(tris * 9), who = new Int32Array(tris), st = new Float32Array(tris * 6); let n = 0
   pats.forEach((p, id) => { if (clear(p)) return; const w = p.nu + 1; for (let j = 0; j < p.nv; j++) for (let i = 0; i < p.nu; i++) for (const q of [[0, 1, w + 1], [0, w + 1, w]]) { q.forEach((o, k) => { const v = j * w + i + o; pos.set(p.P.subarray(v * 3, v * 3 + 3), n * 9 + k * 3); st[n * 6 + k * 2] = (v % w) / p.nu; st[n * 6 + k * 2 + 1] = Math.floor(v / w) / p.nv }); who[n++] = id } })
+  const corner = [] // for hits on pack furniture: which three corners
+  meshes.forEach((q, id) => { if (q.mat.cut) return; for (let t = 0; t < q.I.length; t += 3) { for (let k = 0; k < 3; k++) pos.set(q.P.subarray(q.I[t + k] * 3, q.I[t + k] * 3 + 3), n * 9 + k * 3); who[n] = -1 - id; corner[n] = [q.I[t], q.I[t + 1], q.I[t + 2]]; n++ } })
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex([...Array(tris * 3).keys()])
   const src = new Uint32Array(geo.index.array), bvh = new MeshBVH(geo, { maxLeafTris: 4, indirect: true })
   const ray = new THREE.Ray(), hitAny = (ox, oy, oz, dx, dy, dz, far) => { ray.origin.set(ox, oy, oz); ray.direction.set(dx, dy, dz); return bvh.raycastFirst(ray, THREE.DoubleSide, 0, far) }
@@ -71,6 +75,17 @@ export async function bake(cell, dir, { rays = 40, preview = false } = {}) {
   const S = size, A = new Float32Array(S * S * C), B = new Float32Array(S * S * C), q = new Float64Array(6), E = new Float64Array(C)
   const each = (fn) => { for (const p of pats) for (let j = 0; j < p.h; j++) for (let i = 0; i < p.w; i++) { const e = 0.02, s = p.wrap ? i / (p.w - 1) : Math.min(1 - e / Math.max(p.su, 0.1), Math.max(e / Math.max(p.su, 0.1), i / (p.w - 1))), t = Math.min(1 - e / Math.max(p.sv, 0.1), Math.max(e / Math.max(p.sv, 0.1), j / (p.h - 1))); at(p, s, t, q); fn(p, ((p.y + j) * S + p.x + i) * C) } }
   each((p, k) => { E.fill(0); const o = 0.012; if (p.mat.cut) { direct(q[0], q[1], q[2], null, 0, 0, E) } else if (p.two) { const D = [E, new Float64Array(C)]; direct(q[0] + q[3] * o, q[1] + q[4] * o, q[2] + q[5] * o, q[3], q[4], q[5], D[0]); direct(q[0] - q[3] * o, q[1] - q[4] * o, q[2] - q[5] * o, -q[3], -q[4], -q[5], D[1]); for (let c = 0; c < C; c++) E[c] = Math.max(D[0][c], D[1][c] * 0.9) } else direct(q[0] + q[3] * o, q[1] + q[4] * o, q[2] + q[5] * o, q[3], q[4], q[5], E); for (let c = 0; c < C; c++) A[k + c] = E[c] })
+  // the corners of pack furniture are lit one by one
+  const lift = (q, v, out) => { for (let c = 0; c < 3; c++) out[c] = q.P[v * 3 + c] + q.N[v * 3 + c] * 0.012; out[1] += 0.004 }
+  const o3 = [0, 0, 0]
+  for (const q of meshes) {
+    const nv = q.P.length / 3; q.A = new Float32Array(nv * C)
+    for (let v = 0; v < nv; v++) {
+      lift(q, v, o3); E.fill(0); direct(o3[0], o3[1], o3[2], q.N[v * 3], q.N[v * 3 + 1], q.N[v * 3 + 2], E)
+      if (q.mat.cut) { const F2 = new Float64Array(C); direct(o3[0], o3[1], o3[2], -q.N[v * 3], -q.N[v * 3 + 1], -q.N[v * 3 + 2], F2); for (let c = 0; c < C; c++) E[c] = Math.max(E[c], F2[c] * 0.9) }
+      for (let c = 0; c < C; c++) q.A[v * C + c] = E[c]
+    }
+  }
   // ---- second pass: what the room throws back
   const near = (id, s, t) => { const p = pats[id]; return ((p.y + Math.round(t * (p.h - 1))) * S + p.x + Math.round(s * (p.w - 1))) * C }
   const gather = (x, y, z, nx, ny, nz, N, out, amb) => {
@@ -82,17 +97,25 @@ export async function bake(cell, dir, { rays = 40, preview = false } = {}) {
       const f = hitAny(x, y, z, dx, dy, dz, 30)
       if (!f) { open += 1; continue }
       open += Math.min(1, f.distance / 2.2)
-      const T = f.faceIndex, id = who[T], p = pats[id], i0 = T * 9, fx = f.point.x, fy = f.point.y, fz = f.point.z
+      const T = f.faceIndex, id = who[T], p = id >= 0 ? pats[id] : meshes[-1 - id], i0 = T * 9, fx = f.point.x, fy = f.point.y, fz = f.point.z
       // barycentric place on the patch
       const ax = pos[i0], ay = pos[i0 + 1], az = pos[i0 + 2], e1x = pos[i0 + 3] - ax, e1y = pos[i0 + 4] - ay, e1z = pos[i0 + 5] - az, e2x = pos[i0 + 6] - ax, e2y = pos[i0 + 7] - ay, e2z = pos[i0 + 8] - az, px = fx - ax, py = fy - ay, pz = fz - az
       const d11 = e1x * e1x + e1y * e1y + e1z * e1z, d12 = e1x * e2x + e1y * e2y + e1z * e2z, d22 = e2x * e2x + e2y * e2y + e2z * e2z, p1 = px * e1x + py * e1y + pz * e1z, p2 = px * e2x + py * e2y + pz * e2z, D = d11 * d22 - d12 * d12 || 1, v = (d22 * p1 - d12 * p2) / D, w = (d11 * p2 - d12 * p1) / D, s = st[T * 6] * (1 - v - w) + st[T * 6 + 2] * v + st[T * 6 + 4] * w, t = st[T * 6 + 1] * (1 - v - w) + st[T * 6 + 3] * v + st[T * 6 + 5] * w
-      const m = near(id, Math.min(1, Math.max(0, s)), Math.min(1, Math.max(0, t))), al = p.mat.avg, g = (al[0] + al[1] + al[2]) / 3
-      out[0] += A[m] * al[0]; out[1] += A[m + 1] * al[1]; out[2] += A[m + 2] * al[2]; out[3] += A[m + 3] * g; out[4] += A[m + 4] * g; out[5] += A[m + 5] * g
+      const al = p.mat.avg, g = (al[0] + al[1] + al[2]) / 3
+      let L = A, m = 0, w0 = 1
+      if (id >= 0) m = near(id, Math.min(1, Math.max(0, s)), Math.min(1, Math.max(0, t))); else { // the nearest of the three corners
+        const c = corner[T]; w0 = 0; L = p.A; m = c[v > 0.5 ? 1 : w > 0.5 ? 2 : 0] * C
+      }
+      out[0] += L[m] * al[0]; out[1] += L[m + 1] * al[1]; out[2] += L[m + 2] * al[2]; out[3] += L[m + 3] * g; out[4] += L[m + 4] * g; out[5] += L[m + 5] * g
     }
     const b = 1.45 / N; for (let c = 0; c < C; c++) out[c] *= b
     const o = open / N; out[0] += amb[0] * o; out[1] += amb[1] * o; out[2] += amb[2] * o
   }
   const G = new Float64Array(C)
+  for (const q of meshes) {
+    const nv = q.P.length / 3; q.B = new Float32Array(nv * C)
+    for (let v = 0; v < nv; v++) { lift(q, v, o3); G.fill(0); gather(o3[0], o3[1], o3[2], q.N[v * 3], q.N[v * 3 + 1], q.N[v * 3 + 2], rays >> 1, G, cell.ambient); for (let c = 0; c < C; c++) q.B[v * C + c] = G[c] }
+  }
   each((p, k) => { G.fill(0); const o = 0.012; gather(q[0] + q[3] * o, q[1] + q[4] * o, q[2] + q[5] * o, q[3], q[4], q[5], p.w * p.h < 60 ? rays >> 1 : rays, G, cell.ambient); for (let c = 0; c < C; c++) B[k + c] = G[c] })
   // the bounce is smooth by nature: blur away its noise inside each patch, then add the direct light
   const tmp = new Float32Array(S * C)
@@ -149,6 +172,7 @@ export async function bake(cell, dir, { rays = 40, preview = false } = {}) {
   for (const k in cell.anchors) for (const a of cell.anchors[k]) if (!near2(a, 0.75)) miss.push('anchor ' + k + ' ' + a.slice(0, 3).map(v => v.toFixed(1)))
   // ---- mesh
   let nv = 0, ni = 0; for (const p of pats) { nv += (p.nu + 1) * (p.nv + 1); ni += p.nu * p.nv * 6 }
+  for (const q of meshes) { nv += q.P.length / 3; ni += q.I.length }
   const vb = Buffer.alloc(nv * 24), ib = new Uint32Array(ni), cut = [], solidI = [], floorI = []; let v = 0
   for (const p of pats) {
     const w = p.nu + 1, base = v
@@ -156,21 +180,38 @@ export async function bake(cell, dir, { rays = 40, preview = false } = {}) {
       const k = j * w + i, o = v * 24
       for (let c = 0; c < 3; c++) vb.writeInt16LE(Math.round(p.P[k * 3 + c] * 1000), o + c * 2)
       vb.writeUInt8(p.part, o + 6); vb.writeUInt8(p.mat.layer, o + 7)
-      for (let c = 0; c < 2; c++) vb.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(p.UV[k * 2 + c] * 512))), o + 8 + c * 2)
+      for (let c = 0; c < 2; c++) vb.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(p.UV[k * 2 + c] * (p.mat.layer > 127 ? 1024 : 512)))), o + 8 + c * 2)
       vb.writeUInt16LE(Math.round((p.x + 0.5 + i / p.nu * (p.w - 1)) / S * 65535), o + 12); vb.writeUInt16LE(Math.round((p.y + 0.5 + j / p.nv * (p.h - 1)) / S * 65535), o + 14)
       for (let c = 0; c < 3; c++) vb.writeUInt8(Math.round(p.mat.tint[c] * 255), o + 16 + c)
-      vb.writeUInt8(Math.min(255, Math.round(p.mat.gloss * 255)), o + 19); vb.writeUInt8(Math.min(255, Math.round((p.mat.e || 0) * 32)), o + 20); vb.writeUInt8(['main', 'day', 'a', 'b'].indexOf(p.mat.eg) + (p.mat.tv ? 4 : 0), o + 21)
+      vb.writeUInt8(Math.min(255, Math.round(p.mat.gloss * 255)), o + 19); vb.writeUInt8(Math.min(255, Math.round((p.mat.e || 0) * 32)), o + 20); vb.writeUInt8(['main', 'day', 'a', 'b'].indexOf(p.mat.eg) + (p.mat.tv ? 4 : 0) + (p.mat.paint ? 16 : 0), o + 21)
     }
     const to = p.mat.cut ? cut : solidI
     for (let j = 0; j < p.nv; j++) for (let i = 0; i < p.nu; i++) { const a = base + j * w + i; to.push(a, a + 1, a + w + 1, a, a + w + 1, a + w); if (p.floor) floorI.push(a, a + 1, a + w + 1, a, a + w + 1, a + w) }
   }
+  for (const q of meshes) {
+    const base = v, n2 = q.P.length / 3, mat = q.mat
+    for (let i = 0; i < n2; i++, v++) {
+      const o = v * 24
+      for (let c = 0; c < 3; c++) vb.writeInt16LE(Math.round(q.P[i * 3 + c] * 1000), o + c * 2)
+      vb.writeUInt8(q.part, o + 6); vb.writeUInt8(mat.layer, o + 7)
+      for (let c = 0; c < 2; c++) vb.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(q.U[i * 2 + c] * mat.uvk))), o + 8 + c * 2)
+      const L = (c) => enc(q.A[i * C + c] + q.B[i * C + c]) & 0xfc   // six bits pack much better and cannot be told apart
+      for (let c = 0; c < 4; c++) vb.writeUInt8(L(c), o + 12 + c)
+      vb.writeUInt8(L(4), o + 22); vb.writeUInt8(L(5), o + 23)
+      for (let c = 0; c < 3; c++) vb.writeUInt8(Math.round(mat.tint[c] * 255), o + 16 + c)
+      vb.writeUInt8(Math.min(255, Math.round(mat.gloss * 255)), o + 19); vb.writeUInt8(Math.min(255, Math.round((mat.e || 0) * 32)), o + 20)
+      vb.writeUInt8(['main', 'day', 'a', 'b'].indexOf(mat.eg || 'main') + 8 + (mat.paint ? 16 : 0), o + 21)
+    }
+    const to = mat.cut ? cut : solidI
+    for (let k = 0; k < q.I.length; k++) to.push(base + q.I[k])
+  }
   ib.set(solidI); ib.set(cut, solidI.length)
   const r3 = (o) => JSON.parse(JSON.stringify(o, (k, x) => typeof x === 'number' ? Math.round(x * 1000) / 1000 : x))
-  const head = { v: 1, type: cell.type, verts: nv, solid: solidI.length, cut: cut.length, floor: floorI.length, ...r3({ env: cell.env, spawn: cell.spawn || [0, 0, 1.5, 0], groups: cell.groups || {}, gleam: cell.lights.filter(l => l.group !== 1 && l.power >= 1.5).map(l => [...l.p, ...l.color.map(c => c * Math.min(8, l.power) / 8), l.group]), boxes: cell.boxes.map(b => [...b.c, ...b.h, b.yaw, b.part, ...(b.pitch ? [b.pitch] : [])]), links: cell.links, parts: cell.parts, uses: cell.uses, seats: cell.seats, npcs: cell.npcs, anchors: cell.anchors, spots: cell.spots, levels: cell.levels }), probes, walk: walk.map(({ g, ...w }) => ({ ...w, g: Buffer.from(g).toString('base64') })) }
+  const head = { v: 1, tex: cell.tex?.length ? cell.tex : undefined, paints: cell.paints, type: cell.type, verts: nv, solid: solidI.length, cut: cut.length, floor: floorI.length, ...r3({ env: cell.env, spawn: cell.spawn || [0, 0, 1.5, 0], groups: cell.groups || {}, gleam: cell.lights.filter(l => l.group !== 1 && l.power >= 1.5).map(l => [...l.p, ...l.color.map(c => c * Math.min(8, l.power) / 8), l.group]), boxes: cell.boxes.map(b => [...b.c, ...b.h, b.yaw, b.part, ...(b.pitch ? [b.pitch] : [])]), links: cell.links, parts: cell.parts, uses: cell.uses, seats: cell.seats, npcs: cell.npcs, anchors: cell.anchors, spots: cell.spots, levels: cell.levels }), probes, walk: walk.map(({ g, ...w }) => ({ ...w, g: Buffer.from(g).toString('base64') })) }
   const js = Buffer.from(JSON.stringify(head)), pad = Buffer.alloc((4 - (js.length + 4) % 4) % 4, 32), len = Buffer.alloc(4); len.writeUInt32LE(js.length + pad.length)
   const bin = zlib.deflateRawSync(Buffer.concat([len, js, pad, vb, Buffer.from(ib.buffer), Buffer.from(new Uint32Array(floorI).buffer)]), { level: 9 })
   fs.writeFileSync(`${dir}${cell.type}.bin`, bin)
 
   const kB = (f) => Math.round(fs.statSync(f).size / 1024)
-  console.log(`${cell.type}: ${pats.length} patches, ${nv} verts, ${ni / 3} tris, map ${S} at ${dens.toFixed(1)}/m, ${cell.lights.length} lamps, floor light ${(sum / Math.max(1, cnt)).toFixed(2)}, ${cell.parts.length} parts, ${cell.seats.length} seats, ${cell.npcs.length} people, ${kB(`${dir}${cell.type}.bin`)} + ${kB(`${dir}${cell.type}.webp`)} kB, ${((Date.now() - t0) / 1000).toFixed(0)} s${miss.length ? '\n  OUT OF REACH: ' + miss.join('; ') : ''}`)
+  console.log(`${cell.type}: ${pats.length} patches, ${nv} verts, ${ni / 3} tris, map ${S} at ${dens.toFixed(1)}/m, ${cell.lights.length} lamps, floor light ${(sum / Math.max(1, cnt)).toFixed(2)}, ${cell.parts.length} parts, ${cell.seats.length} seats, ${cell.npcs.length} people, ${meshes.reduce((a, q) => a + q.I.length / 3, 0)} furniture tris, ${cell.tex?.length || 0} pictures, ${kB(`${dir}${cell.type}.bin`)} + ${kB(`${dir}${cell.type}.webp`)} kB, ${((Date.now() - t0) / 1000).toFixed(0)} s${miss.length ? '\n  OUT OF REACH: ' + miss.join('; ') : ''}`)
 }

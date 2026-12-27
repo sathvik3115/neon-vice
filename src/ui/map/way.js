@@ -27,7 +27,7 @@ export class Way {
   _find(g, me, t, now) {
     this.next = now + AGAIN * 1000
     this.goal = t
-    const v = g.player?.vehicle, free = v && (v.kind === 'boat' || v.kind === 'heli')
+    const v = g.player?.vehicle, free = v && (v.kind === 'boat' || v.kind === 'heli' || v.kind === 'plane')
     const r = free ? null : plan(g, { x: me.x, z: me.z, yaw: v && Math.abs(v.speed) > 3 ? v.yaw : null }, t)
     const pts = r ? r.pts : [{ x: me.x, z: me.z }, { x: t.x, z: t.z }]
     this.turns = r?.turns || []

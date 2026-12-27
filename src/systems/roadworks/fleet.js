@@ -82,7 +82,7 @@ export class Fleet {
     if (!near) return false
     const L = near.lane, sg = roads.project(L, S.gate.x, S.gate.z, _q).s
     if (sg < 16 || L.length - sg < 4 || g.vehicles.list.some(v => Math.hypot(v.pos.x - S.bay.x, v.pos.z - S.bay.z) < 6)) return false
-    const a = this.send(id || (S.def.kind === 'pit' || R() < 0.4 ? 'gravelback' : 'tumbler'), L, sg - 11)
+    const a = this.send(id || (S.def.kind === 'pit' ? (R() < 0.4 ? 'camel' : 'gravelback') : R() < 0.4 ? 'gravelback' : 'tumbler'), L, sg - 11)
     if (!a) return false
     const v = a.v, at = (s, d, w) => { const p = roads.pointAt(L, s, _p), c = Math.cos(p.yaw), n = Math.sin(p.yaw); return { x: p.x - c * d, y: p.y, z: p.z + n * d, w: p.yaw + w } }
     a.halt = { lane: L.id, s: sg - 11 }

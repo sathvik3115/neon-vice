@@ -1,6 +1,7 @@
 // Road works: a stretch of one lane behind cones, somewhere else every one to three days, and lamp repairs that last a
 // few hours. What there is follows from the day and the number of the place, so everybody can work it out; the host only
 // says which ones stand (they come and go while nobody looks) and who may drive past.
+import { operate, machineFor } from './operator.js'
 import * as THREE from 'three'
 import { MASK } from '../../world/Nav.js'
 import { Build } from '../streetlife/build.js'
@@ -176,8 +177,9 @@ export class Works {
     // a machine in the shut lane
     if (this.m.sites.cars && d < 170 && !W.cars && W.kind !== 'cable') {
       const p = this.at(W, W.s1 - 6, 0.1)
-      if (W.t < 4 || !this.m.seen(p.x, p.y + 1.4, p.z)) { const v = g.vehicles.spawn(W.kind === 'pave' ? 'flatfoot' : 'burrow', p.x, p.y + 0.05, p.z, p.yaw + (W.kind === 'pave' ? 0 : Math.PI)); v.fuel = 0.6; v.works = true; W.cars = [v]; g.net?.sendVehicleSpawn(v) }
-    } else if (W.cars && d > 260) { for (const v of W.cars) if (!v.occupants.some(Boolean)) this.m.dismiss(v); W.cars = null }
+      if (W.t < 4 || !this.m.seen(p.x, p.y + 1.4, p.z)) { const v = g.vehicles.spawn(machineFor(W.kind === 'pave' ? 'flatfoot' : 'lane', W.id), p.x, p.y + 0.05, p.z, p.yaw + (W.kind === 'pave' ? 0 : Math.PI)); v.fuel = 0.6; v.works = true; W.cars = [v]; g.net?.sendVehicleSpawn(v) }
+    } else if (W.cars) for (const v of W.cars) operate(g, v, g.sky.hour >= 7 && g.sky.hour < 17.5, d)
+    if (W.cars && d > 260) { for (const v of W.cars) if (!v.occupants.some(Boolean)) this.m.dismiss(v); W.cars = null }
   }
 
   // one lane for two directions: let one side go until its queue is through, empty the lane, change over

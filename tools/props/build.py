@@ -109,8 +109,8 @@ if __name__=='__main__':
     keep=~(spit|(m[:,1]>1.9*1.2-.12)|((m[:,2]>.28)&(m[:,1]>1.55))|((np.hypot(m[:,0]-.1,m[:,2])<.09)&(m[:,1]>1.9))); P,c,m=P[keep],c[keep],m[keep]
     # a handful of clean colours instead of what a poster leaves on one triangle; white takes the vendor's colour
     hi,lo=c.max(1),c.min(1); sat=(hi-lo)/(hi+1e-3); warm=(c[:,0]>c[:,1]*1.25)&(c[:,1]>c[:,2]); k=np.tile([.66,.68,.70],(len(c),1)); k[(hi<.24)]=[.05,.05,.055]; k[(sat>.75)&warm&(hi>.45)]=[1,1,1]; k[(sat>.2)&warm&(hi>.3)&(sat<=.75)]=[.62,.47,.3]; big=(np.abs(m[:,2]+.27)<.06)&(m[:,1]>.2); k[big&(sat>.5)]=[.88,.84,.74]
-    P=P*[-1,1,-1]; P[...,0]-=.22; R.append(dict(id='cart_hotdog',P=P,c=k,U=None,pic=None,want=1000,clean=True))
-    for mid_,w,h,cell in (([.02,1.785,.672],1.12,.27,(0,.3125,1,.655)),([.3,1.24,.275],.44,.6,(0,.655,1,1)),): P,U=quad(mid_,[1,0,0],[0,1,0],w,h,cell); R.append(dict(id='cart_hotdog',P=P,c=np.full((2,3),.97),U=U,pic='signs',want=2,im=signs()))
+    P=P*[-1,1,-1]; P[...,0]-=.22; low=P[...,1].max(1)<1.60; P,k=P[low],k[low]; R.append(dict(id='cart_hotdog',P=P,c=k,U=None,pic=None,want=1000,clean=True))
+    for mid_,w,h,cell in (([.02,2.10,.50],1.12,.26,(0,.3125,1,.655)),([.3,1.24,.275],.44,.6,(0,.655,1,1)),): P,U=quad(mid_,[1,0,0],[0,1,0],w,h,cell); R.append(dict(id='cart_hotdog',P=P,c=np.full((2,3),.97),U=U,pic='signs',want=2,im=signs()))
     # the sheet: 256 px a picture, the last one white for all that has only colour
     pics=[]; 
     for r in R:

@@ -91,7 +91,7 @@ export class Flood extends Happening {
     const spray = this.wake > (few ? 0.09 : 0.045)
     if (spray) this.wake = 0
     for (const v of g.vehicles.list) {
-      if (v.kind === 'boat' || v.kind === 'heli') continue
+      if (v.kind === 'boat' || v.kind === 'heli' || v.kind === 'plane') continue
       const deep = this.depth(v.pos), sp = Math.abs(v.speed)
       if (!(deep > 0.05)) continue
       // whoever drives here feels it

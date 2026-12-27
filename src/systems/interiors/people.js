@@ -8,6 +8,7 @@ import { SEAT_H } from '../../game/NPCs.js'
 import { hashSeed, rng } from '../../chars/looks.js'
 import { WEAPONS } from '../../game/Weapons.js'
 import { uniform } from '../police/uniforms.js'
+import { KINDS } from './kinds.js'
 
 const R = Math.random
 const pick = (a) => a[Math.floor(R() * a.length)]
@@ -100,7 +101,7 @@ export class People {
 
   _add(d, i, n) {
     const g = this.game, room = this.room, T = room.place.type
-    const cop = d.cop, kind = cop ? 'cop' : KIND[d.look] === 'firefighter' ? 'firefighter' : ROLE[d.role] || KIND[d.look] || (d.role === 'patron' ? pick(CROWD[T] || ['local']) : 'shopkeeper')
+    const cop = d.cop, kind = cop ? 'cop' : KIND[d.look] === 'firefighter' ? 'firefighter' : ROLE[d.role] || KIND[d.look] || (d.role === 'patron' ? pick(CROWD[T] || KINDS[T]?.crowd || ['local']) : 'shopkeeper')
     const seed = hashSeed(room.place.id + d.role + n + (d.role === 'patron' ? Math.floor(g.time / 60) : '')) % 1e6
     const s = { d, i, stay: 0, mode: d.does, t: 0, wait: R() * 3, path: null, at: 0, seat: null, speed: 1.05 + R() * 0.35, said: -99, phase: R() * 6, y: d.at[1] || 0, home: null, out: false }
     if (d.does === 'serve' && d.route) s.stop = 0
@@ -239,7 +240,7 @@ export class People {
 
   _greet(a, s) {
     const d = s.d, T = this.room.place.type
-    if (d.does === 'serve') this.say(a, { bar: 'bar', nightclub: 'bar', diner: 'diner', cafe: 'diner', gunshop: 'gun', policeStation: 'police', hospital: 'hospital', bank: 'bank', hotel: 'hotel', office: 'office' }[T] || 'shop', 3)
+    if (d.does === 'serve') this.say(a, { bar: 'bar', nightclub: 'bar', diner: 'diner', cafe: 'diner', gunshop: 'gun', policeStation: 'police', hospital: 'hospital', bank: 'bank', hotel: 'hotel', office: 'office' }[T] || KINDS[T]?.say || 'shop', 3)
     else if (T === 'fireStation') this.say(a, 'fire', 3)
     else if (d.role === 'prisoner') this.say(a, 'prisoner', 3)
     else if (MALL[T]) { if (d.role === 'guard') this.say(a, 'mallguard', 3); else if (R() < 0.3) this.say(a, 'mall', 4) }

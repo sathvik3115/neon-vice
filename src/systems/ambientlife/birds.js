@@ -2,6 +2,7 @@
 // All movement happens in the vertex shader; the CPU only picks places.
 import * as THREE from 'three'
 import { SURF, WORLD_FX } from '../../world/World.js'
+import { fetchAsset } from '../../core/assets.js'
 
 const FLOCKS = 4, GROUPS = 4, PER_GROUP = 9
 // where gulls hang about: x, z, radius. Beach line, piers, docks, lighthouse, bays
@@ -30,24 +31,49 @@ function birdGeometry(gull) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3))
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
   g.setAttribute('wing', new THREE.Float32BufferAttribute(part, 1))
+  g.setAttribute('rest', new THREE.Float32BufferAttribute(v.map((q, i) => (part[Math.floor(i / 3)] && i % 3 === 0 ? q * 0.14 : q)), 3))
+  g.computeVertexNormals()
   return g
 }
 
+// the gull and the bird of the owner's packs (tools/animals/birds.mjs): spread, folded, and which part a corner belongs to
+async function readShapes() {
+  const raw = new Uint8Array(await new Response(new Blob([await fetchAsset('animals/birds.bin?v=3', { rounds: 2 })]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  const l = new DataView(raw.buffer).getUint32(0, true), out = {}
+  let o = 4 + l
+  for (const [name, n, m] of JSON.parse(new TextDecoder().decode(raw.subarray(4, o)))) {
+    const d = new DataView(raw.buffer, o), at = (k, size, f) => { const a = new Float32Array(n * size); for (let i = 0; i < n * size; i++) a[i] = f(Math.floor(i / size) * 20 + k, i % size); return new THREE.BufferAttribute(a, size) }
+    out[name] = {
+      position: at(0, 3, (q, i) => d.getInt16(q + i * 2, true) / 20000), rest: at(6, 3, (q, i) => d.getInt16(q + i * 2, true) / 20000), normal: at(12, 3, (q, i) => d.getInt8(q + i) / 127),
+      wing: at(15, 1, (q) => d.getUint8(q)), color: at(16, 3, (q, i) => d.getUint8(q + i) / 255), index: new THREE.BufferAttribute(Uint16Array.from({ length: m }, (_, i) => d.getUint16(n * 20 + i * 2, true)), 1),
+    }
+    o += n * 20 + m * 2
+  }
+  return out
+}
+
 const COMMON = `
-attribute vec3 color; attribute float wing; attribute vec4 seed; // four random numbers, the first picks the flock
+attribute vec3 color, rest; attribute float wing; // wing: 0 body, 1 wing, 2 leg
+ attribute vec4 seed; // four random numbers, the first picks the flock
 uniform float uTime, uSize; uniform vec4 uAt[ 4 ];
 varying vec3 vC, vN; varying float vD;
+vec3 vNor; uniform float uKind;
+vec3 uTone( vec4 s ) { return uKind < 0.5 ? vec3( 1.0 ) : s.w < 0.12 ? vec3( 2.1, 1.95, 1.8 ) : s.w < 0.24 ? vec3( 1.25, 0.85, 0.62 ) : vec3( 0.85 + 0.3 * s.y ); }
 vec3 bent( vec3 p, float flap, float fold ) {
-  if ( wing < 0.5 ) return p;
+  vNor = normal;
+  if ( wing > 1.5 ) return p * fold;
+  if ( wing < 0.5 ) return mix( p, rest, fold );
   float x = abs( p.x ), s = sign( p.x );
-  float a = flap * ( x > 0.4 ? 0.55 : 1.0 ), r = x * ( 1.0 - fold * 0.86 );
-  return vec3( s * r * cos( a ), p.y + r * sin( a ) + ( x > 0.4 ? 0.26 * sin( flap ) : 0.0 ), p.z - fold * x * 0.2 );
+  float a = flap * mix( 1.0, 0.55, smoothstep( 0.3, 0.5, x ) );
+  vec3 q = vec3( s * x * cos( a ), p.y + x * sin( a ) + 0.26 * sin( flap ) * smoothstep( 0.34, 0.46, x ), p.z );
+  vNor = normalize( mix( vec3( normal.x * cos( a ) - s * normal.y * sin( a ), normal.y * cos( a ) + s * normal.x * sin( a ), normal.z ), vec3( s, 0.35, 0.0 ), fold ) );
+  return mix( q, rest, fold );
 }
 void put( vec3 p, vec3 at, vec3 fwd, float bank ) {
   vec3 f = normalize( fwd ), r = normalize( cross( vec3( 0.0, 1.0, 0.0 ), f ) ), u = cross( f, r );
   vec3 r2 = r * cos( bank ) + u * sin( bank ), u2 = u * cos( bank ) - r * sin( bank );
   vec3 w = at + ( r2 * p.x + u2 * p.y + f * p.z ) * uSize;
-  vN = u2; vC = color;
+  vN = r2 * vNor.x + u2 * vNor.y + f * vNor.z; vC = color * uTone( seed );
   vec4 mv = viewMatrix * vec4( w, 1.0 );
   vD = length( mv.xyz );
   gl_Position = projectionMatrix * mv;
@@ -69,6 +95,7 @@ void main() {
 }`
 // uAt.w: below 0 sitting, otherwise seconds since they were startled
 const GROUND = COMMON + `
+uniform float uUp;
 void main() {
   int i = int( seed.x * 4.0 );
   vec4 c = uAt[ i ];
@@ -80,7 +107,7 @@ void main() {
   vec2 off = vec2( cos( k ), sin( k ) ) * ( 0.7 + seed.w * 2.6 ) + mix( a, b, walk ) * 0.45;
   vec3 fwd = vec3( b.x - a.x, 0.0, b.y - a.y ) + 0.001;
   float peck = c.w < 0.0 && walk < 0.01 ? max( sin( uTime * 7.0 + k * 3.0 ), 0.0 ) * step( 0.45, fract( k + hop * 0.37 ) ) : 0.0;
-  vec3 at = vec3( c.x + off.x, c.y + 0.115 * uSize, c.z + off.y );
+  vec3 at = vec3( c.x + off.x, c.y + uUp * uSize, c.z + off.y );
   float fold = 1.0, flap = 0.05;
   if ( t > 0.0 && c.w > 0.0 ) {
     fwd = normalize( vec3( cos( k + 0.6 * seed.z ), 0.75 - 0.05 * t, sin( k + 0.6 * seed.z ) ) );
@@ -95,8 +122,8 @@ void main() {
 const FRAG = `
 uniform vec3 uSun, uSunCol, uSky, uFog; uniform vec2 uFogR; varying vec3 vC, vN; varying float vD;
 void main() {
-  vec3 n = normalize( vN );
-  vec3 c = vC * vC * 0.68 * ( uSky * ( 0.75 + 0.25 * n.y ) + uSunCol * ( 0.35 + 0.65 * abs( dot( n, uSun ) ) ) * 0.3 );
+  vec3 n = normalize( vN ) * ( gl_FrontFacing ? 1.0 : -1.0 );
+  vec3 c = vC * vC * 0.68 * ( uSky * ( 0.75 + 0.25 * n.y ) + uSunCol * ( 0.35 + 0.65 * max( dot( n, uSun ), 0.12 ) ) * 0.3 );
   gl_FragColor = vec4( mix( c, uFog, smoothstep( uFogR.x, uFogR.y, vD ) ), 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -114,29 +141,41 @@ export class Birds {
       uTime: WORLD_FX.uNvTime, uWind: WORLD_FX.uNvWind, uSun: WORLD_FX.uNvSunDir, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() },
       uFog: { value: game.scene.fog.color }, uFogR: { value: new THREE.Vector2(100, 500) },
     }
-    const make = (vertexShader, geo, count, slots, size) => {
+    const make = (vertexShader, geo, count, slots, size, kind = 0) => {
       const at = Array.from({ length: 4 }, () => new THREE.Vector4(0, -99, 0, 0))
       const seed = new Float32Array(count * slots * 4)
       for (let i = 0; i < count * slots; i++) seed.set([(Math.floor(i / count) + 0.5) / 4, Math.random(), Math.random(), Math.random()], i * 4)
       geo.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4))
       geo.instanceCount = count * slots
-      const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader, fragmentShader: FRAG, side: THREE.DoubleSide, fog: false, uniforms: { ...u, uAt: { value: at }, uSize: { value: size } } }))
+      const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader, fragmentShader: FRAG, side: THREE.DoubleSide, fog: false, uniforms: { ...u, uAt: { value: at }, uSize: { value: size }, uUp: { value: 0.115 }, uKind: { value: kind } } }))
       mesh.frustumCulled = false
       this.group.add(mesh)
       return { mesh, at }
     }
     this.air = make(AIR, birdGeometry(true), per, this.flocks, 1.35)
     this.gulls = make(GROUND, birdGeometry(true), PER_GROUP, this.groups, 1.25)
-    this.doves = make(GROUND, birdGeometry(false), PER_GROUP, this.groups, 0.95)
+    this.doves = make(GROUND, birdGeometry(false), PER_GROUP, this.groups, 0.95, 1)
     this.spots = Array.from({ length: this.groups }, () => ({ on: false, gull: false, x: 0, y: 0, z: 0, wait: Math.random() * 3, fled: -1 }))
     this.homes = Array.from({ length: this.flocks }, () => ({ i: -1, k: 0, x: 0, z: 0 }))
     this._t = 0
+    setTimeout(() => readShapes().then((g) => this._dress(g)).catch((e) => console.warn('[birds]', e?.message || e)), 4000)
     game.scene.add(this.group)
     this.off = [
       game.events.on('shot', (e) => { const p = e.from || e.by?.pos; if (p) this.scare(p.x, p.z, 55) }),
       game.events.on('vehicleExploded', (e) => { const p = e?.vehicle?.pos || e?.pos; if (p) this.scare(p.x, p.z, 130) }),
       game.events.on('lightning', (e) => { if (e.distance < 300) this.scare(e.x, e.z, 250) }),
     ]
+  }
+
+  // the shapes of the packs in place of the simple ones
+  _dress(g) {
+    if (this.gone) return
+    for (const [o, k, up] of [[this.air, 'far', 0], [this.gulls, 'gull', 0.19], [this.doves, 'dove', 0.14]]) {
+      const old = o.mesh.geometry, n = new THREE.InstancedBufferGeometry()
+      for (const a in g[k]) if (a === 'index') n.setIndex(g[k][a]); else n.setAttribute(a, g[k][a])
+      n.setAttribute('seed', old.attributes.seed.clone()); n.instanceCount = old.instanceCount
+      o.mesh.geometry = n; old.dispose(); o.mesh.material.uniforms.uUp.value = up
+    }
   }
 
   scare(x, z, r) {
@@ -230,6 +269,7 @@ export class Birds {
   }
 
   dispose() {
+    this.gone = true
     for (const f of this.off) f()
     this.game.scene.remove(this.group)
     for (const m of this.group.children) { m.geometry.dispose(); m.material.dispose() }

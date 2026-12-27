@@ -24,7 +24,7 @@ export function defOf(id) {
   }
   d.radius = d.kind === 'car' && !d.service ? Math.max(0.7, d.width * 0.46) : d.kind === 'bike' ? 0.42 : d.kind === 'heli' ? 1.25 : d.bodyWidth * 0.5 + 0.05
   // spheres along the body: ends and as many between them as the length asks for
-  const reach = d.kind === 'heli' ? 2.2 : d.length / 2 - d.radius, n = Math.max(2, Math.ceil(reach * 2 / (d.radius * 1.9)))
+  const reach = d.kind === 'heli' ? 2.2 : d.kind === 'plane' ? 2.9 : d.length / 2 - d.radius, n = Math.max(2, Math.ceil(reach * 2 / (d.radius * 1.9)))
   d.balls = d.kind === 'bike' ? [-reach, reach] : Array.from({ length: n + 1 }, (_, i) => -reach + reach * 2 * i / n)
   if (d.kind === 'car' && !d.service) d.balls = [-reach, 0, reach]
   d.stop = d.kind === 'bus' ? 0.52 : d.kind === 'truck' ? 0.58 : d.kind === 'bike' ? 0.8 : 1

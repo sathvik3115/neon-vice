@@ -22,4 +22,4 @@ export function factor(kind, zone, hour, day) {
 export function tidy(n) { return n < 100 ? Math.max(1, Math.round(n)) : n < 2000 ? Math.round(n / 5) * 5 : Math.round(n / 50) * 50 }
 
 const CAR = { compact: 3500, sedan: 4500, van: 5000, suv: 7000, muscle: 11000, sport: 19000, hyper: 48000, bike: 6000, truck: 12000, bus: 15000 }
-export const carValue = (def) => (def.service === 'limo' ? 24000 : (CAR[def.class] || 5000) * (def.kind === 'bike' && def.topSpeed > 55 ? 1.6 : 1))
+export const carValue = (def) => def.price || (def.service === 'limo' ? 24000 : (CAR[def.class] || 5000) * (def.kind === 'bike' && def.topSpeed > 55 ? 1.6 : 1))

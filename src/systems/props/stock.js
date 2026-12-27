@@ -1,7 +1,7 @@
 // Drawing of props: one instanced mesh per kind, grown when needed. A resting prop costs nothing here.
 import * as THREE from 'three'
 import { KINDS, geometryOf } from './kinds.js'
-import { PACKED, whenPacked } from './pack.js'
+import { whenPacked } from './pack.js'
 
 const _c = new THREE.Color()
 
@@ -10,7 +10,7 @@ export class Stock {
     this.game = game; this.mat = mat
     this.kinds = {}
     this.dirty = new Set()
-    this.off = whenPacked(() => this.redress())
+    this.off = whenPacked((names) => this.redress(names))
     this.glass = new THREE.MeshLambertMaterial({ color: 0xb8dde4, transparent: true, opacity: 0.32, depthWrite: false, emissive: 0x16262a })
   }
   _mesh(k, cap, old) {
@@ -26,11 +26,11 @@ export class Stock {
     return m
   }
   // the models of the prop pack have come in: what was drawn with others is drawn anew
-  redress() {
-    for (const k in KINDS) if (PACKED.includes(k)) KINDS[k].ready = null // made for the vendors before the pack was there
+  redress(names) {
+    for (const k in KINDS) if (names.includes(k)) KINDS[k].ready = null // made for the vendors before the pack was there
     for (const k in this.kinds) {
       const s = this.kinds[k]
-      if (!PACKED.includes(KINDS[k].from || k)) continue
+      if (!names.includes(KINDS[k].from || k)) continue
       this.game.renderer.instances.remove(s.mesh)
       s.mesh.geometry.dispose(); s.mesh.geometry = geometryOf(k)
       this.game.renderer.instances.add(this.game.scene, s.mesh)

@@ -17,6 +17,8 @@ addStrings('en', {
   'veh.refuel': 'Hold: fill up',
   'veh.full': 'The tank is full',
   'veh.heli': 'Jump: climb. Crouch: descend. Forward and back: tilt',
+  'veh.plane': 'Forward: throttle. When fast enough, jump lifts the nose, crouch lowers it. Back: close the throttle, brake on the ground',
+  'veh.arms': 'Stand still and hold jump: work the arm, bucket or dump body',
   'map.kind.fuel': 'Petrol station',
 })
 addStrings('nl', {
@@ -35,6 +37,8 @@ addStrings('nl', {
   'veh.board': 'Aan boord klimmen',
   'veh.refuel': 'Vasthouden: tanken',
   'veh.full': 'De tank is vol',
+  'veh.plane': 'Vooruit: gas. Snel genoeg: springen tilt de neus op, hurken laat hem zakken. Achteruit: gas dicht, op de grond remmen',
+  'veh.arms': 'Sta stil en houd springen vast: bedien de arm, bak of laadbak',
   'veh.heli': 'Springen: stijgen. Hurken: dalen. Vooruit en achteruit: kantelen',
   'map.kind.fuel': 'Tankstation',
 })

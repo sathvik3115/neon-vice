@@ -1,4 +1,4 @@
-// ?car=id&angle=35  ?base=/path/  ?lib=/path/CarModels.js  ?markers=1  ?bare=1
+// ?car=id&angle=35  ?only=id,id  ?base=/path/  ?lib=/path/CarModels.js  ?markers=1  ?bare=1
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
@@ -144,9 +144,10 @@ function throwPart(c, name) {
 
 const base = params.get('base') || '/cars/'
 await loadCarCatalog(base)
-await lib.everyVehicleReady()
-const catalog = listCars('all')
-const rowOf = { car: 0, bike: 6, truck: 7, bus: 7, boat: 8, heli: 8 }
+// ?only=id,id: those alone
+const only = params.get('only')?.split(','), catalog = listCars('all').filter(d => !only || only.includes(d.id))
+for (const d of catalog) await lib.ensureVehicle(d.id)
+const rowOf = { car: 0, bike: 6, truck: 7, bus: 7, boat: 8, heli: 8, plane: 8, still: 8 }
 const rows = []
 catalog.forEach(def => { const r = def.service ? 9 : def.kind === 'car' ? Math.floor(catalog.filter(d => d.kind === 'car' && !d.service).indexOf(def) / 6) : rowOf[def.kind] - 2; (rows[r] ??= []).push(def) })
 let z = -26

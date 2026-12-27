@@ -1,7 +1,8 @@
 // The large mall: two floors of shops around an atrium with a glass roof, two escalators, stairs, a fountain and a food court.
 import { Cell, glow, m } from '../kit.mjs'
 import { F } from '../furniture.mjs'
-import { S, bench, fountain, railing, snack, unit } from '../shops.mjs'
+import { bench, fountain, railing, snack, unit } from '../shops.mjs'
+import { P as S, cafeTable } from '../packs/shops_upg.mjs'
 export default () => {
   const c = new Cell('mall', { env: 'hall', ambient: [0.075, 0.072, 0.078], sheet: 1024, density: 7 })
   const U = 5, G = 4.7, T = 9.7, L = 30, W = 16, C = 8
@@ -41,14 +42,14 @@ export default () => {
     for (const z of [13, 17.5, 22, 26.5]) for (const x of [-14, -10]) c.panel(x, z, T - U, { w: 1.2, d: 1.2, power: 6, color: 0xfff0dc })
     for (const [z, o] of [[15, { shop: 'food', sign: ['sign5', 2], col: 0xf0b840 }], [21.2, { shop: 'drink', sign: ['sign4', 3], col: 0x8a5a3a, look: 'barman' }]]) c.at(-13.3, z, -Math.PI / 2, () => snack(c, o))
     c.neonSign(-12, 3.7, L, Math.PI, 3, 'neon2', 1, 0xff6aa8, { power: 6 })
-    for (const [x, z] of [[-10.4, 12.2], [-10.4, 16.2], [-10.4, 20], [-10.4, 23.8], [-13.6, 26.4], [-10.2, 27.2]]) { F.roundTable(c, x, z, { r: 0.5 }); for (const s of [-1, 1]) F.steelChair(c, x, z + s * 0.85, s > 0 ? Math.PI : 0, { seat: 0xf08aa0 }) }
-    F.plant(c, -15.4, 29.3, { h: 2, pot: 0xffffff }); F.vending(c, -15.55, 25, Math.PI / 2)
+    for (const [x, z] of [[-10.4, 12.2], [-10.4, 16.2], [-10.4, 20], [-10.4, 23.8], [-13.6, 26.4], [-10.2, 27.2]]) cafeTable(c, x, z, Math.PI / 2)
+    c.item('shp_planter', -15.6, 29.4, 0); F.vending(c, -15.55, 25, Math.PI / 2); c.item('shp_toyride', -15.0, 19.0, Math.PI / 2); c.item('u_l_claw', -15.4, 17.2, Math.PI / 2)
     c.npc('patron', -10, 14, 0, { does: 'eat', seats: 7 })
   }, U)
 
   // ---- in the hall ----
   fountain(c, 0, 22.6); for (const s of [-1, 1]) { bench(c, s * 3.0, 22.6, s * Math.PI / 2, 0xff8ab4); bench(c, s * 5.9, 8.2, -s * Math.PI / 2); bench(c, s * 5.9, 12.4, -s * Math.PI / 2); F.plant(c, s * 5.6, 10.3, { h: 2.2, pot: 0xffffff }); F.plant(c, s * 3.2, 1.0, { h: 2.4, pot: 0xff9ec0 }); F.plant(c, s * 3.3, 20.3, { h: 2.0, pot: 0x6cc4bc }); F.plant(c, s * 3.3, 24.9, { h: 2.0, pot: 0x6cc4bc }) }
-  F.atm(c, 7.65, 10.0, -Math.PI / 2); F.vending(c, 7.55, 20.0, -Math.PI / 2); c.at(0, 0, 0, () => { bench(c, 6.4, 20.0, -Math.PI / 2, 0xff8ab4); bench(c, 0, 17.9, 0); F.plant(c, 7.3, 10.0, { h: 1.9, pot: 0xffffff }); F.plant(c, 7.3, 20.0, { h: 1.9, pot: 0xffffff }); F.plant(c, -3.4, 0.7, { h: 1.9, pot: 0xffffff }) }, U)
+  F.atm(c, 7.65, 10.0, -Math.PI / 2); F.vending(c, 7.55, 20.0, -Math.PI / 2); c.item('shp_toyride', -7.0, 19.6, Math.PI / 2); c.item('u_l_claw', 7.45, 1.4, -Math.PI / 2); c.item('u_l_claw_b', -7.45, 1.4, Math.PI / 2); for (const s of [-1, 1]) c.item('shp_planter', s * 2.35, 22.6, Math.PI / 2, { s: 0.9 }); c.at(0, 0, 0, () => { bench(c, 6.4, 20.0, -Math.PI / 2, 0xff8ab4); bench(c, 0, 17.9, 0); F.plant(c, 7.3, 10.0, { h: 1.9, pot: 0xffffff }); F.plant(c, 7.3, 20.0, { h: 1.9, pot: 0xffffff }); F.plant(c, -3.4, 0.7, { h: 1.9, pot: 0xffffff }) }, U)
   // people
   c.npc('guard', 2.6, 2.4, 0, { does: 'wander', look: 'security' }); c.npc('guard', -5.6, 18, 0, { does: 'wander', look: 'security' }); c.npc('patron', 0, 6, 0, { does: 'wander', n: 7 }); c.npc('patron', 0, 6, 0, { does: 'browse', n: 6 }); c.npc('patron', 3, 22, 0, { does: 'sit', n: 3 })
   for (const [x, z] of [[0, 3.4], [-5.8, 4], [5.8, 4], [-5.8, 15], [5.8, 15], [0, 19.6], [5.6, 23], [-5.6, 23], [2.6, 25.6]]) c.spot('walk', x, z); for (const [x, z, y] of [[0, 2.6, 0], [-5, 7.4, 1.57], [5, 7.4, -1.57], [5, 13, -1.57], [-5, 14, 1.57], [2.6, 17.9, 0], [5.6, 24, -1.57]]) c.spot('walk', x, z, y, { y: U })

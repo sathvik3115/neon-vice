@@ -60,6 +60,7 @@ export const TYPES = {
   newsbox: {
     max: 48, range: 0.8,
     make: () => new Build().box(0.5, 0.72, 0.42, WHITE, 0, 0.72, 0).box(0.42, 0.34, 0.02, 0xd9e4ea, 0, 0.84, 0.215).box(0.34, 0.24, 0.025, 0xfaf7ee, 0, 0.83, 0.217).box(0.3, 0.05, 0.03, DARK, 0, 0.92, 0.218).box(0.12, 0.4, 0.3, DARK, 0, 0.2, 0).box(0.46, 0.05, 0.38, DARK, 0, 0.03, 0).done(),
+    panes: [[0.37, 0.375, 0.012, 0, 0.657, 0.209]],
     boxes: [[0.5, 1.08, 0.42, 0, 0.54, 0]],
     slots: [['newsbox', 0, 0.75, Math.PI]],
   },
@@ -128,6 +129,18 @@ export const TYPES = {
     make: () => { const b = new Build().cyl(0.03, 0.03, 2.3, 0xf4efe2, 0, 1.15, 0, 6); canopy(b, 1.3, 2.05, 0.5); return b.done() },
     boxes: [[0.08, 2.2, 0.08, 0, 1.1, 0]],
     slots: [['sand', 0.5, 0.2, 0, 'ground', 0]],
+  },
+  // the lifeguard's high chair, seaward of the huts that are part of the map
+  guard: {
+    max: 4, range: 1.6,
+    make: () => {
+      const b = new Build().box(0.9, 0.06, 0.6, 0xf4f2ea, 0, 1.3, 0.05).box(0.9, 0.7, 0.05, 0xf4f2ea, 0, 1.85, -0.3, -0.12)
+      for (const x of [-0.42, 0.42]) for (const z of [-0.45, 0.45]) b.box(0.07, 1.35, 0.07, 0xf4f2ea, x, 0.65, z)
+      for (let i = 0; i < 3; i++) b.box(0.9, 0.07, 0.04, 0xf4f2ea, 0, 0.3 + i * 0.32, 0.47)
+      return b.done()
+    },
+    boxes: [[1, 1.3, 1.1, 0, 0.65, 0], [1, 1.1, 0.14, 0, 1.85, -0.36]],
+    slots: [],
   },
   // new with the prop packs; they stand fast. Placed by more() in place.js
   postbox: {

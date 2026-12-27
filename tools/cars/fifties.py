@@ -5,7 +5,8 @@ import pack
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 W=pack.W
-CARS={'siesta':8,'mirage':7,'corsair':12,'pinewood':0,'homestead':10,'dowager':6,'cadenza':3,'oldcab':4,'postjeep':14,'provider':13,'wanderer':11}
+CARS={'siesta':8,'mirage':7,'corsair':12,'pinewood':0,'homestead':10,'dowager':6,'cadenza':3,'oldcab':4,'postjeep':14,'provider':13,'wanderer':11,'marlowe':1,'packstone':2,'hornbeam':9,'oldpolice':5,'fairhaven':15}
+if len(sys.argv)>1: CARS={k:CARS[k] for k in sys.argv[1:]}
 def main():
     z=np.load(W+'/fifties.npz');P,T,N,O=z['P'].astype(np.float64),z['T'],z['N'],z['O']
     e=np.stack([np.linalg.norm(P[:,a]-P[:,b],axis=1) for a,b in((0,1),(1,2),(2,0))],1).max(1);A=np.linalg.norm(np.cross(P[:,1]-P[:,0],P[:,2]-P[:,0]),axis=1)
@@ -27,5 +28,5 @@ def main():
         p=(p-[(lo[0]+hi[0])/2,lo[1]+1,(lo[2]+hi[2])/2])/100;p[:,:,0]*=-1;p[:,:,2]*=-1;p=p.astype(np.float32)
         with open(f'{W}/bike_{k}.bin','wb') as f: f.write(np.int32(len(p)).tobytes()+p.tobytes()+np.zeros_like(p).tobytes()+o.astype(np.int32).tobytes()+np.zeros((len(p),3),np.uint8).tobytes())
         print(k,len(p),'size',np.ptp(p.reshape(-1,3),axis=0).round(2))
-CENTRES={6:(177,2558),8:(184,2),7:(841,1061),12:(2090,1036),0:(2073,1853),10:(200,1014),3:(853,1842),4:(1520,2567),14:(1509,1031),13:(880,182),11:(2278,189)}
+CENTRES={6:(177,2558),8:(184,2),7:(841,1061),12:(2090,1036),0:(2073,1853),10:(200,1014),3:(853,1842),4:(1520,2567),14:(1509,1031),13:(880,182),11:(2278,189),1:(190,1850),2:(850,2560),9:(1515,150),5:(1515,1850),15:(2070,2580)}
 main()

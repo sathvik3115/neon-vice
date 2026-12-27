@@ -187,7 +187,8 @@ function body({ look }) {
 
 // dented car bodies: the model is sent once and split once
 const cars = new Map()
-function bend({ id, src, groups, need, seed, zones }) {
+function bend({ id, src, groups, need, seed, zones, forget }) {
+  if (forget) { cars.delete(id); return [null, []] }
   if (src) cars.set(id, { src: unpackBody(src), dense: {} })
   const c = cars.get(id), out = {}, dense = {}, transfer = []
   for (const g of groups) {

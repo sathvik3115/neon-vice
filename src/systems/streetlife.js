@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { walkGrid } from './peds/grid.js'
 import { CHUNK, placeChunk } from './streetlife/place.js'
-import { PACKED, SHEET, loadPack, whenPacked } from './props/pack.js'
+import { SHEET, loadPack, whenPacked, loadMore } from './props/pack.js'
 import { TYPES } from './streetlife/models.js'
 
 // structures stay part of the solid world; the rest can be knocked loose, so the props solver must not see it as scenery
@@ -42,10 +42,12 @@ export default class StreetLife {
     this.checkT = 0
     if (!this.meshes) this._createMeshes()
     this.game.streetlife = this
+    this.later = setTimeout(() => loadMore(this.game.manifest?.v), 6000)
   }
 
   stop() {
     this.on = false
+    clearTimeout(this.later)
     for (const c of this.chunks.values()) this._drop(c)
     this.chunks.clear()
     this.slots.length = 0; this.solids.length = 0
@@ -70,12 +72,12 @@ export default class StreetLife {
       this.game.renderer.instances.add(this.game.scene, mesh)
       this.meshes[id] = mesh
     }
-    this.undress = whenPacked(() => this._redress())
+    this.undress = whenPacked((names) => this._redress(names))
   }
   // the models of the prop pack came in after the match had begun
-  _redress() {
+  _redress(names) {
     const I = this.game.renderer.instances
-    for (const id of PACKED) {
+    for (const id of names) {
       const m = this.meshes?.[id]
       if (!m) continue
       I.remove(m); m.geometry.dispose(); m.geometry = TYPES[id].make(); I.add(this.game.scene, m)

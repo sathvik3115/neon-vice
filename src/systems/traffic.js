@@ -290,7 +290,7 @@ export default class Traffic {
     const wide = lane.limit >= 12 && big < 1 + this.agents.length * 0.16
     const v = g.vehicles.spawn(carId || pickCar(g.nav.zoneAt(p.x, p.z), Math.random, false, wide, bikes < 3), p.x, p.y, p.z, p.yaw)
     const a = new Agent(this, v, lane, s)
-    a.speed = lane.limit * 0.7
+    a.speed = Math.min(lane.limit * 0.7, a.v?.def.pedal ? 5 : 99)
     this.agents.push(a)
     g.net?.sendVehicleSpawn(v)
     if (v.kind === 'bike') this.crewT = 0 // nobody would believe a motorcycle without a rider

@@ -4,7 +4,8 @@
 import * as THREE from 'three'
 import { fetchAsset } from '../core/assets.js'
 import { t } from '../ui/i18n.js'
-import { loadKit, loadType, forget, dropKit } from './interiors/cell.js'
+import { loadKit, loadType, forget, dropKit, hashOf } from './interiors/cell.js'
+import { loadKinds } from './interiors/kinds.js'
 import { Room } from './interiors/room.js'
 import { People, dressGuest, exercise } from './interiors/people.js'
 import { Uses } from './interiors/uses.js'
@@ -42,8 +43,10 @@ export default class Interiors {
     try {
       const d = await fetchAsset('world/doors.json', { as: 'json' })
       this.homes = d.homes
-      this.list = d.places.map((p, i) => ({ ...p, door: { x: p.at[0], y: p.at[1], z: p.at[2], yaw: p.at[3] }, cellY: SKY + (i % LAYERS) * STEP, inside: 0 }))
-      for (const p of this.list) this.byId.set(p.id, p)
+      this.list = d.places.map((p) => ({ ...p, door: { x: p.at[0], y: p.at[1], z: p.at[2], yaw: p.at[3] }, cellY: 0, inside: 0 }))
+      // rooms hang above their own door: the lowest floor that no room close by already uses (the same on every machine)
+      for (const [i, p] of this.list.entries()) { const taken = new Set(); for (let j = 0; j < i; j++) { const q = this.list[j]; if (Math.abs(q.at[0] - p.at[0]) < 64 && Math.abs(q.at[2] - p.at[2]) < 64) taken.add(q.cellY) } let k = i % LAYERS; while (taken.has(SKY + k * STEP)) k++; p.cellY = SKY + k * STEP }
+      for (const p of this.list) { this.byId.set(p.id, p); if (p.hours) HOURS[p.type] = p.hours }
       ;(this.game.places ??= {}).doors = this.list
       if (this.on) this._open()
     } catch (e) { console.warn('[interiors] no doors', e) }
@@ -69,7 +72,8 @@ export default class Interiors {
     if (this.doors) return
     this.doors = new Doors(this); this.stations = new Stations(this); this.fronts = new Fronts(this)
     const P = this.game.places || {}, signs = [...(P.stations || []), ...(P.hospitals || [])]
-    this.shown = this.list.filter(p => !signs.some(s => (p.type === 'hospital' || p.type === 'policeStation') && Math.hypot(s.x - p.at[0], s.z - p.at[2]) < 70)).map(p => ({ x: p.at[0], z: p.at[2], kind: BLIP[p.type] || 'property', label: p.name }))
+    const blip = (p) => p.blip || BLIP[p.type] || 'property'
+    this.shown = this.list.filter(p => !signs.some(s => (p.type === 'hospital' || p.type === 'policeStation') && Math.hypot(s.x - p.at[0], s.z - p.at[2]) < 70)).map(p => ({ x: p.at[0], z: p.at[2], kind: blip(p), label: p.name }))
   }
 
   stop() {
@@ -89,13 +93,13 @@ export default class Interiors {
   // ---- for other systems -----------------------------------------------------------------------------------------
   // named spots of a place in the world: { counter: [{ x, y, z, yaw }], ... }; known once the place has been loaded
   anchors(id) {
-    const p = this.byId.get(id), r = this.rooms.get(id), h = r?.head || this.heads?.get(p?.type)
+    const p = this.byId.get(id), r = this.rooms.get(id), h = r?.head || this.heads?.get(p && this._key(p))
     if (!p || !h) return null
     const yaw = p.at[3] + Math.PI, s = Math.sin(yaw), c = Math.cos(yaw), out = {}
     for (const k in h.anchors) out[k] = h.anchors[k].map(([x, y, z, a]) => ({ x: p.at[0] + x * c + z * s, y: p.cellY + y, z: p.at[2] - x * s + z * c, yaw: a + yaw }))
     return out
   }
-  async load(id) { const p = this.byId.get(id); if (!p) return null; await this._file(p.type); return this.anchors(id) }
+  async load(id) { const p = this.byId.get(id); if (!p) return null; await this._file(p); return this.anchors(id) }
 
   // take over a kind of use ('shop', 'atm', 'wardrobe', 'sleep', 'terminal', 'part.vault', ...).
   // fn({ id, type, place, kind, use, part, pos }) returns false to let the default run. Returns a function that ends it.
@@ -104,7 +108,7 @@ export default class Interiors {
 
   // open or shut something for everybody. part: number, or a kind such as 'vault' for all of that kind; force opens locks
   setPart(id, part, open) {
-    if (typeof part === 'string') { const h = this.rooms.get(id)?.head || this.heads?.get(this.byId.get(id)?.type); for (const p of h?.parts || []) if (p.kind === part || p.label === part) this.setPart(id, p.id, open); return }
+    if (typeof part === 'string') { const p = this.byId.get(id), h = this.rooms.get(id)?.head || this.heads?.get(p && this._key(p)); for (const p of h?.parts || []) if (p.kind === part || p.label === part) this.setPart(id, p.id, open); return }
     const s = this.state(id)
     if (!!s.open[part] === !!open) return
     if (open) s.open[part] = 1; else delete s.open[part]
@@ -123,14 +127,22 @@ export default class Interiors {
   later(seconds, fn) { this.timers.push([this.time + seconds, fn]) }
 
   // ---- loading ---------------------------------------------------------------------------------------------------
-  _file(type) {
-    this.used.set(type, this.time + 12)
-    return loadType(type).then(f => { (this.heads ??= new Map()).set(type, f.head); return f })
+  // the file of a place: its kind, or one of the kind's other layouts, always the same one for the same door
+  _key(place) { const n = this.info?.variants?.[place.type] || 1, k = place.v !== undefined ? Math.min(place.v, n - 1) : hashOf(place.id) % n; return k ? `${place.type}-${k}` : place.type }
+  async _file(place) {
+    loadKinds()
+    const info = (await loadKit()).info
+    this.info = info
+    const key = this._key(place)
+    this.used.set(key, this.time + 12)
+    const [f] = await Promise.all([loadType(key), loadKinds()])
+    ;(this.heads ??= new Map()).set(key, f.head)
+    return f
   }
   async _room(place) {
     const run = this.run
     if (this.rooms.has(place.id)) return this.rooms.get(place.id)
-    const f = await this._file(place.type)
+    const f = await this._file(place)
     if (run !== this.run) return null
     if (!this.rooms.has(place.id)) this.rooms.set(place.id, new Room(this.game, place, f, this.state(place.id)))
     const r = this.rooms.get(place.id)
@@ -151,7 +163,7 @@ export default class Interiors {
     if (!place || this.busy || !this.on || !g.player?.alive) return false
     if (this.current) { if (this.current.id === id) return true; await this.exit(); if (this.current) return false }
     const run = this.run, car = g.player.vehicle, l = g.local, hud = g.ui.hud
-    if (car && (!(place.type === 'garage' || (place.type === 'fireStation' && car.carId === 'firetruck')) || g.player.seat !== 0)) return false
+    if (car && (!(place.type === 'garage' || (place.type === 'safehouse' && g.economy?.owns?.(place.id)) || (place.type === 'fireStation' && car.carId === 'firetruck')) || g.player.seat !== 0)) return false
     this.busy = true; l.frozen = true
     this.tell({ go: id })
     // the door goes up before the car goes in
@@ -214,7 +226,7 @@ export default class Interiors {
     const [x, y, z, yaw] = (bay && place.bay) || place.at, px = x + Math.sin(yaw) * far, pz = z + Math.cos(yaw) * far, f = this.game.world.ground(px, pz, y + 1.3, 3.5, _h)
     return { x: px, y: (f ? f.y : y) + 0.04, z: pz, yaw }
   }
-  _carOut(v, place) { const o = this.outside(place, v.halfLen + 1.6, true); this.fronts?.open(place.id, 4); v.place(o.x, o.y + 0.1, o.z, place.at[3]); v.speed = 0; if (v.vel) v.vel.set(0, 0, 0) }
+  _carOut(v, place) { const o = this.outside(place, v.halfLen + 1.6, true); this.fronts?.open(place.id, 4); v.place(o.x, o.y + 0.1, o.z, o.yaw); v.speed = 0; if (v.vel) v.vel.set(0, 0, 0) }
 
   // the city goes dark and the room lights up
   _inside(room, kit) {
@@ -395,14 +407,14 @@ export default class Interiors {
     if (g.isHost) for (const id of g.police?.indoors?.busy || []) need.add(id)   // officers still in there
     for (const [id, until] of this.soon) if (now > until) this.soon.delete(id); else need.add(id)
     for (const id of need) { const r = this.rooms.get(id); if (r) { r.idle = 0; if (r.people || g.isHost) { this._staff(r); r.people.list = r.people.list.filter(a => a.alive && g.npcs.byId.has(a.id)) } } else this._room(this.byId.get(id)).catch(() => {}) }
-    for (const r of [...this.rooms.values()]) { this.used.set(r.place.type, now + 12); if (!need.has(r.place.id) && !this.busy && ++r.idle > 8) this._drop(r) }
+    for (const r of [...this.rooms.values()]) { this.used.set(this._key(r.place), now + 12); if (!need.has(r.place.id) && !this.busy && ++r.idle > 8) this._drop(r) }
     // a garage knows its owner
     if (!this.current && this.fronts) for (const f of this.fronts.list) if (f.kind === 'garage' && f.show && g.economy?.owns?.(f.id)) {
       const d = Math.hypot(f.at[0] - me.pos.x, f.at[2] - me.pos.z)
       if (d < (me.vehicle ? 15 : 7) && Math.abs(me.pos.y - f.at[1]) < 4) this.fronts.open(f.id, 2.5)
     }
     // about to walk in: have it ready
-    if (!this.current) { const p = this.nearest(me.pos, 13); if (p) { this.keepKit = now + 40; loadKit().catch(() => {}); this._file(p.type).catch(() => {}) } } else this.keepKit = now + 40
+    if (!this.current) { const p = this.nearest(me.pos, 13); if (p) { this.keepKit = now + 40; loadKit().catch(() => {}); this._file(p).catch(() => {}) } } else this.keepKit = now + 40
     if (this.busy) return
     for (const [type, until] of this.used) if (now > until) { this.used.delete(type); forget(type) }
     if (this.keepKit && now > this.keepKit && !this.rooms.size) { this.keepKit = 0; dropKit() }

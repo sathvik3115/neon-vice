@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { t } from '../../ui/i18n.js'
 import { SEAT_H } from '../../game/NPCs.js'
 import { COUNT, SONGS } from './strings.js'
+import { MENUS } from './kinds.js'
 
 const R = Math.random, _l = new THREE.Vector3(), _w = new THREE.Vector3()
 const LOCKED = { vault: 1 }
@@ -76,6 +77,8 @@ export class Uses {
     if (u.kind === 'jukebox') return t(st.song ? 'in.jukeoff' : 'in.jukebox')
     if (u.kind === 'lift') return t(u.floor ? 'in.lift0' : 'in.lift1')
     if (u.kind === 'switch') return t('in.light')
+    if (u.label) return t('in.' + u.label)
+    if (u.kind === 'service') return t('in.service.' + u.id, { n: u.price || 0 })
     return t('in.' + u.kind)
   }
 
@@ -84,6 +87,7 @@ export class Uses {
     this.busyT = g.time + 0.35
     if (this.sys.taken(u.kind, { use: u, pos })) return
     switch (u.kind) {
+      case 'service': return this.service(u, pos)
       case 'sleep': return this.sleep(u)
       case 'tap': case 'water': return this.feed(3, 'gulp')
       case 'vending': if (!g.spend(2)) return hud.notify(t('in.poor'), 'warn'); g.audio?.play('vending', { pos }); this.busyT = g.time + 2.2; return void this.sys.later(1.3, () => { if (this.list.length) this.feed(12, 'gulp') })
@@ -138,12 +142,12 @@ export class Uses {
     const g = this.game, hud = g.ui.hud, a = this.staff()
     if (a) this.sys.call(a)
     const look = { id: 'look', label: t('in.item.look') }, done = () => g.ui.menuPanel.close()
-    const menu = MENU[u.shop]
-    if (menu) return this.panel('in.shop.' + u.shop, [...menu.map(([id, price, hp]) => ({ id, price, label: t('in.item.' + id), detail: t('in.item.hp', { n: hp }) })), look], (id) => {
+    const menu = MENU[u.shop] || MENUS[u.shop]
+    if (menu) return this.panel('in.shop.' + u.shop, [...menu.map(([id, price, hp]) => ({ id, price, label: t('in.item.' + id), detail: hp ? t('in.item.hp', { n: hp }) : '' })), look], (id) => {
       const m = menu.find(q => q[0] === id); done()
       if (!m) return
       if (!g.spend(m[1])) return hud.notify(t('in.poor'), 'warn')
-      g.audio?.play('till', { pos }); this.sys.later(0.5, () => this.feed(m[2], m[3]))
+      g.audio?.play('till', { pos }); this.sys.later(0.5, () => { if (m[2]) this.feed(m[2], m[3]); else { if (m[3]) g.audio?.play(m[3], { pos }); hud.notify(t('in.bought', { name: t('in.item.' + m[0]) }), 'ok') } })
     })
     if (u.shop === 'ammo') return this.panel('in.shop.ammo', [{ id: 'ammo', price: 60, label: t('in.item.ammo') }, look], (id) => {
       done()
@@ -161,6 +165,26 @@ export class Uses {
       g.vehicles.repair(v); hud.notify(t('in.repaired'), 'ok')
     })
     this.panel('in.shop.' + u.shop, [look], done)
+  }
+
+  // something the house does for you or lets you do: pay, a gesture, a sound, a line about it
+  // u: { id, price, hp, emote, sound, time, sit (a seat index you take meanwhile) }
+  service(u, pos) {
+    const g = this.game, hud = g.ui.hud
+    if (u.price && !g.spend(u.price)) return hud.notify(t('in.poor'), 'warn')
+    const a = this.staff()
+    if (a) this.sys.call(a)
+    const time = u.time || 2
+    g.audio?.play(u.sound || (u.price ? 'till' : 'uiPick'), { pos, volume: 0.6 })
+    this.act(u.emote || 'point', time)
+    this.busyT = g.time + time
+    this.sys.later(time, () => {
+      if (!this.list.length) return
+      if (u.hp) g.player.hp = Math.min(g.player.maxHp || 100, g.player.hp + u.hp)
+      // a game of chance: win: [odds, how many times the stake comes back]
+      if (u.win && Math.random() < u.win[0]) { const n = u.price * u.win[1]; g.addCash(n, true); g.audio?.play('cash', { pos }); return hud.notify(t('in.done.' + u.id + '.win', { n }), 'ok') }
+      hud.notify(t('in.done.' + u.id), u.win ? 'info' : 'ok')
+    })
   }
 
   // down the pole: hands on, a second of falling, a soft landing

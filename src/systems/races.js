@@ -243,7 +243,7 @@ export default class Races {
     const R = this.race = { T, L, trial, all, t: 0, state: 'grid', wait: 0, sendT: 0 }
     const way = rivals ? (T.way2 ||= runway(T)) : null, hard = Math.min(4, this.progress.wins[T.id] || 0), start = Math.floor(Math.random() * NAMES.length)
     for (let i = 0; i < rivals; i++) {
-      const p = slots[i], v = g.vehicles.spawn(T.cars[i % T.cars.length], p.x, p.y + 0.1, p.z, p.yaw, { mission: true })
+      const p = slots[i], v = g.vehicles.spawn(T.cars[(start + i) % T.cars.length], p.x, p.y + 0.1, p.z, p.yaw, { mission: true })
       v.locked = false; v.settled = true
       v.hp = 3000                 // a race is a rough business
       if (T.kind === 'boat') v.pos.y = -v.def.waterline

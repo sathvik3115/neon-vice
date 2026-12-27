@@ -1,5 +1,6 @@
 // The building sites: always in the same place, the same on every machine. The host puts people and machines on them
 // while a player is near.
+import { operate, machineFor } from './operator.js'
 import * as THREE from 'three'
 import { pushBox } from '../streetlife.js'
 import { everyVehicleReady } from '../../vehicles/CarModels.js'
@@ -67,7 +68,7 @@ export class Sites {
     const W = (p) => ({ ...S.P(p.x, p.z), y: y + (p.y || 0), yaw: S.th + (p.yaw || 0) })
     S.lampList = m.lamps.map(l => ({ ...l, ...W(l) }))
     S.posts = m.posts.map(p => ({ act: p.act, ...W(p), via: p.via && S.P(p.via[0], p.via[1]), climb: p.climb && { ...S.P(p.climb.x, p.climb.z), y, on: 1 }, by: null }))
-    S.spots = m.spots.map(p => ({ id: p.id, raise: p.raise, out: p.out, ...W(p) }))
+    S.spots = m.spots.map(p => ({ id: machineFor(p.id, S.def.id), raise: p.raise, out: p.out, ...W(p) }))
     S.bay = W({ ...m.bay, yaw: Math.PI }); S.gate = W(m.gate); S.out = [S.P(m.gate.x, def.d / 2 - 2), S.P(m.gate.x, def.d / 2 + 1.6), S.P(m.gate.x - 6, def.d / 2 + 2.4)]
     S.r = Math.hypot(def.w, def.d) / 2
   }
@@ -138,6 +139,7 @@ export class Sites {
     if (!this.cars) return
     for (const p of S.spots) {
       const v = p.v
+      if (v && !p.raise) operate(g, v, day && !S.panic, d)
       if (v && (!g.vehicles.byId.has(v.id) || Math.hypot(v.pos.x - p.x, v.pos.z - p.z) > 9)) { p.v = null; p.again = g.time + 240; this.w.pose(v, null) }
       if (p.v && d > 270 && !p.v.occupants.some(Boolean)) { this.w.dismiss(p.v); p.v = null }
       if (p.v || d > MACHINE || g.time < (p.again || 0) || (this.t > 4 && this.w.seen(p.x, p.y + 1.5, p.z))) continue

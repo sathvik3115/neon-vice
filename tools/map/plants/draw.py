@@ -20,7 +20,7 @@ def draw(P,UV,TI,texs,size,scale,cx,y0,yaw=0,tilt=0,cut=.4,N=None,sun=None,ss=3,
         a=im[y0_:y1+1,x0:x1+1]; q=q.copy(); q[...,3]=1; n=fn[i] if N is None else None
         nn=np.broadcast_to(n,q.shape[:2]+(3,)) if N is None else u[...,None]*N[i,0]+v[...,None]*N[i,1]+w[...,None]*N[i,2]
         if sun is not None: q[...,:3]*= (.45+.55*np.abs(nn@sun))[...,None]
-        if K is not None: q[...,:3]*=(u*K[i,0]+v*K[i,1]+w*K[i,2])[...,None]
+        if K is not None: q[...,:3]*=(u*K[i,0]+v*K[i,1]+w*K[i,2])[...,None] if K.ndim==2 else (u[...,None]*K[i,0]+v[...,None]*K[i,1]+w[...,None]*K[i,2])
         a[k]=q[k]; zb[y0_:y1+1,x0:x1+1][k]=z[k]; nb[y0_:y1+1,x0:x1+1][k]=nn[k]
     al=im[...,3:]; o=(im[...,:3]*al).reshape(size[1],ss,size[0],ss,3).sum((1,3)); m=al.reshape(size[1],ss,size[0],ss,1).sum((1,3)); nn=(nb*al).reshape(size[1],ss,size[0],ss,3).sum((1,3))
     return np.concatenate([o/np.maximum(m,1e-6),m/ss/ss],2),nn/np.maximum(m,1e-6)

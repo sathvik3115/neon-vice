@@ -111,7 +111,7 @@ for (const f of found.filter(f => !NEVER.test(f.tex)).sort((a, b) => b.w * b.h -
   if (!m) doors.push(f)
 }
 // looked right on the map but turned out to be shut in, blocked or far from any road when walked in the game
-const BAD = [[598.87, 1027.24], [-558.92, 115.11], [-1317.84, -39.83], [1277.59, -1007.22], [-496.83, 800.26], [-38.01, -1482.9]]
+const BAD = [[532.76, 671.86], [711.02, 525.74], [664.21, 622.02], [786.95, 514.49], [598.87, 1027.24], [-558.92, 115.11], [-1317.84, -39.83], [1277.59, -1007.22], [-496.83, 800.26], [-38.01, -1482.9]]
 const bad = (d) => !d.zone || BAD.some(b => Math.hypot(b[0] - d.x, b[1] - d.z) < 3)
 const NAMES = {
   policeStation: ['NVPD Precinct'], hospital: ['General Hospital'], gunshop: ['Ammo Depot'],
@@ -195,7 +195,6 @@ for (const r of RULES) {
   }
   if (got.length < count) console.log('still only', got.length, 'of', count, type)
 }
-list.sort((a, b) => a.id < b.id ? -1 : 1)
 // ordinary homes: nobody lets you in, but you can knock
 const homes = []
 for (const d of doors) {
@@ -203,6 +202,65 @@ for (const d of doors) {
   if ([...used, ...homes].some(u => Math.hypot(u.x - d.x, u.z - d.z) < 9)) continue
   homes.push(d)
 }
+// ---- more of the old kinds, and the new ones (tools/interiors/kinds/*.json), each on a front that fits -----------------
+const MORE = {
+  cafe: { count: 3, fronts: 'food', names: ['Sunrise Coffee', 'El Portal Café', 'Bean Counter'] },
+  diner: { count: 3, fronts: 'food', names: ['Blue Plate Diner', 'Sunset Grill', 'Corner Booth'] },
+  bar: { count: 2, fronts: 'food', names: ['The Salty Dog', 'Harbour Tap'] },
+  clothes: { count: 2, fronts: 'shop', names: ['Surfside Threads', 'Deco Outfitters'] },
+  supermarket: { count: 2, fronts: 'shop', names: ['Coral Market', 'Save-Way'] },
+  office: { count: 3, fronts: 'office', names: ['Atlantic Centre', 'Meridian House', 'Sable & Partners'] },
+  hotel: { count: 2, fronts: 'any', names: ['Sea Breeze Hotel', 'The Admiral'] },
+  gym: { count: 2, fronts: 'shop', names: ['Beach Barbell', 'Fit Coast'] },
+  nightclub: { count: 1, fronts: 'any', names: ['Electric Palm'] },
+  garage: { count: 1, fronts: 'garage', names: ['Wrench & Spray'] },
+}
+const KDIR = new URL('../interiors/kinds/', import.meta.url)
+const NEW = {}
+for (const f of fs.existsSync(KDIR) ? fs.readdirSync(KDIR).filter(f => f.endsWith('.json')).sort() : []) Object.assign(NEW, JSON.parse(fs.readFileSync(new URL(f, KDIR))))
+const near = (d, re) => d.near.some(t => re.test(t))
+const fit = (d, fronts) => {
+  let s = 1
+  const t = d.tex
+  if (fronts === 'shop' || fronts === 'food') { if (/SHOP|POSHENTRANCE|DECODOOR|HOT_DOORS|MODERN|MARINA|CLOSEDDOOR|BDOOR|GREENDOOR|GLASS|FRONT/.test(t)) s += 2; if (near(d, /SHOP|SIGN|STORE|MALL|MARKET|AWN/)) s += 2; if (fronts === 'food' && near(d, /FOOD|PIZZA|BURGER|CAFE|DINER|RESTA|BAR|ICE/)) s += 3 }
+  if (fronts === 'office') { if (/SCYSCRAP|MODERN|POSH|DECODOOR|OFFICE/.test(t)) s += 2; if (d.zone === 'Downtown') s += 1 }
+  if (fronts === 'house' && HOME.test(t)) s += 3
+  if (fronts === 'garage') s += SHUT.test(t) && d.w >= 2.8 ? 4 : -8
+  else if (SHUT.test(t)) s -= 6
+  if (/ALLEY|IND_DOOR/.test(t)) s -= 1.5
+  if (/DISUSED|BARN|METALDOOR|GRAFFITI|FRATE|FIRESTATION|FIRE_|POLICE|HOSPDOOR|AIRPORT/.test(t)) s -= 6
+  if (d.w > 1.2 && d.h > 2.2 && d.h < 4.5) s += 0.5
+  if (d.w > 7) s -= 1
+  return s
+}
+const pool = [...doors, ...Object.values(fronts).flat()].filter(d => !bad(d))
+const order = [...Object.entries(MORE), ...Object.entries(NEW).filter(([, k]) => k.count)]
+// one of every kind first, then second and third ones, so that no kind goes without
+for (let round = 0; round < 3; round++) for (const [type, k] of order) {
+  if (round >= k.count) continue
+  const have = list.filter(p => p.type === type).map(p => p.d)
+  let best = null, bs = -1e9
+  for (const d of pool) {
+    if (used.has(d) || [...used].some(u => Math.hypot(u.x - d.x, u.z - d.z) < 13 && Math.abs(u.y - d.y) < 6)) continue
+    // doors people can knock at stay homes; only a flat may take one
+    if (k.fronts !== 'house' && homes.some(h => Math.hypot(h.x - d.x, h.z - d.z) < 8)) continue
+    const same = Math.min(600, ...have.map(g => Math.hypot(g.x - d.x, g.z - d.z)))
+    if (same < 120) continue
+    const zoneLoad = list.filter(p => p.d.zone === d.zone).length
+    const s = fit(d, k.fronts) + same / 200 + (have.some(g => g.zone === d.zone) ? 0 : 0.8) - zoneLoad * 0.12
+    if (s > bs) { bs = s; best = d }
+  }
+  if (!best || bs < 0.5) { console.log('no door for', type, round + 1); continue }
+  used.add(best)
+  const n = have.length + 1, names = k.names || [type]
+  list.push({ id: `${type}-${n}`, type, name: names[(MORE[type] ? round : n - 1) % names.length], d: best, blip: k.blip, hours: k.hours || undefined })
+}
+
+// homes: how many stalls the garage has (as src/systems/economy/property.js, by price) and where to drive in
+const STALLS = { 'safehouse-1': 1, 'safehouse-2': 0, 'safehouse-3': 2, 'safehouse-4': 1, 'safehouse-5': 2, 'safehouse-6': 0 }
+for (const p of list.filter(p => p.type === 'safehouse')) p.v = STALLS[p.id] ?? 0
+
+list.sort((a, b) => a.id < b.id ? -1 : 1)
 const row = (d) => [d.x, d.y, d.z, d.yaw]
 // places without a usable door in the city model: they get their own front (src/systems/interiors/fronts.js). Always last:
 // a room hangs at a height that follows from its place in this list. bay: middle of the big door, park: engines on the apron
@@ -213,7 +271,8 @@ const EXTRA = [
   { id: 'mall-1', type: 'mall', name: 'Neon Point Galleria', at: [889.02, 10.58, -1351, 1.571], w: 4.6, zone: 'Neon Point' },
   { id: 'mallSmall-1', type: 'mallSmall', name: 'Palmetto Arcade', at: [421, 3.7, 733.66, 0], w: 4, zone: 'Ocean Beach' },
 ]
-const out = { v: 1, places: list.map(({ id, type, name, d }) => ({ id, type, name, at: row(d), w: d.w, zone: d.zone })).concat(EXTRA), homes: homes.map(row) }
+for (let i = homes.length - 1; i >= 0; i--) if (list.some(p => Math.hypot(p.d.x - homes[i].x, p.d.z - homes[i].z) < 8)) homes.splice(i, 1)
+const out = { v: 1, places: list.map(({ id, type, name, d, v, blip, hours }) => ({ id, type, name, at: row(d), w: d.w, zone: d.zone, v, blip, hours })).concat(EXTRA), homes: homes.map(row) }
 fs.writeFileSync(OUT + 'doors.json', JSON.stringify(out))
 for (const p of list) console.log(p.id.padEnd(18), p.d.zone.padEnd(18), p.d.tex.padEnd(24), p.d.x, p.d.z, 'w', p.d.w, 'h', p.d.h)
 console.log('places', list.length, 'homes', homes.length)

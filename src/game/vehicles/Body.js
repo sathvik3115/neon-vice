@@ -100,7 +100,7 @@ export class Body {
       }
     }
     this._fire(v.near && (d.fire > 0 || (v.wrecked && v.wreckT < 18)))
-    if (v.kind !== 'boat' && v.kind !== 'heli' && v.near && v.grounded) {
+    if (v.kind !== 'boat' && v.kind !== 'heli' && v.kind !== 'plane' && v.near && v.grounded) {
       // gfx: tyre smoke, dust and spray come from core/particles/vehicles.js
       // bare rims throw sparks
       if (d.flat && Math.abs(v.speed) > 9 && Math.random() < dt * 9) {

@@ -196,6 +196,7 @@ export class Agent {
     const reach = clamp(this.speed * 2.5 + 11, 15, 62)
     // speed the road allows, with the bends that are coming up
     let vm = this.lane.limit * this.temper * (panic ? 1.75 : 1) * (1 - 0.18 * t.wet - 0.1 * t.rain)
+    vm = Math.min(vm, v.def.pedal ? 7.5 : v.def.topSpeed * 0.8)
     if (this.big && !panic) vm = Math.min(vm, v.def.topSpeed * 0.5)
     // a car that is broken limps
     if (v.dmg.flat) vm = Math.min(vm, 7)

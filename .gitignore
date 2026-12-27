@@ -10,3 +10,8 @@ public/maps/
 tools/cars/.cache/
 tools/map/.cache/
 tools/preview/out/
+
+# pieces cut from the interior packs
+tools/interiors/packs/.cache/
+
+__pycache__/

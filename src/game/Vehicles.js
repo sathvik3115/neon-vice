@@ -1,6 +1,6 @@
 import { setCarLod } from '../vehicles/CarLOD.js'
 import * as THREE from 'three'
-import { setBender, carLooks, carShade, carProbe, createCarVisual, carTriangles, everyVehicleReady, getCarDef, listCars, disposeCarVisual } from '../vehicles/CarModels.js'
+import { setBender, carLooks, carShade, carProbe, createCarVisual, carTriangles, getCarDef, listCars, disposeCarVisual } from '../vehicles/CarModels.js'
 import { resolveSphere } from '../world/Collision.js'
 import { SURF } from '../world/World.js'
 import { t } from '../ui/i18n.js'
@@ -14,6 +14,8 @@ import { Extras } from './vehicles/Extras.js'
 import * as Bike from './vehicles/bike.js'
 import * as Boat from './vehicles/boat.js'
 import * as Heli from './vehicles/heli.js'
+import * as Plane from './vehicles/plane.js'
+import * as Machine from './vehicles/machine.js'
 import * as Engine from './vehicles/Engine.js'
 
 const UP = new THREE.Vector3(0, 1, 0)
@@ -22,7 +24,9 @@ const _p = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _iq = new THREE.Quaternion()
 const _hit = {}, _own = {}
 const _wy = [0, 0, 0, 0], _wok = [false, false, false, false]
-const MOVES = { bike: Bike, boat: Boat, heli: Heli }
+const MOVES = { bike: Bike, boat: Boat, heli: Heli, plane: Plane }
+// what flies: helicopters and aeroplanes
+const AIR = { heli: 1, plane: 1 }
 const GEARS = [0.13, 0.28, 0.46, 0.68]
 const _ray = new THREE.Raycaster(), _seen = []
 const shown = (o, not) => { if (!o.visible || o === not) return; if (o.isMesh && !o.isInstancedMesh) _seen.push(o); for (const c of o.children) shown(c, not) }
@@ -43,9 +47,9 @@ export class Vehicle {
     this.carId = carId
     this.color = color ?? this.def.colors[Math.floor(Math.random() * this.def.colors.length)]
     this.vis = createCarVisual(carId, { color: this.color })
+    this.vis.userData.onDress = () => this._dressed()   // a stand-in gives way to the real model
     game.scene.add(this.vis)
-    this.shade = game.quality.shadows ? carShade(this.vis) : null
-    if (this.shade) game.renderer.shadowOnly(this.shade)
+    this.shade = null
     this.pos = new THREE.Vector3()
     this.quat = new THREE.Quaternion()
     this.vel = new THREE.Vector3()
@@ -82,11 +86,7 @@ export class Vehicle {
     this.hit = { other: null, impact: 0, t: -99 }   // last collision with another car
     this._impT = 0
     this._sus = { pitch: 0, pv: 0, roll: 0, rv: 0, y: 0, vy: 0, live: false, sp: 0, yaw: 0, ax: 0, ay: 0, gy: 0, py: 0 }
-    this._model = this.vis.children[0]
-    this._ms = this._model.scale.y || 1
-    this._wb = {}
     this._wk = Object.keys(this.def.wheels || {})
-    for (const k of this._wk) { const w = this.vis.userData.wheels[k]; if (w) { w.rotation.order = 'YXZ'; this._wb[k] = w.position.y } }
     this.fuel = 0.45 + Math.random() * 0.55   // 0 empty to 1 full
     this.temp = 0              // engine, 1 = the water boils (vehicles/Engine.js)
     this.boiled = false
@@ -102,8 +102,22 @@ export class Vehicle {
     this.dmg = new Damage(this)
     this.body = new Body(this)
     this.move = MOVES[this.kind] || null
-    this.rebase()
+    this._dressed()
     this.move?.init(this)
+  }
+
+  // what is kept of the model that stands for this vehicle
+  _dressed() {
+    const g = this.game
+    if (this.shade) g.renderer.stand.delete(this.shade)
+    this.shade = g.quality.shadows ? carShade(this.vis) : null
+    if (this.shade) g.renderer.shadowOnly(this.shade)
+    this._model = this.vis.userData.rt.model
+    this._ms = this._model.scale.y || 1
+    this._wb = {}
+    for (const k of this._wk) { const w = this.vis.userData.wheels[k]; if (w) { w.rotation.order = 'YXZ'; this._wb[k] = w.position.y } }
+    this.dmg.holes?.dispose(); this.dmg.holes = null
+    this.rebase()
   }
 
   get indicator() { return this.alarm > 0 ? 3 : this.signal }
@@ -228,7 +242,7 @@ export class Vehicle {
   // fuel, heat and gear on the machine that simulates
   _engine(dt) {
     const t = this.throttle, def = this.def
-    if (this.driver?.isPlayer || this.kind === 'heli') {
+    if (this.driver?.isPlayer || AIR[this.kind]) {
       const was = this.fuel
       // a tank lasts about nine minutes of full throttle, heavy vehicles have larger ones
       if (!this.hotwire && was > 0) this.fuel = Math.max(0, was - dt * (0.00018 + t * 0.0018) * (def.kind === 'heli' ? 1.2 : def.accel > 9 ? 1.35 : 1))
@@ -236,7 +250,7 @@ export class Vehicle {
     }
     this.dmg.engine(dt, t)
     Engine.heat(this, dt)
-    if (this.kind === 'boat' || this.kind === 'heli') { this.gear = null; return }
+    if (this.kind === 'boat' || AIR[this.kind]) { this.gear = null; return }
     const r = Math.abs(this.speed) / def.topSpeed
     if (this.speed < -0.5) this.gear = -1
     else if (!this.driver || (r < 0.01 && !t)) this.gear = 0
@@ -298,7 +312,7 @@ export class Vehicle {
   // driver-side simulation; ctl = { throttle -1..1, steer -1..1 (left positive), handbrake }
   simulate(dt, ctl) {
     const g = this.game, def = this.def
-    if (this.kind === 'boat' || this.kind === 'heli') { this.move.simulate(this, dt, ctl); this._engine(dt); return }
+    if (this.kind === 'boat' || AIR[this.kind]) { this.move.simulate(this, dt, ctl); this._engine(dt); return }
     if ((this._rdT = (this._rdT ?? 0) - dt) <= 0 || !this.onWorld) { this._rdT = 0.3; this.onWorld = g.world.ready(this.pos.x, this.pos.z, 24) }
     if (!this.onWorld && !this.ai) return
     const dead = this.wrecked || this.fallen, bike = this.kind === 'bike', power = this.engineOn(ctl), flat = this.dmg.flat
@@ -418,7 +432,7 @@ export class Vehicle {
 
   // body against the world: spheres along the length
   _walls() {
-    const r = this.radius, w = this.def, boat = this.kind === 'boat', heli = this.kind === 'heli'
+    const r = this.radius, w = this.def, boat = this.kind === 'boat', heli = !!AIR[this.kind]
     const h0 = boat ? w.waterline * 0.7 : heli ? 0.75 : this.kind === 'bike' ? 0.3 : 0.42
     for (const off of w.balls) {
       _c.set(0, h0 + r, off).applyQuaternion(this.quat).add(this.pos)
@@ -469,14 +483,14 @@ export class Vehicle {
     this.slip = Math.abs(this.vel.x * _f.z - this.vel.z * _f.x)
     this.spin += (this.speed / this.def.wheelRadius) * dt
     this.spinR = (this.speed / this.def.wheelRadius) * dt
-    if (this.kind === 'bike') { _u.set(1, 0, 0).applyQuaternion(this.quat); this.lean = Math.asin(clamp(_u.y, -1, 1)) } else if (this.kind === 'heli') { this.rotor += clamp((n.ro ?? this.rotor) - this.rotor, -dt, dt); this.grounded = Math.abs(n.v.y) < 0.2 } else if (this.kind === 'boat') this.plane += (clamp(this.speed / this.def.topSpeed * 2 - 0.5, 0, 1) - this.plane) * dt
+    if (this.kind === 'bike') { _u.set(1, 0, 0).applyQuaternion(this.quat); this.lean = Math.asin(clamp(_u.y, -1, 1)) } else if (this.kind === 'heli') { this.rotor += clamp((n.ro ?? this.rotor) - this.rotor, -dt, dt); this.grounded = Math.abs(n.v.y) < 0.2 } else if (this.kind === 'plane') { this.pw = n.ro || 0; this.grounded = Math.abs(n.v.y) < 0.2 && Math.abs(this.speed) < 24 } else if (this.kind === 'boat') this.plane += (clamp(this.speed / this.def.topSpeed * 2 - 0.5, 0, 1) - this.plane) * dt
     if (this.dmg.fire) this.dmg.fire = Math.max(0.01, this.dmg.fire - dt)
   }
 
   // body on its springs: dives, squats, leans and bobs over the wheels, for every car however it is moved
   _suspend(dt) {
     const s = this._sus
-    if (this.move) return
+    if (this.move && this.kind !== 'bike') return
     if (!this.near || dt <= 0) {
       if (s.live) { s.live = false; s.pitch = s.pv = s.roll = s.rv = 0; this._pose(0, 0, 0) }
       return
@@ -486,7 +500,7 @@ export class Vehicle {
     s.ax += (clamp((this.speed - s.sp) / dt, -20, 14) - s.ax) * k
     s.ay += (clamp(this.speed * wrap(this.yaw - s.yaw) / dt, -20, 20) - s.ay) * k
     s.sp = this.speed; s.yaw = this.yaw
-    const soft = clamp((this.def.height - 0.9) / 1.1, 0.35, this.def.heavy ? 1.7 : 1.1)
+    const soft = this.kind === 'bike' ? 0.9 : clamp((this.def.height - 0.9) / 1.1, 0.35, this.def.heavy ? 1.7 : 1.1)
     const h = Math.min(dt, 0.033)
     s.pv += ((-s.ax * 0.0052 * soft - s.pitch) * 95 - s.pv * 9) * h; s.pitch += s.pv * h
     s.rv += ((s.ay * 0.0056 * soft - s.roll) * 95 - s.rv * 8) * h; s.roll += s.rv * h
@@ -502,6 +516,7 @@ export class Vehicle {
     const m = this._model
     m.rotation.x = this._rx + pitch; m.rotation.z = this._rz + roll
     m.position.y = this._my + heave
+    if (this.kind === 'bike' && Bike.springs(this, pitch, heave)) return
     for (const k of this._wk) {
       const w = this.vis.userData.wheels[k]
       if (!w) continue
@@ -520,7 +535,7 @@ export class Vehicle {
     const n0 = a0 * big * (was > 0 ? 0.93 : 1), f0 = b0 * big * (was > 1 ? 0.95 : 1)
     const lod = this.driver === this.game.player ? 0 : Math.max(this.most ?? 1, z2 < n0 * n0 ? 0 : z2 < f0 * f0 ? 1 : 2)
     if (lod !== this._lod && setCarLod(this.vis, lod)) this._lod = lod
-    this.vis.visible = d2 < (this.kind === 'heli' ? 420 * 420 : 260 * 260)
+    this.vis.visible = d2 < (AIR[this.kind] || this.def.length > 24 ? 420 * 420 : 260 * 260)
     // far away and not seen closely: wheels, springs and doors move every fourth frame
     this._late = (this._late || 0) + dt
     if (lod === 2 && !HOVER[this.kind] && (this._turn = (this._turn ?? Math.random() * 4 | 0) + 1) & 3 && this._late < 0.12) return
@@ -542,6 +557,7 @@ export class Vehicle {
     if (dt > 0) {
       this._suspend(dt)
       this.move?.visual?.(this, dt)
+      if (this.def.arms || this.def.hitch) Machine.visual(this, dt)
       this.body.update(dt)
       if (this.temp > 0.75) Engine.steam(this, dt)
     }
@@ -570,7 +586,7 @@ export class Vehicle {
     if (this.locked) s.lk = 1
     if (this.hotwire) s.hw = 1
     if (this.alarm > 0) s.al = Math.ceil(this.alarm)
-    if (this.rotor) s.ro = r2(this.rotor)
+    if (this.rotor || this.pw) s.ro = r2(this.rotor || this.pw)
     if (this.throttle && !this.ai) s.th = r2(this.throttle)
     return s
   }
@@ -608,7 +624,7 @@ export class Vehicle {
     for (const o of this.occupants) if (o) { if (this.kind === 'bike') Bike.dismount(this, o); o.vehicle = null }
     this.body.dispose()
     this.dmg.dispose()
-    if (this.kind === 'heli') Heli.dispose(this)
+    if (this.kind === 'heli') Heli.dispose(this); else if (this.kind === 'plane') Plane.dispose(this)
     if (this.shade) this.game.renderer.stand.delete(this.shade)
     this.game.scene.remove(this.vis)
     disposeCarVisual(this.vis)
@@ -642,27 +658,14 @@ export class Vehicles {
 
   spawn(carId, x, y, z, yaw, opts = {}) {
     const id = opts.id || 'v' + (++this.seq) + (this.game.net?.short || '')
-    // Special kinds load behind the ordinary cars: until then an ordinary one stands in for them.
-    const want = getCarDef(carId) ? null : carId
-    if (want) carId = this.randomCarId()
+    // The model may still be on its way: something of its kind stands in, inside the vehicle. An id nobody knows becomes an ordinary car.
+    if (!getCarDef(carId)) carId = this.randomCarId()
     const v = new Vehicle(this.game, id, carId, opts.color)
     v.place(x, y, z, yaw)
     v.mission = !!opts.mission
     this.list.push(v)
     this.byId.set(id, v)
-    if (want && !this.game.isHost) everyVehicleReady().then(() => { if (this.byId.get(id) === v && getCarDef(want)) this._swap(v, want) })
     return v
-  }
-
-  _swap(v, carId) {
-    const s = v.state(), n = new Vehicle(this.game, v.id, carId, v.color), i = this.list.indexOf(v)
-    n.place(v.pos.x, v.pos.y, v.pos.z, v.yaw)
-    n.applyState(s)
-    n.mission = v.mission
-    v.occupants.forEach((a, k) => { if (!a || k >= n.occupants.length) return; v.removeOccupant(a); n.occupants[k] = a; a.vehicle = n; a.seat = k; n.seated(a, k) })
-    this.list[i] = n
-    this.byId.set(n.id, n)
-    v.dispose()
   }
 
   remove(v) {
@@ -791,7 +794,7 @@ export class Vehicles {
     const g = this.game, players = g.playerList()
     for (let i = this.list.length - 1; i >= 0; i--) {
       const v = this.list[i]
-      if (v.mission || v.ai || v.owner || v.occupants.some(Boolean)) continue
+      if (v.mission || v.keep || v.ai || v.owner || v.occupants.some(Boolean)) continue
       let far = true
       for (const p of players) if (Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z) < 190) { far = false; break }
       if (far) { g.net?.sendVehicleRemove(v); this.remove(v) }
@@ -839,11 +842,11 @@ export class Vehicles {
         }
       }
       // held on a starting grid: the engine may roar, the car stays
-      if (v.hold) { v.simulate(dt, v.kind === 'heli' ? IDLE : HELD); v.throttle = Math.abs(g.carControl.throttle) } else if (v.driver && v.driver === g.player) v.simulate(dt, v.kind === 'heli' ? this._stick(g) : g.carControl)
+      if (v.hold) { v.simulate(dt, AIR[v.kind] ? IDLE : HELD); v.throttle = Math.abs(g.carControl.throttle) } else if (v.driver && v.driver === g.player) v.simulate(dt, AIR[v.kind] ? this._stick(g) : g.carControl)
       else if (v.controller) { v.active = true; v.idle = 0; v.simulate(dt, v.controller.control(v, dt)) }
       else if (v.active) {
         v.simulate(dt, IDLE)
-        if (v.vel.lengthSq() < 0.05 && v.grounded && !v.dmg.fire && !v.dmg.heat && !(v.rotor > 0)) { v.idle += dt; if (v.idle > 1) { v.active = false; v.vel.set(0, 0, 0); v.yawRate = 0; if (v.owner === me && !g.isHost) v.release = true } } else v.idle = 0
+        if (v.vel.lengthSq() < 0.05 && v.grounded && !v.dmg.fire && !v.dmg.heat && !(v.rotor > 0) && !(v.pw > 0)) { v.idle += dt; if (v.idle > 1) { v.active = false; v.vel.set(0, 0, 0); v.yawRate = 0; if (v.owner === me && !g.isHost) v.release = true } } else v.idle = 0
       }
     }
     // car against car, each pair once
@@ -897,7 +900,7 @@ export class Vehicles {
     s.throttle = c.throttle; s.steer = c.steer
     s.up = c.handbrake ? 1 : 0
     s.down = d.has('crouch') || g.input._snap?.crouch ? 1 : 0
-    if (g.input.touch?.active && c.throttle < -0.6 && g.player.vehicle.speed < 3) { s.down = 1; s.throttle = 0 }
+    if (g.input.touch?.active && g.player.vehicle.kind === 'heli' && c.throttle < -0.6 && g.player.vehicle.speed < 3) { s.down = 1; s.throttle = 0 }
     return s
   }
 

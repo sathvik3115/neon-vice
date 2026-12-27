@@ -1,0 +1,939 @@
+{
+ "lawoffice": {
+  "say": "office",
+  "crowd": [
+   "office",
+   "pensioner",
+   "local"
+  ],
+  "hours": [
+   9,
+   18
+  ],
+  "blip": "property",
+  "count": 2,
+  "fronts": "office",
+  "names": [
+   "Marlowe & Fitch",
+   "Castellanos Law",
+   "Ashby Legal",
+   "Quintero & Daughters"
+  ],
+  "strings": {
+   "in.type.lawoffice": [
+    "Law office",
+    "Advocatenkantoor"
+   ],
+   "in.service.advice": [
+    "Get legal advice (${n})",
+    "Juridisch advies vragen (${n})"
+   ],
+   "in.done.advice": [
+    "The lawyer says: deny everything, politely.",
+    "De advocaat zegt: ontken alles, beleefd."
+   ]
+  }
+ },
+ "newspaper": {
+  "say": "office",
+  "crowd": [
+   "local",
+   "office"
+  ],
+  "hours": [
+   7,
+   23
+  ],
+  "blip": "property",
+  "count": 1,
+  "fronts": "office",
+  "names": [
+   "The Neonport Herald",
+   "Harbour Gazette",
+   "The Evening Palm"
+  ],
+  "strings": {
+   "in.type.newspaper": [
+    "Newspaper office",
+    "Krantenredactie"
+   ],
+   "in.service.advert": [
+    "Place a small ad (${n})",
+    "Een kleine advertentie plaatsen (${n})"
+   ],
+   "in.done.advert": [
+    "Your ad runs tomorrow on page 14.",
+    "Je advertentie staat morgen op pagina 14."
+   ]
+  }
+ },
+ "estateagent": {
+  "say": "office",
+  "crowd": [
+   "office",
+   "shopper",
+   "tourist"
+  ],
+  "hours": [
+   9,
+   18
+  ],
+  "blip": "property",
+  "count": 2,
+  "fronts": "shop",
+  "names": [
+   "Harbour Realty",
+   "Sunny Keys Homes",
+   "Bayview Estates",
+   "Coral & Stone"
+  ],
+  "strings": {
+   "in.type.estateagent": [
+    "Estate agent",
+    "Makelaar"
+   ],
+   "in.service.viewing": [
+    "Ask about a viewing",
+    "Vragen naar een bezichtiging"
+   ],
+   "in.done.viewing": [
+    "Ocean view, small leak, very charming.",
+    "Zeezicht, klein lek, heel charmant."
+   ]
+  }
+ },
+ "travelagent": {
+  "say": "shop",
+  "crowd": [
+   "tourist",
+   "shopper",
+   "pensioner"
+  ],
+  "hours": [
+   9,
+   18
+  ],
+  "blip": "shop",
+  "count": 1,
+  "fronts": "shop",
+  "names": [
+   "Sunline Travel",
+   "Island Hopper Tours",
+   "Far Palms Holidays"
+  ],
+  "strings": {
+   "in.type.travelagent": [
+    "Travel agency",
+    "Reisbureau"
+   ],
+   "in.service.trip": [
+    "Take a weekend away (${n})",
+    "Een weekendje weg (${n})"
+   ],
+   "in.done.trip": [
+    "You come back rested and a little sunburnt.",
+    "Je komt uitgerust en een beetje verbrand terug."
+   ]
+  }
+ },
+ "callcentre": {
+  "say": "office",
+  "crowd": [
+   "office"
+  ],
+  "hours": [
+   8,
+   20
+  ],
+  "blip": "property",
+  "count": 1,
+  "fronts": "office",
+  "names": [
+   "Dialwise",
+   "RingRight Services",
+   "Coastline Answering"
+  ],
+  "strings": {
+   "in.type.callcentre": [
+    "Call centre",
+    "Callcenter"
+   ],
+   "in.service.survey": [
+    "Answer a survey",
+    "Een enquête beantwoorden"
+   ],
+   "in.done.survey": [
+    "Thank you. Your opinion is now in a drawer.",
+    "Bedankt. Je mening ligt nu in een la."
+   ]
+  }
+ },
+ "detective": {
+  "say": "office",
+  "crowd": [
+   "local"
+  ],
+  "hours": null,
+  "blip": "property",
+  "count": 2,
+  "fronts": "office",
+  "names": [
+   "M. Sable, Investigations",
+   "Nightjar Inquiries",
+   "The Quiet Eye"
+  ],
+  "strings": {
+   "in.type.detective": [
+    "Private detective",
+    "Privédetective"
+   ],
+   "in.service.case": [
+    "Hire the detective (${n})",
+    "De detective inhuren (${n})"
+   ],
+   "in.done.case": [
+    "\"I will find your man. Probably. Sometime.\"",
+    "\"Ik vind je man wel. Waarschijnlijk. Ooit.\""
+   ]
+  }
+ },
+ "clinic": {
+  "say": "shop",
+  "crowd": [
+   "pensioner",
+   "local",
+   "labourer"
+  ],
+  "hours": [
+   8,
+   20
+  ],
+  "blip": "property",
+  "count": 2,
+  "fronts": "office",
+  "names": [
+   "Palm Street Clinic",
+   "Baywalk Medical",
+   "Dr. Ferreira & Partners"
+  ],
+  "strings": {
+   "in.type.clinic": [
+    "Clinic",
+    "Huisartsenpost"
+   ]
+  }
+ },
+ "dentist": {
+  "say": "shop",
+  "crowd": [
+   "local",
+   "office"
+  ],
+  "hours": [
+   9,
+   17
+  ],
+  "blip": "property",
+  "count": 1,
+  "fronts": "office",
+  "names": [
+   "Bright Smile Dental",
+   "Dr. Mora, Dentist",
+   "Molar Harbour"
+  ],
+  "strings": {
+   "in.type.dentist": [
+    "Dentist",
+    "Tandarts"
+   ]
+  }
+ },
+ "barber": {
+  "say": "shop",
+  "crowd": [
+   "local",
+   "labourer",
+   "pensioner"
+  ],
+  "hours": [
+   8,
+   19
+  ],
+  "blip": "clothes",
+  "count": 3,
+  "fronts": "shop",
+  "names": [
+   "Sal’s Barber Shop",
+   "The Sharp Edge",
+   "Gill’s Chair",
+   "Old Harbour Cuts"
+  ],
+  "strings": {
+   "in.type.barber": [
+    "Barber",
+    "Herenkapper"
+   ],
+   "in.service.haircut": [
+    "Get a haircut (${n})",
+    "Laat je knippen (${n})"
+   ],
+   "in.done.haircut": [
+    "Short back and sides. Sharp.",
+    "Kort opzij en achter. Strak."
+   ]
+  }
+ },
+ "beautysalon": {
+  "say": "shop",
+  "crowd": [
+   "shopper",
+   "clubber",
+   "office"
+  ],
+  "hours": [
+   9,
+   19
+  ],
+  "blip": "clothes",
+  "count": 2,
+  "fronts": "shop",
+  "names": [
+   "Rosé Beauty",
+   "Glamour Palm",
+   "Mirror Mirror"
+  ],
+  "strings": {
+   "in.type.beautysalon": [
+    "Beauty salon",
+    "Schoonheidssalon"
+   ],
+   "in.service.styling": [
+    "Get styled (${n})",
+    "Laat je opmaken (${n})"
+   ],
+   "in.done.styling": [
+    "You look like a music video.",
+    "Je lijkt net een videoclip."
+   ]
+  }
+ },
+ "tattoo": {
+  "say": "shop",
+  "crowd": [
+   "clubber",
+   "labourer",
+   "local"
+  ],
+  "hours": [
+   11,
+   23
+  ],
+  "blip": "clothes",
+  "count": 1,
+  "fronts": "shop",
+  "names": [
+   "Ink Parlour",
+   "Anchor & Rose",
+   "Needle Bay"
+  ],
+  "strings": {
+   "in.type.tattoo": [
+    "Tattoo parlour",
+    "Tattooshop"
+   ],
+   "in.service.tattoo": [
+    "Get a tattoo (${n})",
+    "Laat een tattoo zetten (${n})"
+   ],
+   "in.done.tattoo": [
+    "A small anchor. It only hurt the whole time.",
+    "Een klein anker. Het deed alleen de hele tijd pijn."
+   ]
+  }
+ },
+ "arcade": {
+  "say": "shop",
+  "crowd": [
+   "clubber",
+   "local",
+   "tourist"
+  ],
+  "hours": [
+   10,
+   1
+  ],
+  "blip": "shop",
+  "count": 2,
+  "fronts": "shop",
+  "names": [
+   "Pixel Palace",
+   "Coin Harbour",
+   "Super Lagoon Arcade"
+  ],
+  "strings": {
+   "in.type.arcade": [
+    "Amusement arcade",
+    "Speelhal"
+   ],
+   "in.service.arcade": [
+    "Play a game (${n})",
+    "Een spelletje spelen (${n})"
+   ],
+   "in.done.arcade": [
+    "Game over. New high score: third place.",
+    "Game over. Nieuwe score: derde plaats."
+   ],
+   "in.shop.tokens": [
+    "Change counter",
+    "Wisselbalie"
+   ],
+   "in.item.tokens5": [
+    "A bag of tokens",
+    "Een zak munten"
+   ]
+  },
+  "menu": {
+   "tokens": [
+    [
+     "tokens5",
+     5,
+     0,
+     "till"
+    ],
+    [
+     "cola",
+     2,
+     12,
+     "gulp"
+    ]
+   ]
+  }
+ },
+ "cinema": {
+  "say": "shop",
+  "crowd": [
+   "shopper",
+   "tourist",
+   "local"
+  ],
+  "hours": [
+   12,
+   1
+  ],
+  "blip": "shop",
+  "count": 1,
+  "fronts": "shop",
+  "names": [
+   "Regal Palm Cinema",
+   "The Lagoon Picture House",
+   "Neon Screen"
+  ],
+  "strings": {
+   "in.type.cinema": [
+    "Cinema",
+    "Bioscoop"
+   ],
+   "in.service.film": [
+    "Buy a ticket (${n})",
+    "Een kaartje kopen (${n})"
+   ],
+   "in.done.film": [
+    "Two hours of Fast Palms. Worth it.",
+    "Twee uur Fast Palms. De moeite waard."
+   ],
+   "in.shop.snacks": [
+    "Snacks",
+    "Snacks"
+   ],
+   "in.item.popcorn": [
+    "Salted popcorn",
+    "Zoute popcorn"
+   ],
+   "in.item.chocbar": [
+    "Chocolate bar",
+    "Chocoladereep"
+   ]
+  },
+  "menu": {
+   "snacks": [
+    [
+     "popcorn",
+     4,
+     15,
+     "bite"
+    ],
+    [
+     "cola",
+     2,
+     12,
+     "gulp"
+    ],
+    [
+     "chocbar",
+     2,
+     8,
+     "bite"
+    ]
+   ]
+  }
+ },
+ "poolhall": {
+  "say": "shop",
+  "crowd": [
+   "labourer",
+   "local",
+   "drunk"
+  ],
+  "hours": [
+   12,
+   3
+  ],
+  "blip": "food",
+  "count": 2,
+  "fronts": "any",
+  "names": [
+   "Corner Pocket",
+   "Eight Ball Social",
+   "The Green Cloth"
+  ],
+  "strings": {
+   "in.type.poolhall": [
+    "Pool hall",
+    "Poolcafé"
+   ]
+  }
+ },
+ "casino": {
+  "say": "shop",
+  "crowd": [
+   "clubber",
+   "office",
+   "tourist"
+  ],
+  "hours": [
+   18,
+   5
+  ],
+  "blip": "shop",
+  "count": 1,
+  "fronts": "any",
+  "names": [
+   "The Lucky Gull",
+   "Golden Flamingo Rooms",
+   "Seven Palms Club"
+  ],
+  "strings": {
+   "in.type.casino": [
+    "Card room",
+    "Speelzaal"
+   ],
+   "in.service.roulette": [
+    "Play the wheel (${n})",
+    "Op het rad inzetten (${n})"
+   ],
+   "in.done.roulette": [
+    "The ball lands on black. Not yours.",
+    "Het balletje valt op zwart. Niet de jouwe."
+   ],
+   "in.service.slots": [
+    "Pull the lever (${n})",
+    "Aan de hendel trekken (${n})"
+   ],
+   "in.done.slots": [
+    "Cherry, cherry, lemon.",
+    "Kers, kers, citroen."
+   ],
+   "in.done.roulette.win": [
+    "Red comes up. You win ${n}.",
+    "Rood valt. Je wint ${n}."
+   ],
+   "in.done.slots.win": [
+    "Three cherries! You win ${n}.",
+    "Drie kersen! Je wint ${n}."
+   ]
+  }
+ },
+ "motel": {
+  "say": "shop",
+  "crowd": [
+   "tourist"
+  ],
+  "hours": null,
+  "blip": "property",
+  "count": 2,
+  "fronts": "any",
+  "names": [
+   "Sea Breeze Motel",
+   "The Pink Pelican",
+   "Route Nine Lodge"
+  ],
+  "strings": {
+   "in.type.motel": [
+    "Motel",
+    "Motel"
+   ],
+   "in.service.room": [
+    "Rent the room (${n})",
+    "De kamer huren (${n})"
+   ],
+   "in.done.room": [
+    "Room 1 is yours tonight. The door sticks.",
+    "Kamer 1 is vannacht van jou. De deur klemt."
+   ]
+  }
+ },
+ "flatLow": {
+  "say": "guest",
+  "crowd": [
+   "local",
+   "drunk"
+  ],
+  "hours": null,
+  "blip": "property",
+  "count": 3,
+  "fronts": "house",
+  "names": [
+   "Flat 2B",
+   "Room 14, Cane Street",
+   "Basement flat",
+   "Dockside bedsit"
+  ],
+  "strings": {
+   "in.type.flatLow": [
+    "Bedsit",
+    "Kamer"
+   ]
+  }
+ },
+ "flatMid": {
+  "say": "guest",
+  "crowd": [
+   "local"
+  ],
+  "hours": null,
+  "blip": "property",
+  "count": 3,
+  "fronts": "house",
+  "names": [
+   "Palm Court 3",
+   "Seaview Apartments",
+   "41 Coral Avenue",
+   "Marlin Terrace"
+  ],
+  "strings": {
+   "in.type.flatMid": [
+    "Apartment",
+    "Appartement"
+   ]
+  }
+ },
+ "flatHigh": {
+  "say": "guest",
+  "crowd": [
+   "office"
+  ],
+  "hours": null,
+  "blip": "property",
+  "count": 2,
+  "fronts": "house",
+  "names": [
+   "The Meridian Penthouse",
+   "Ocean Tower Suite",
+   "Villa Azul"
+  ],
+  "strings": {
+   "in.type.flatHigh": [
+    "Penthouse",
+    "Penthouse"
+   ]
+  }
+ },
+ "church": {
+  "say": "guest",
+  "crowd": [
+   "pensioner",
+   "local"
+  ],
+  "hours": [
+   7,
+   20
+  ],
+  "blip": "property",
+  "count": 2,
+  "fronts": "any",
+  "names": [
+   "Chapel of the Harbour",
+   "Sunrise Chapel",
+   "Quiet Waters Chapel"
+  ],
+  "strings": {
+   "in.type.church": [
+    "Chapel",
+    "Kapel"
+   ],
+   "in.service.candle": [
+    "Light a candle (${n})",
+    "Een kaars aansteken (${n})"
+   ],
+   "in.done.candle": [
+    "The flame burns quietly.",
+    "De vlam brandt rustig."
+   ]
+  }
+ },
+ "library": {
+  "say": "guest",
+  "crowd": [
+   "pensioner",
+   "local",
+   "office"
+  ],
+  "hours": [
+   9,
+   19
+  ],
+  "blip": "property",
+  "count": 1,
+  "fronts": "office",
+  "names": [
+   "Neonport Public Library",
+   "Bayside Reading Room"
+  ],
+  "strings": {
+   "in.type.library": [
+    "Library",
+    "Bibliotheek"
+   ],
+   "in.service.borrow": [
+    "Borrow a book",
+    "Een boek lenen"
+   ],
+   "in.done.borrow": [
+    "A paperback about a lighthouse. Due in three weeks.",
+    "Een pocket over een vuurtoren. Over drie weken terug."
+   ]
+  }
+ },
+ "courtroom": {
+  "say": "office",
+  "crowd": [
+   "local",
+   "office",
+   "pensioner"
+  ],
+  "hours": [
+   9,
+   17
+  ],
+  "blip": "property",
+  "count": 1,
+  "fronts": "office",
+  "names": [
+   "Neonport County Court"
+  ],
+  "strings": {
+   "in.type.courtroom": [
+    "County court",
+    "Rechtbank"
+   ],
+   "in.service.case_list": [
+    "Read today’s case list",
+    "De zittingslijst lezen"
+   ],
+   "in.done.case_list": [
+    "Next: a man versus a very loud parrot.",
+    "Volgende zaak: een man tegen een zeer luide papegaai."
+   ]
+  }
+ },
+ "radiostudio": {
+  "say": "office",
+  "crowd": [
+   "office",
+   "clubber"
+  ],
+  "hours": null,
+  "blip": "property",
+  "count": 1,
+  "fronts": "office",
+  "names": [
+   "Wave 98 Studios",
+   "Palm FM",
+   "Radio Lagoon"
+  ],
+  "strings": {
+   "in.type.radiostudio": [
+    "Radio station",
+    "Radiostudio"
+   ],
+   "in.service.request": [
+    "Request a song",
+    "Een nummer aanvragen"
+   ],
+   "in.done.request": [
+    "Your song is coming up after the weather.",
+    "Jouw nummer komt na het weerbericht."
+   ]
+  }
+ },
+ "warehouse": {
+  "say": "shop",
+  "crowd": [
+   "labourer"
+  ],
+  "hours": [
+   6,
+   22
+  ],
+  "blip": "property",
+  "count": 2,
+  "fronts": "garage",
+  "names": [
+   "Dockside Storage",
+   "Harbour Freight Co.",
+   "Mangrove Depot"
+  ],
+  "strings": {
+   "in.type.warehouse": [
+    "Warehouse",
+    "Magazijn"
+   ],
+   "in.service.parcel": [
+    "Sign for a parcel",
+    "Tekenen voor een pakje"
+   ],
+   "in.done.parcel": [
+    "Signed. It ticks. Probably a clock.",
+    "Getekend. Het tikt. Vast een klok."
+   ]
+  }
+ },
+ "boatshop": {
+  "say": "shop",
+  "crowd": [
+   "tourist",
+   "local",
+   "labourer"
+  ],
+  "hours": [
+   9,
+   18
+  ],
+  "blip": "shop",
+  "count": 1,
+  "fronts": "garage",
+  "names": [
+   "Bayside Marine",
+   "Anchor Boat Co.",
+   "Salt & Sail"
+  ],
+  "strings": {
+   "in.type.boatshop": [
+    "Boat dealer",
+    "Watersportwinkel"
+   ],
+   "in.shop.marine": [
+    "Marine supplies",
+    "Watersportartikelen"
+   ],
+   "in.item.bait": [
+    "Tub of bait",
+    "Bakje aas"
+   ],
+   "in.item.lifevest": [
+    "Life vest",
+    "Reddingsvest"
+   ],
+   "in.item.seachart": [
+    "Sea chart",
+    "Zeekaart"
+   ]
+  },
+  "menu": {
+   "marine": [
+    [
+     "bait",
+     3,
+     0,
+     "splash"
+    ],
+    [
+     "lifevest",
+     45,
+     0,
+     "till"
+    ],
+    [
+     "seachart",
+     8,
+     0,
+     "uiPick"
+    ]
+   ]
+  }
+ },
+ "carshowroom": {
+  "say": "shop",
+  "crowd": [
+   "office",
+   "shopper",
+   "tourist"
+  ],
+  "hours": [
+   9,
+   19
+  ],
+  "blip": "shop",
+  "count": 1,
+  "fronts": "shop",
+  "names": [
+   "Palm Motors",
+   "Coastline Autos",
+   "Flamingo Fine Cars"
+  ],
+  "strings": {
+   "in.type.carshowroom": [
+    "Car dealer",
+    "Autodealer"
+   ],
+   "in.service.testdrive": [
+    "Ask for a test drive",
+    "Een proefrit vragen"
+   ],
+   "in.done.testdrive": [
+    "\"The keys are with my manager. Come back tomorrow.\"",
+    "\"De sleutels liggen bij mijn chef. Kom morgen terug.\""
+   ]
+  }
+ },
+ "carpark": {
+  "say": "guest",
+  "crowd": [
+   "local",
+   "office"
+  ],
+  "hours": null,
+  "blip": "property",
+  "count": 2,
+  "fronts": "garage",
+  "names": [
+   "Harbour Car Park",
+   "Palm Plaza P1",
+   "Meridian Parking"
+  ],
+  "strings": {
+   "in.type.carpark": [
+    "Underground car park",
+    "Parkeergarage"
+   ],
+   "in.service.parking": [
+    "Pay the parking machine (${n})",
+    "Bij de parkeerautomaat betalen (${n})"
+   ],
+   "in.done.parking": [
+    "Ticket: valid until you lose it.",
+    "Kaartje: geldig tot je het kwijtraakt."
+   ]
+  }
+ }
+}

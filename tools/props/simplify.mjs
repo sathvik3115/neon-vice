@@ -4,11 +4,11 @@ import fs from 'node:fs'
 import zlib from 'node:zlib'
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer'
 await MeshoptSimplifier.ready; await MeshoptEncoder.ready
-const O = new URL('../map/.cache/props/build/', import.meta.url).pathname, raw = fs.readFileSync(O + 'raw.bin'), parts = JSON.parse(fs.readFileSync(O + 'raw.json')), out = new Map(), CREASE = Math.cos(0.75)
+const MORE = process.argv[2] === 'more', O = new URL(`../map/.cache/props/build${MORE ? '-more' : ''}/`, import.meta.url).pathname, raw = fs.readFileSync(O + 'raw.bin'), parts = JSON.parse(fs.readFileSync(O + 'raw.json')), out = new Map(), CREASE = Math.cos(0.75)
 for (const p of parts) {
   const f = new Float32Array(raw.buffer.slice(raw.byteOffset + p.at, raw.byteOffset + p.at + p.n * 32)), map = new Map(), pos = [], att = [], index = new Uint32Array(p.n)
   for (let i = 0; i < p.n; i++) {
-    const o = i * 8, key = [0, 1, 2].map((k) => Math.round(f[o + k] * 2000)).join() + (p.pic ? ',' + Math.round(f[o + 3] * 2048) + ',' + Math.round(f[o + 4] * 2048) : '')
+    const o = i * 8, key = [0, 1, 2].map((k) => Math.round(f[o + k] * 2000)).join() + (p.pic ? ',' + Math.round(f[o + 3] * 2048) + ',' + Math.round(f[o + 4] * 2048) + (MORE ? ',' + [5, 6, 7].map((k) => Math.round(f[o + k] * 50)).join() : '') : '')
     let v = map.get(key); if (v === undefined) { map.set(key, v = pos.length / 3); pos.push(f[o], f[o + 1], f[o + 2]); att.push(f[o + 3], f[o + 4], f[o + 5], f[o + 6], f[o + 7]) } index[i] = v
   }
   const P = new Float32Array(pos), A = new Float32Array(att), want = Math.min(p.n, p.want * 3)
@@ -42,5 +42,5 @@ for (const [id, { v }] of out) {
 }
 const head = Buffer.from(JSON.stringify({ items })), pad = (4 - (head.length % 4)) % 4, l = Buffer.alloc(4); l.writeUInt32LE(head.length + pad)
 const gz = zlib.gzipSync(Buffer.concat([l, head, Buffer.alloc(pad, 0x20), ...blobs]), { level: 9 })
-fs.writeFileSync(new URL('../../public/props/props.bin', import.meta.url), gz); fs.writeFileSync(O + 'done.json', JSON.stringify([...out].map(([id, e]) => [id, e.v])))
+fs.writeFileSync(new URL(`../../public/props/${MORE ? 'more' : 'props'}.bin`, import.meta.url), gz); fs.writeFileSync(O + 'done.json', JSON.stringify([...out].map(([id, e]) => [id, e.v])))
 console.log(Object.entries(items).map(([k, i]) => k + ' ' + i.i / 3).join(', '), (gz.length / 1024).toFixed(1), 'KB')

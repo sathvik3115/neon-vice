@@ -11,6 +11,7 @@ import { addStrings } from '../ui/i18n.js'
 import { WEAPONS, WEAPON_ORDER, likeOf } from '../game/Weapons.js'
 import { install, wearSkins } from './combat/hooks.js'
 import { dress } from './combat/skins.js'
+import { molotov } from './combat/molotov.js'
 import { Marks } from './combat/marks.js'
 import { Fires } from './combat/fires.js'
 import { Grenades } from './combat/throwing.js'
@@ -45,6 +46,9 @@ export default class Combat {
     this.brains = new Brains(this)
     this.feedback = new Feedback(this)
   }
+
+  // the bottle's shaders, behind the loading screen; its picture comes when the first one is in a hand
+  warm() { return [molotov(false)] }
 
   start() {
     if (this.on) this.stop()

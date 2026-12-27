@@ -15,12 +15,14 @@ export const PROFILES = {
   hyper: { idle: 1020, red: 8300, gears: [0.2, 0.35, 0.53, 0.76, 1.04], fire: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => i / 12), bias: 0.07, ring: 330, bank: 0.5, damp: 520, rasp: 0.5, lp: [1300, 8600], body: [[250, 4], [1750, 6]], drive: 2.6, level: 0.115 },
   bike: { idle: 1150, red: 9800, gears: [0.2, 0.34, 0.5, 0.68, 0.85, 1.04], fire: [0, 0.27, 0.5, 0.77], bias: 0.2, ring: 300, bank: 0.72, damp: 420, rasp: 0.8, lp: [1300, 7200], body: [[230, 5], [1450, 6]], drive: 2.8, level: 0.1 },
   diesel: { idle: 560, red: 2500, gears: [0.12, 0.22, 0.36, 0.55, 0.78, 1.05], fire: [0, 0.166, 0.335, 0.5, 0.664, 0.835], bias: 0.16, ring: 112, bank: 0.82, damp: 240, rasp: 1.7, lp: [900, 2700], body: [[78, 6], [1050, 6]], drive: 2.3, level: 0.12 },
+  plane: { idle: 700, red: 2700, gears: [1.1], direct: 1, fire: [0, 0.25, 0.5, 0.75], bias: 0.2, ring: 126, bank: 0.8, damp: 210, rasp: 0.9, lp: [700, 3000], body: [[110, 5], [480, 4]], drive: 2, level: 0.12 },
+  pedal: { idle: 700, red: 5000, gears: [1.1], direct: 1, fire: [0, 0.5], bias: 0.1, ring: 200, bank: 0.8, damp: 300, rasp: 0.1, lp: [600, 900], body: [[140, 5], [640, 5]], drive: 1, level: 0 },
   outboard: { idle: 760, red: 5600, gears: [1.1], direct: 1, fire: [0, 0.167, 0.333, 0.5, 0.667, 0.833], bias: 0.18, ring: 190, bank: 0.7, damp: 300, rasp: 0.7, lp: [800, 3600], body: [[140, 5], [640, 5]], drive: 2, level: 0.11 },
 }
 
 // a vehicle's `kind` wins over its class; helicopters have a voice of their own below
-const KINDS = { bike: 'bike', motorcycle: 'bike', scooter: 'bike', truck: 'diesel', bus: 'diesel', lorry: 'diesel', boat: 'outboard', jetski: 'outboard' }
-export const engineOf = (car) => KINDS[car?.def?.kind] || KINDS[car?.def?.class] || (PROFILES[car?.def?.class] ? car.def.class : 'sedan')
+const KINDS = { race: 'hyper', bike: 'bike', motorcycle: 'bike', scooter: 'bike', truck: 'diesel', bus: 'diesel', lorry: 'diesel', boat: 'outboard', plane: 'plane', jetski: 'outboard' }
+export const engineOf = (car) => car?.def?.pedal ? 'pedal' : KINDS[car?.def?.kind] || KINDS[car?.def?.class] || (PROFILES[car?.def?.class] ? car.def.class : 'sedan')
 export const isHeli = (car) => car?.def?.kind === 'heli' || car?.def?.class === 'heli'
 
 const loops = new Map()

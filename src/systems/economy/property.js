@@ -9,6 +9,8 @@ import { district, tidy } from './prices.js'
 const TYPE = { cafe: [6000, 700], bar: [8000, 950], diner: [9000, 1050], garage: [10000, 900], gym: [12000, 1300], clothes: [14000, 1500], supermarket: [17000, 1800], nightclub: [36000, 3900], hotel: [48000, 5000] }
 const FOR_SALE = ['cafe-1', 'bar-1', 'diner-1', 'gym-1', 'clothes-2', 'supermarket-4', 'nightclub-1', 'hotel-6', 'garage-1', 'garage-2', 'garage-3', 'garage-4', 'garage-5']
 const HOME = { 'safehouse-1': 5500, 'safehouse-2': 2500, 'safehouse-3': 9000, 'safehouse-4': 7000, 'safehouse-5': 12000, 'safehouse-6': 4000 }
+// parking stalls in the garage of each home, by its price (the room's layout is chosen to match, tools/map/doors.mjs)
+export const BAYS = Object.fromEntries(Object.entries(HOME).map(([id, p]) => [id, p <= 4000 ? 4 : p <= 7000 ? 6 : 10]))
 const FULL = 3, SEE = 70, UPKEEP = 0.004
 const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _h = {}
 
@@ -90,7 +92,7 @@ export class Property {
   sell(id) {
     const p = this.get(id)
     if (!p || !this.own.has(id)) return
-    if (p.type === 'garage' && this.eco.garage.cars.length > this.eco.garage.room() - this.eco.garage.SLOTS) return this.game.ui.hud.notify(t('eco.prop.carsFirst'), 'warn')
+    if ((p.type === 'garage' && this.eco.garage.cars.length > this.eco.garage.room() - this.eco.garage.SLOTS) || (BAYS[p.id] && this.eco.garage.cars.length > this.eco.garage.room() - BAYS[p.id])) return this.game.ui.hud.notify(t('eco.prop.carsFirst'), 'warn')
     this.collect(id)
     this.own.delete(id)
     this.eco.earn(tidy(p.price * 0.6), 'sold', p.name)

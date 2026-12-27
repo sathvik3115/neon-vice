@@ -2,6 +2,7 @@
 // local player is inside) its picture. Cells sit far above the city at the x and z of their own door.
 import * as THREE from 'three'
 import { Cell } from './cell.js'
+import { showsOf, placeShows, removeShows } from './shows.js'
 
 const SPEED = { door: 2.6, cupboard: 3, drawer: 3.2, fridge: 2.4, lift: 1.1, vault: 0.32 }
 const smooth = (k) => k * k * (3 - 2 * k)
@@ -87,7 +88,10 @@ export class Room {
     this.links = (h.links || []).map(l => { const dx = l.b[0] - l.a[0], dz = l.b[2] - l.a[2], len = Math.hypot(dx, dz), rise = l.b[1] - l.a[1], run = len - l.foot - l.head; return { ...l, len, rise, run, dx: dx / len, dz: dz / len, ga: this.grid(l.a[1]), gb: this.grid(l.b[1]), cos: run / Math.hypot(run, rise) } })
     this.k = new Float32Array(h.parts.length + 1)
     this.shut = []
-    this.solid = game.world.addCollider(boxes(this, h.boxes.filter(b => !b[7])), { surf: 0 })
+    // cars and boats on show are solid, and nobody walks through them
+    this.shows = showsOf(h, place.id)
+    for (const s of this.shows) for (const g of this.grids) { if (Math.abs(g.y - s.y) > 1) continue; const c = Math.cos(s.yaw), q = Math.sin(s.yaw); for (let a = -s.hx - 0.2; a <= s.hx + 0.2; a += g.cell / 2) for (let b = -s.hz - 0.2; b <= s.hz + 0.2; b += g.cell / 2) { const i = g.at(s.x + a * c + b * q, s.z - a * q + b * c); if (i >= 0) g.g[i] = 0 } }
+    this.solid = game.world.addCollider(boxes(this, [...h.boxes.filter(b => !b[7]), ...this.shows.map(s => [s.x, s.y + 0.65, s.z, s.hx, 0.65, s.hz, s.yaw])]), { surf: 0 })
     for (const p of h.parts) {
       this.k[p.id] = this.isOpen(p.id) ? 1 : 0
       if (p.kind !== 'door' && p.kind !== 'lift' && p.kind !== 'vault') continue
@@ -198,16 +202,17 @@ export class Room {
 
   show(kit) {
     if (this.cell) return
-    const c = this.cell = new Cell(this.file, kit)
+    const c = this.cell = new Cell(this.file, kit, this.place.id)
     c.group.position.set(this.x, this.y, this.z); c.group.rotation.y = this.yaw
     for (let i = 1; i < this.k.length; i++) c.setPart(i, smooth(this.k[i]))
     this.game.scene.add(c.group)
     c.group.updateMatrixWorld(true)
+    this.shown = placeShows(this.game, this)
     this.look = { hemi: new THREE.Color(0.5, 0.5, 0.5), ground: new THREE.Color(0.2, 0.2, 0.2), sun: new THREE.Color(1, 1, 1), hemiI: 1, sunI: 1, env: 0.2, exposure: 0.9, frame: () => {}, fresh: true }
     this.glow = { a: 1, b: 1 }
   }
 
-  hide() { if (!this.cell) return; this.game.scene.remove(this.cell.group); this.cell.dispose(); this.cell = null }
+  hide() { if (!this.cell) return; removeShows(this.game, this.shown || []); this.shown = null; this.game.scene.remove(this.cell.group); this.cell.dispose(); this.cell = null }
 
   // mix the four baked lights for this moment, and work out what falls on the people
   light(dt, eye, who) {

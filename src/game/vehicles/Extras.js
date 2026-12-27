@@ -20,7 +20,7 @@ export class Extras {
       I.add({ pos: () => this.raft && g.player.pos, radius: 6, label: () => t('veh.board'), canUse: () => !!this.raft, onUse: () => { g.local.entry.start(this.raft) } }),
     ]
     addEventListener('keydown', this.onKey)
-    this.offs = [g.events.on('vehicleEnter', ({ vehicle: v }) => { this.low = false; if (v.kind === 'heli' && !this.told) { this.told = true; g.ui.hud.notify(t('veh.heli')) } })]
+    this.offs = [g.events.on('vehicleEnter', ({ vehicle: v }) => { this.low = false; const tip = v.kind === 'heli' ? 'veh.heli' : v.kind === 'plane' ? 'veh.plane' : v.def.arms ? 'veh.arms' : null; if (tip && !(this.told ||= new Set()).has(tip)) { this.told.add(tip); g.ui.hud.notify(t(tip)) } })]
   }
 
   stop() { removeEventListener('keydown', this.onKey); for (const f of this.offs || []) f(); this.offs = null; for (const i of this.items) i.remove(); this.items = []; this.lid = this.raft = null }
@@ -30,7 +30,7 @@ export class Extras {
     const g = this.game, v = g.player?.vehicle
     if (e.repeat || !v || g.player.seat !== 0 || g.state !== 'playing' || g.modal.isOpen || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return
     const side = e.code === 'Comma' ? LEFT : e.code === 'Period' ? RIGHT : e.code === 'Slash' ? HAZARD : 0
-    if (side && v.kind !== 'boat' && v.kind !== 'heli') { v.signal = v.signal === side ? 0 : side; this.turned = 0 }
+    if (side && v.kind !== 'boat' && v.kind !== 'heli' && v.kind !== 'plane') { v.signal = v.signal === side ? 0 : side; this.turned = 0 }
   }
 
   _lidPos() {

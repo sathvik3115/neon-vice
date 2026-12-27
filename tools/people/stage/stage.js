@@ -8,7 +8,7 @@ import { dressGang } from '/src/systems/gangs/factions.js'
 import { CAST_LOOKS, castLook } from '/src/chars/cast.js'
 
 const q = new URLSearchParams(location.search), who = (q.get('who') || CHARACTERS.map((c) => c.id).join()).split(',')
-const r = new THREE.WebGLRenderer({ antialias: true }); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement)
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement)
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xa9b8c6); scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; scene.environmentIntensity = 0.5
 const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100), sun = new THREE.DirectionalLight(0xfff0dd, 2.6); sun.position.set(4, 8, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02; Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6 }); scene.add(sun)
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8d9299, roughness: 0.9 })); floor.receiveShadow = true; scene.add(floor, new THREE.GridHelper(60, 60, 0x70757d, 0x7b8088))

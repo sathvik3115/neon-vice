@@ -85,8 +85,9 @@ function innerSkin(skin, shift, extra) {
 }
 
 function engine(c, s, extra) {
+  const lid = process.env.PALETTE === '30' ? 'red' : 'iron' // the files from before stay as they are
   const T = (o, d, tone) => G.box([c[0] + o[0] * s[0], c[1] + o[1] * s[1], c[2] + o[2] * s[2]], [d[0] * s[0], d[1] * s[1], d[2] * s[2]], { ...extra, tone })
-  return [...T([0, 0, 0], [0.52, 0.62, 0.62], 'grey'), ...T([0, 0.4, 0], [0.3, 0.22, 0.5], 'silver'), ...T([0.2, 0.36, 0], [0.09, 0.16, 0.54], 'red'), ...T([-0.2, 0.36, 0], [0.09, 0.16, 0.54], 'red'),
+  return [...T([0, 0, 0], [0.52, 0.62, 0.62], 'grey'), ...T([0, 0.4, 0], [0.3, 0.22, 0.5], 'silver'), ...T([0.2, 0.36, 0], [0.09, 0.16, 0.54], lid), ...T([-0.2, 0.36, 0], [0.09, 0.16, 0.54], lid),
     ...T([0.37, 0.05, -0.18], [0.16, 0.42, 0.3], 'plastic'), ...T([-0.37, 0.1, 0.12], [0.17, 0.34, 0.24], 'chrome'), ...T([0, 0.05, 0.42], [0.72, 0.6, 0.08], 'plastic')]
 }
 

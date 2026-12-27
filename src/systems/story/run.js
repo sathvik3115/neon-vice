@@ -62,7 +62,7 @@ export class Run {
     const p = this.game.player, c = typeof s.cp === 'object' ? await this.place(s.cp) : null
     let at = c || { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw }
     if (!c && p.pos.y > 500) { const q = this.game.interiors.placeAt(p.pos); if (q) at = this.game.interiors.outside(q) }
-    if (!c && p.vehicle && (p.vehicle.kind === 'heli' || p.vehicle.kind === 'boat')) at = this.cp?.at || at
+    if (!c && p.vehicle && (p.vehicle.kind === 'heli' || p.vehicle.kind === 'plane' || p.vehicle.kind === 'boat')) at = this.cp?.at || at
     this.cp = { i, at }
     this.story.tellAll({ k: 'cp', i, q: i ? 1 : 0 })
     this.story.progress()

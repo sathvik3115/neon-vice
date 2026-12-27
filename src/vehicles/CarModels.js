@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { field, O, unpackBody, densify, deform } from './bend.js'
 import { shiny, CARS } from '../world/materials/cars.js'
+import { fetchAsset } from '../core/assets.js'
 
 const BODY = ['paint', 'trim', 'glass', 'lights', 'decal']
 const LEVELS = [BODY, ['lod1', 'decal'], ['lod2']]
@@ -447,60 +448,131 @@ function flatWheel(t, mesh) {
 
 // ---------------------------------------------------------------- public API
 
-let rest, last = null
+// Every definition of cars.json is known at once; a model is fetched when somebody needs it and dropped when nobody has used it
+// for long. What asks for a model that is not there yet gets a stand-in of the same kind, exchanged from the inside later.
+// START comes before the first car is needed (first.json, written by tools/cars/first.mjs, describes these two rows), STAY follows in the background; neither is ever dropped.
+const START = ['pico', 'regent', 'palmetto', 'hauler', 'stallion', 'riptide', 'kestrel', 'belmonte', 'navaja', 'phantasma', 'police', 'taxi']
+const STAY = ['limo', 'bayline', 'squall', 'dragonfly', 'airone', 'ambulance', 'firetruck', 'swat', 'packhorse']
+const LATE = ['stilts', 'whisk', 'grumble', 'towtruck']
+const KEEP = new Set([...START, ...STAY, ...LATE]), REST = 45e3
+const known = new Map(), coming = new Map()   // id: { raw, def }; id: promise
+let rest, last = null, from = '/cars/', size = 1, old = null, room = 72 * 1048576, held = 0, tidyT = 0
 
-// Resolves once the ordinary cars are in; every other vehicle follows in the background (see allVehiclesReady).
+const file = name => fetchAsset(name, { bases: from === '/cars/' ? [from] : [from, '/cars/'], rounds: 2 })
+
+async function read(raw) {
+  loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const t = prepare(raw, (await loader.parseAsync(await file(raw.file), '')).scene, size)
+  t.users = 0; t.used = performance.now(); t.bytes = weigh(t)
+  templates.set(raw.id, t); held += t.bytes
+  return t
+}
+let loader = null
+
+// Fetches a model unless it is there; true once it can be drawn, false when it cannot be had.
+export function ensureVehicle(id) {
+  const t = templates.get(id)
+  if (t) { t.used = performance.now(); return Promise.resolve(true) }
+  const d = known.get(id)
+  if (!d) return Promise.resolve(false)
+  let c = coming.get(id)
+  if (!c) {
+    c = read(d.raw).catch(async err => {
+      // the model that stood here before is still there for this
+      old ??= fetch(from + 'old.json').then(r => (r.ok ? r.json() : [])).catch(() => [])
+      const o = (await old).find(o => o.id === id)
+      if (!o) throw err
+      console.warn('[vehicle]', id, 'uses the earlier model:', err.message)
+      const t = await read(o)
+      d.raw = o; d.def = t.def; catalog = catalog.map(c => (c.id === id ? t.def : c))
+      return t
+    }).then(() => { d.failed = 0; tidyUp(); return true }, err => { d.failed = performance.now(); console.warn('[vehicle]', id, err.message); return false }).finally(() => coming.delete(id))
+    coming.set(id, c)
+  }
+  return c
+}
+export const vehicleReady = id => templates.has(id)
+
+// What the models take up, in bytes, and how many there are.
+export const vehicleMemory = () => ({ bytes: held, models: templates.size, limit: room, coming: coming.size })
+export function setVehicleMemory(megabytes) { room = megabytes * 1048576; tidyUp() }
+
+// Over the limit the models nobody drives, longest unused first, make room.
+function tidyUp(now = performance.now()) {
+  tidyT = now
+  if (held <= room) return
+  const idle = [...templates.values()].filter(t => !t.users && !KEEP.has(t.raw.id) && now - t.used > REST).sort((a, b) => a.used - b.used)
+  for (const t of idle) { if (held <= room) break; drop(t) }
+}
+
+function drop(t) {
+  templates.delete(t.raw.id); held -= t.bytes
+  for (const g in t.sets) releaseSet(t.sets[g])
+  for (const o of t.moving) o.traverse(m => { if (m.isMesh) m.geometry.dispose() })
+  if (t.flats) for (const f of t.flats.values()) f.geo.dispose()
+  t.trim.dispose(); t.decal?.dispose()
+  if (t.livery) { t.livery.dispose(); t.livery.image?.close?.() }
+  if (t.sent) bender?.('bend', { id: t.raw.id, forget: true })?.catch?.(() => {})
+}
+
+function weigh(t) {
+  let n = 0
+  const seen = new Set(), add = a => { const x = a && (a.data?.array || a.array); if (x && !seen.has(x)) { seen.add(x); n += x.byteLength } }
+  for (const g in t.sets) { for (const k in t.sets[g].attrs) add(t.sets[g].attrs[k]); n += t.sets[g].topo.index.byteLength }
+  for (const o of t.moving) o.traverse(m => { if (m.isMesh) { for (const k in m.geometry.attributes) add(m.geometry.attributes[k]); add(m.geometry.index) } })
+  if (t.livery) n += t.livery.image.width * t.livery.image.height * 16 / 3
+  return n
+}
+
+// the loaded model that comes nearest: same kind, much the same use and length
+function standIn(raw) {
+  let best = null, bs = 1e9
+  for (const t of templates.values()) {
+    const r = t.raw, s = (r.kind === raw.kind ? 0 : 1000) + (r.class === raw.class ? 0 : 2) + (!!r.service === !!raw.service ? 0 : 5) + (r.id === 'police' || r.id === 'taxi' ? 6 : 0) + Math.abs(r.length - raw.length)
+    if (s < bs) { bs = s; best = t }
+  }
+  return best
+}
+
+// Resolves once the ordinary cars are in; what the services need follows in the background (see allVehiclesReady).
 export function loadCarCatalog(baseUrl = '/cars/', { restart = false, scale = 1 } = {}) {
-  if (restart) loading = null
+  if (restart) { loading = null; coming.clear(); if (!catalog.length) known.clear() }
   loading ??= (async () => {
-    const res = await fetch(baseUrl + 'cars.json')
-    if (!res.ok) throw new Error(`Car catalog: HTTP ${res.status}`)
-    const defs = await res.json(), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-    let old = null
-    const get = async def => {
-      const load = async d => templates.set(d.id, prepare(d, (await loader.loadAsync(baseUrl + d.file)).scene, scale))
-      try { await load(def) } catch (err) {
-        // the model that stood here before is still there for this
-        old ??= fetch(baseUrl + 'old.json').then(r => (r.ok ? r.json() : [])).catch(() => [])
-        const d = (await old).find(o => o.id === def.id)
-        if (!d) throw err
-        console.warn('[vehicle]', def.id, 'uses the earlier model:', err.message)
-        await load(d)
-      }
-      catalog = defs.filter(d => templates.has(d.id)).map(d => templates.get(d.id).def)
-    }
-    const first = defs.filter(isPlainCar)
-    await Promise.all(first.map(get))
-    rest = (async () => {
-      for (const d of defs) if (!isPlainCar(d) && !isLate(d)) try { await get(d) } catch (err) { console.warn('[vehicle]', d.id, err.message) }
-      return catalog
-    })()
-    // building machines, maintenance vehicles and the cars of the 1950s come last: nobody waits for them
-    last = rest.then(async () => {
-      for (const d of defs) if (isLate(d)) try { await get(d) } catch (err) { console.warn('[vehicle]', d.id, err.message) }
-      return catalog
-    })
+    const list = async name => { const res = await fetch(baseUrl + name); if (!res.ok) throw new Error(`Car catalog: HTTP ${res.status}`); return res.json() }
+    const learn = l => { for (const raw of l) if (!known.has(raw.id)) known.set(raw.id, { raw, def: scale === 1 ? raw : scaleDef(raw, scale), failed: 0 }); return l }
+    // a short list for the first cars; the long one follows them, and nobody is told of any car before both are here
+    let defs = learn(await list('first.json').catch(() => list('cars.json')))
+    from = baseUrl; size = scale
+    const row = async ids => { for (const id of ids) await ensureVehicle(id) }
+    const got = await Promise.all(START.map(ensureVehicle))
+    if (!got.some(Boolean)) { known.clear(); throw new Error('no car could be loaded') }
+    defs = await list('cars.json').then(learn, e => { console.warn('[vehicle] first cars only:', e.message); return defs })
+    catalog = defs.map(d => known.get(d.id).def)
+    rest = row(STAY).then(() => catalog)
+    // building machines and maintenance vehicles come last: nobody waits for them
+    last = rest.then(() => row(LATE)).then(() => catalog)
     return catalog
   })().catch(err => { loading = null; throw err })
   return loading
 }
 
-const isLate = d => d.group === 'works' || d.class === 'classic'
-const isPlainCar = d => d.kind === 'car' && !d.service && d.class !== 'classic'
+const isPlainCar = d => d.kind === 'car' && !d.service && d.class !== 'classic' && d.class !== 'race'
 
-// Resolves with every definition once bikes, trucks, boats, helicopters and service vehicles are loaded too.
+// Resolves with every definition once the vehicles of the services are loaded too.
 export async function allVehiclesReady() { await loading; return rest }
-// The same, with the machines of the building sites and the city maintenance (def.group 'works') as well.
+// The same, with the machines of the building sites and the city maintenance as well.
 export async function everyVehicleReady() { await loading; return last }
 
-// Without a filter: ordinary cars only (the original twelve). listCars({ kind, service }) or listCars('all') for the rest.
+// 'all': everything there is to know about. 'ready': what can be drawn this moment. Without a filter: the ordinary cars of those.
+// listCars({ kind, service }) looks through all.
 export function listCars(filter) {
   if (filter === 'all') return catalog
-  if (!filter) return catalog.filter(isPlainCar)
+  if (filter === 'ready') return catalog.filter(d => templates.has(d.id))
+  if (!filter) return catalog.filter(d => isPlainCar(d) && templates.has(d.id))
   return catalog.filter(d => (filter.kind === undefined || d.kind === filter.kind) && (filter.service === undefined || (filter.service === true ? !!d.service : filter.service === false ? !d.service : d.service === filter.service)))
 }
 
-export function getCarDef(id) { return templates.get(id)?.def ?? null }
+export function getCarDef(id) { return (catalog.length && known.get(id)?.def) || null }
 
 function bodyMesh(group, geometry, material, matrix) {
   const m = new THREE.Mesh(geometry, material)
@@ -512,17 +584,55 @@ function bodyMesh(group, geometry, material, matrix) {
   return m
 }
 
+// The object stays the same for good; what is inside is exchanged when the real model arrives, and userData.onDress is called.
 export function createCarVisual(id, { color, seed } = {}) {
-  const t = templates.get(id)
-  if (!t) throw new Error(`Unknown car "${id}"`)
-  const visual = new THREE.Group()
+  const d = known.get(id)
+  if (!d) throw new Error(`Unknown car "${id}"`)
+  const visual = new THREE.Group(), t = templates.get(id)
   visual.name = `car_${id}`
+  build(visual, t || standIn(d.raw), d.def, seed ?? (seeds = (seeds + 1) % 97) * 1.37)
+  setCarPaint(visual, color ?? d.def.colors[0])
+  setCarLights(visual, {})
+  if (!t) { waitFor(visual, id) }
+  return visual
+}
+
+function waitFor(visual, id) {
+  visual.userData.waits = true
+  ensureVehicle(id).then(ok => { if (ok && visual.userData.waits) redress(visual, id) })
+}
+
+// the real model takes the place of the stand-in, with the same paint, lamps, damage and open doors
+function redress(visual, id) {
+  const { rt, paint, onDress } = visual.userData, t = templates.get(id)
+  if (!t) return waitFor(visual, id)
+  const color = paint.color.clone(), { damage, lamps, open, seed, shade } = rt, level = rt.want ?? rt.level
+  strip(visual)
+  build(visual, t, known.get(id).def, seed)
+  visual.userData.onDress = onDress
+  setCarPaint(visual, color)
+  setCarLights(visual, lamps)
+  if (shade) carShade(visual)
+  if (Object.keys(damage).length) setCarDamage(visual, damage)
+  if (level) setCarLod(visual, level) // after the damage: a lost wheel has a say in it
+  for (const n in open) if (open[n]) setCarPart(visual, n, open[n])
+  const now = visual.userData.rt
+  for (const n of rt.gone) if (now.t.bits[n]) { now.gone.add(n); setMask(now, now.mask | now.t.bits[n]) }
+  onDress?.()
+}
+
+// Anything may ask a stand-in for a part the real model has: it gets something harmless to move about.
+const loose = o => new Proxy(o, { get: (l, k) => (typeof k !== 'string' || k in l ? l[k] : (l[k] = new THREE.Group())) })
+
+function build(visual, t, def, seed) {
+  const id = t.raw.id, real = def.id === id
+  t.users++; t.used = performance.now()
   const model = new THREE.Group()
   model.name = id
   model.scale.setScalar(t.scale)
   visual.add(model)
   const paint = paintMaterial(t), lights = t.sets.lights || t.moving.some(o => { let l = false; o.traverse(m => { l ||= m.userData.lights }); return l }) ? lightMaterial(t) : null
-  const rt = { t, model, seed: seed ?? (seeds = (seeds + 1) % 97) * 1.37, sets: { ...t.sets }, own: null, zones: null, level: 0, mask: 0, open: {}, gone: new Set(), parts: {}, mats: { paint, trim: t.trim, glass: shared.glass, lights, decal: t.decal, lod1: null, lod2: null }, meshes: {}, movers: [], hubs: {}, lamps: {}, damage: {}, key: '' }
+  const rt = { t, model, seed, sets: { ...t.sets }, own: null, zones: null, level: 0, mask: 0, open: {}, gone: new Set(), parts: {}, mats: { paint, trim: t.trim, glass: shared.glass, lights, decal: t.decal, lod1: null, lod2: null }, meshes: {}, movers: [], hubs: {}, lamps: {}, damage: {}, key: '' }
   const nodes = {}, wheels = {}
   for (const o of t.moving) {
     const c = o.clone(true)
@@ -548,11 +658,9 @@ export function createCarVisual(id, { color, seed } = {}) {
   const follow = t.raw.follow || {}
   for (const k in wheels) if (k[0] === 'x') { const w = wheels[k], lead = wheels[follow[k] || 'r' + k[k.length - 1]]; w.updateMatrix = function () { if (lead) this.quaternion.copy(lead.quaternion); THREE.Object3D.prototype.updateMatrix.call(this) } }
   if (t.raw.quad) { const w = wheels.f; w.rotation.order = 'YXZ'; w.updateMatrix = function () { this.rotation.y = nodes.fork.rotation.y; THREE.Object3D.prototype.updateMatrix.call(this) } }
-  visual.userData = { def: t.def, kind: t.def.kind, wheels, nodes, paint, headlights: t.headlights.map(v => v.clone()), taillights: t.taillights.map(v => v.clone()), rt }
+  if (t.raw.kind !== known.get(def.id)?.raw.kind) model.visible = false // better nothing for a moment than a car in the water
+  visual.userData = { def, kind: def.kind, wheels: real ? wheels : loose(wheels), nodes: real ? nodes : loose(nodes), paint, headlights: t.headlights.map(v => v.clone()), taillights: t.taillights.map(v => v.clone()), rt }
   sync(rt)
-  setCarPaint(visual, color ?? t.def.colors[0])
-  setCarLights(visual, {})
-  return visual
 }
 
 const _c = new THREE.Color()
@@ -875,8 +983,18 @@ export function repairCar(visual) {
 }
 
 export function disposeCarVisual(visual) {
-  const rt = visual.userData.rt
   visual.removeFromParent()
+  visual.userData.waits = false
+  strip(visual)
+  const now = performance.now()
+  if (now - tidyT > 5000) tidyUp(now)
+}
+
+function strip(visual) {
+  const rt = visual.userData.rt
+  rt.model.removeFromParent()
+  rt.t.users--; rt.t.used = performance.now()
+  visual.userData.waits = false
   rt.mats.paint.dispose()
   rt.mats.lights?.dispose()
   rt.mats.lod1?.dispose()

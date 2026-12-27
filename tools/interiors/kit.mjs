@@ -2,6 +2,7 @@
 // and named points. Cell space: the entrance is at the origin, +Z leads into the building, +Y is up, metres.
 // Every surface is a patch: a small grid of points that gets its own rectangle in the light map.
 import fs from 'node:fs'
+import { piece, PACK } from './packs/mesh.mjs'
 export const KIT = JSON.parse(fs.readFileSync(new URL('./kit.json', import.meta.url)))
 const L = KIT.layers
 const hex = (c) => typeof c === 'number' ? [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255] : c
@@ -10,6 +11,7 @@ export const lin = (c) => hex(c).map(v => v ** 2.2)
 //   fit: the picture fills the face; sub: strip 0..3 of a lettering tile; e: glow; eg: light group of the glow
 export const m = (name, tint = 0xffffff, o = {}) => { const l = L[name]; if (!l) throw new Error('no surface ' + name); return { name, layer: l.i, tint: hex(tint), size: l.size, gloss: l.gloss, cut: l.cut, avg: l.avg.map((v, i) => v * lin(tint)[i]), e: 0, eg: 'main', ...o } }
 const GROUPS = ['main', 'day', 'a', 'b']
+// walls and other surfaces that take another colour at every door: m(name, tint, { paint: true })
 export const glow = (c, e = 2, eg = 'main') => m('white', c, { e, eg, gloss: 0 })
 
 export class Cell {
@@ -17,6 +19,7 @@ export class Cell {
     Object.assign(this, { type, ambient: [0.05, 0.05, 0.055], density: 10, ...o })
     this.patches = []; this.boxes = []; this.parts = []; this.lights = []; this.uses = []; this.seats = []; this.npcs = []; this.anchors = {}; this.spots = []; this.links = []
     this.levels = []
+    this.meshes = []; this.tex = []
     this.tf = [{ x: 0, y: 0, z: 0, yaw: 0 }]
     this.part = 0
     this.solid = true
@@ -126,6 +129,50 @@ export class Cell {
     const c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], h = [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], pw = (v) => Math.sign(v) * Math.abs(v) ** (2 / k)
     this.patch(16, 8, (s, t) => { const a = s * Math.PI * 2 + Math.PI / 4, b = (t - 0.5) * Math.PI, cb = pw(Math.cos(b)); return [c[0] - h[0] * cb * pw(Math.cos(a)), c[1] + h[1] * pw(Math.sin(b)), c[2] + h[2] * cb * pw(Math.sin(a))] }, (h[0] + h[2]) * 4, h[1] * 2 + Math.min(h[0], h[2]) * 2, mat, { dens: 0.8, wrap: true })
     if (col) this.col(x0, y0, z0, x1, y1, z1)
+  }
+
+  // a picture from public/interiors/furn (a pack's, a surface, lettering) as a material: size = metres of one repeat
+  pm(name, tint = 0xffffff, o = {}) {
+    const t = PACK.textures[name]
+    if (!t) throw new Error('no picture ' + name)
+    let i = this.tex.indexOf(name)
+    if (i < 0) i = this.tex.push(name) - 1
+    return { name, layer: 128 + i, tint: hex(tint), size: 1, gloss: 0.08, cut: t.cut, avg: t.avg.map((v, c) => v * hex(tint)[c] ** 2.2), e: 0, eg: 'main', ...o }
+  }
+
+  // ---- furniture from the interior packs (tools/interiors/packs) ----
+  // one piece standing on y, facing yaw; s: size; tint: colour over its pictures; col: false = walk through,
+  // or boxes [[x0, y0, z0, x1, y1, z1], ...] in the piece's own space instead of one box round it
+  item(name, x, z, yaw = 0, { y = 0, s = 1, tint = 0xffffff, col, gloss = 0.14, mats = {} } = {}) {
+    const it = piece(name)
+    this.at(x, z, yaw, () => {
+      it.groups.forEach((g, k) => {
+        const spec = mats[k] ?? it.mats[k], shade = hex(spec.tint ?? 0xffffff).map((v, i) => v * hex(tint)[i])
+        let mat, U = g.U
+        if (spec.tex) {
+          let i = this.tex.indexOf(spec.tex); if (i < 0) i = this.tex.push(spec.tex) - 1
+          const t = PACK.textures[spec.tex]
+          mat = { layer: 128 + i, tint: shade, gloss: spec.gloss ?? gloss, cut: t.cut, avg: t.avg.map((v, c) => v * shade[c] ** 2.2), e: spec.e || 0, eg: 'main', uvk: 4096 }
+        } else {
+          mat = { ...m(spec.kit, shade, { gloss: spec.gloss ?? gloss }), e: spec.e || 0, uvk: 512 }
+          U = new Float32Array(g.U.length) // laid on from the side each corner faces
+          for (let v = 0; v < g.P.length / 3; v++) {
+            const nx = Math.abs(g.N[v * 3]), ny = Math.abs(g.N[v * 3 + 1]), nz = Math.abs(g.N[v * 3 + 2]), px = g.P[v * 3] * s, py = g.P[v * 3 + 1] * s, pz = g.P[v * 3 + 2] * s
+            U[v * 2] = (nx > ny && nx > nz ? pz : px) / mat.size; U[v * 2 + 1] = (ny > nx && ny > nz ? pz : py) / mat.size
+          }
+        }
+        const n = g.P.length / 3, P = new Float32Array(n * 3), N = new Float32Array(n * 3)
+        for (let v = 0; v < n; v++) {
+          P.set(this.p(g.P[v * 3] * s, y + g.P[v * 3 + 1] * s, g.P[v * 3 + 2] * s), v * 3)
+          N.set(this.d(g.N[v * 3], g.N[v * 3 + 1], g.N[v * 3 + 2]), v * 3)
+        }
+        this.meshes.push({ P, N, U, I: g.I, mat, part: this.part })
+      })
+      if (col === false || (col === undefined && !it.col)) return
+      const [w, h, d] = it.size.map(v => v * s)
+      for (const b of Array.isArray(col) ? col : [[-w / 2, 0, -d / 2, w / 2, h, d / 2]]) this.col(b[0], y + b[1], b[2], b[3], y + b[4], b[5])
+    })
+    return it.size.map(v => v * s)
   }
 
   // ---- shell ----

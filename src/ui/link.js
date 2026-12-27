@@ -121,8 +121,8 @@ export class Link {
     if (races || g.jobs?.active) s.job = 'stop'
     else if (driver && g.jobs?.kindFor?.(v) && !g.jobs.guide?.busy && !g.jobs.guide?.owner && !g.interact?.current) s.job = 'start'
     if (v) {
-      const road = v.kind !== 'boat' && v.kind !== 'heli'
-      s.vehicle = v.kind === 'heli' || v.kind === 'boat' ? v.kind : 'car'
+      const road = v.kind !== 'boat' && v.kind !== 'heli' && v.kind !== 'plane'
+      s.vehicle = v.kind === 'plane' ? 'heli' : v.kind === 'heli' || v.kind === 'boat' ? v.kind : 'car'
       s.driver = driver
       s.signal = driver && road ? v.signal || 0 : null
       s.siren = driver && v.beacon ? !!v.sirenOn : null
