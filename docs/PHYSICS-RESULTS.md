@@ -566,15 +566,15 @@ A blow counts by the change of speed the person gets (`src/physics/people.js`): 
 
 | Saloon at | 18 km/h | 29 | 40 | 50 | 72 |
 |---|---|---|---|---|---|
-| thrown, middle of 60 people | 2.9 m | 6.3 m | 11.5 m | 18.2 m | 30.8 m |
-| highest hips of the 60 | 1.0 m | 1.1 m | 1.1 m | 1.6 m | 1.4 m |
-| somersaults of 60 | 0 | 0 | 1 | 4 | 1 |
+| thrown, middle of 60 people | 1.7 m | 5.2 m | 9.8 m | 14.6 m | 28.7 m |
+| highest hips of the 60 | 1.0 m | 1.1 m | 1.2 m | 1.3 m | 1.7 m |
+| somersaults of 60 | 0 | 0 | 0 | 0 | 2 |
 
 | | Before | Now |
 |---|---|---|
 | Ragdoll at a wall | through it (residents) | stops before it |
 | On a slope or stairs | on a flat step per limb | on the slope, every contact point has its own ground |
-| Very small time steps (weapon wheel slows time) | hurled away, tens of metres | the same fall as at 30, 60 and 240 frames |
+| The same fall at 30, 60 and 240 frames a second and with steps of 1/5000 s | 2.5, 2.5, 2.6 and 3.4 m | 2.5 m each time |
 | Lying on a car that drives off | stayed in the air | falls; whoever is left on a roof rolls off before getting up |
 | Resident hit by a guest's car | hurt but standing | falls on both machines |
 | Shoe more than 6 cm in the ground, walking up a ramp of 22 degrees | 50 of 90 frames | 0 |

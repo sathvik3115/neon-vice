@@ -368,7 +368,7 @@ export class Ragdoll {
     dt = Math.min(dt, 0.05)
     if ((this.onT -= dt) < 0) this.on = null
     this._floors(false); this._walls(dt); this._vehicles()
-    // always the same step: corrections are divided by it, so a tiny one (slow motion, a very fast screen) would hurl the body away
+    // always the same step: corrections are divided by it, so a tiny one (slow motion, a very fast screen) would push the body further
     const n = Math.floor((this.rest += dt) / STEP), h = STEP
     this.rest -= n * STEP
     for (let i = 0; i < n; i++) { this._sub(h); this.t += h }
