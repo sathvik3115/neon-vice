@@ -222,7 +222,7 @@
 | Test | | Result |
 |---|---|---|
 | ten seconds of driving at 30, 60 and 144 pictures a second | pass | ends 0.25 and 0 m apart |
-| nine cars driving in a heap | pass | 0.36 ms a step (with the slow triangle search of the lab) |
+| nine cars driving in a heap | pass | 0.13 ms a step (with the slow triangle search of the lab) |
 <!-- /vehicles -->
 
 <!-- damage -->
@@ -494,3 +494,62 @@
 | debris within its limit | pass | 52 |
 
 <!-- /damage -->
+
+<!-- ingame -->
+## Vehicles in the real game (nv-move)
+
+`tools/physics/ingame.mjs`, medium quality.
+
+| Test | | Result |
+|---|---|---|
+| a car on its roof: prompt, push, back on its wheels | pass | lies -0.9999999872874588, said E  Hold  push it back onto its wheels, up 0.9999999510665115, on 4, hp 999.6738159427005, rest sleep |
+| boat: planes, turns, is stopped by the shore | pass | s 17.3, y -0.24, turn 1.01, hit 21.2, end [210.9, -0.7, -877.3], up 1, hp 1 |
+| helicopter: climbs, flies, hovers, lands whole | pass | up 53.1, s 18.9, still 2.64, landed true, hp 974, tilt 1, y 0 |
+| motorcycle: stands, leans, throws its rider, is picked up again | pass | stand -0.27, s 16, up 1, lean -0.82, thrown true, fallen -1, lies 0.3, dead true, again 1, v2 10.6 |
+| tow truck pulls a car | pass | hooked true, moved 45.1, gap 1.5, up 1, v 16.3, hp 1000 |
+| an exploding car shoves its neighbour | pass | pushed 8.24, top 0.15, wrecked true, broken 0 |
+| cost with nine cars and 40 things in motion: 3 ms on average, 6 ms at worst | pass | avg 1.13, p99 3.7, worst 9.2, cars 12, things 46, contacts 90, over 0 |
+<!-- /ingame -->
+
+<!-- play -->
+## Playing on the new physics (nv-move, 28 December 2026)
+
+Bots at the wheel, in the real game. A bot drives like an opponent, not like a person.
+
+| What | Result |
+|---|---|
+| Story, `tools/story.mjs play all` | 19 of 19 missions pass on the final code |
+| Missions heat, runway, sting | played to the results screen |
+| Side jobs | all ten finished at least once; courier and pizza also failed in some runs because the bot rode into a pole and was thrown |
+| Races | Neon Mile 2nd of 6, Hotel Loop 3rd of 6, Coast Run 3rd of 6, Bay Buoys 2nd of 4, Sky Rings flown in 81 s. Havana Blocks: not finished in five tries (time, or the engine broke after several crashes). Causeway, downtown, docks, cross and reef not raced in the game; the first four are driven through in the lab |
+| Chase, 2 stars | got away after 33 s |
+| Chase, 3 and 4 stars | not shaken off in 150 s; police within 40 m for 85 % and 58 % of the time, 2 of 3 police cars broken at 3 stars, none at 4 |
+| Traffic near a player, 60 s at three places | 0, 4 and 0 bumps; nothing tipped over |
+| Two players | same places to 1 cm, a car that rolls on one machine rolls on the other |
+| Cost alone on the machine, nine cars and 46 things, medium | 1.4 to 1.5 ms on average, 99 % of frames under 4.6 ms, slowest frame 5.3 and 6.1 ms (limit 6). With other work running 9.2 ms was seen once |
+
+### A person's hands, in the lab
+
+Decides eight times a second, a quarter of a second late, on the Neon Mile course at up to 83 km/h. Keys know only full left, nothing and full right.
+
+| Hands | Vehicle | Off its line on average | At most |
+|---|---|---|---|
+| keys | pico | 0.61 m | 3.8 m |
+| keys | regent | 0.68 m | 4.6 m |
+| keys | stallion | 1.61 m | 7.6 m |
+| keys | kestrel | 0.96 m | 4.2 m |
+| keys | navaja | 0.64 m | 4.1 m |
+| keys | hauler | 0.56 m | 1.8 m |
+| keys | gravelback | 0.65 m | 4.9 m |
+| keys | razor | 4.02 m | 20.2 m |
+| keys | scooter | 3.27 m | 15 m |
+| stick | pico | 0.47 m | 1.7 m |
+| stick | regent | 0.53 m | 1.7 m |
+| stick | stallion | 1.15 m | 4.5 m |
+| stick | kestrel | 0.67 m | 3.4 m |
+| stick | navaja | 0.54 m | 4 m |
+| stick | hauler | 0.43 m | 2.1 m |
+| stick | gravelback | 0.34 m | 2.8 m |
+| stick | razor | 3.05 m | 18.7 m |
+| stick | scooter | 2.07 m | 11.5 m |
+<!-- /play -->
