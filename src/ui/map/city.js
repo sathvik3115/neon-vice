@@ -7,6 +7,8 @@ import { COLOURS, MINOR, PIN_COLOURS, PLACE, TOP, rank, stamp, drawBlip, blipSca
 import { Info, metres, minutes } from './info.js'
 import { layout, word, forget } from './labels.js'
 import { Panel, NEAR } from './panel.js'
+import { showsFrom } from './signs.js'
+import { loadKinds } from '../../systems/interiors/kinds.js'
 
 const TAU = Math.PI * 2
 const SEA = '#111a4d'
@@ -118,6 +120,8 @@ export class BigMap {
     this.el.hidden = false
     if (document.pointerLockElement) document.exitPointerLock()
     this.state.load()
+    loadKinds().then(() => { if (this.isOpen) this.wake(true) })   // the names of the kinds of rooms
+    this.at = null
     this.ptrs.clear(); this.held.clear()
     this.vel.x = this.vel.y = 0
     this.fly = this.zoom = this.mouse = null
@@ -392,11 +396,11 @@ export class BigMap {
 
   // ---- finding things
   goTo(b, zoom) { this._select(b); this.flyTo(b.x, b.z, zoom || Math.max(this.view.k, b.zoom || 2.2)) }
-  _near(kind) { const s = this.ui.minimap.state; return this.items.filter((b) => b.kind === kind && !b.done).map((b) => ({ b, d: Math.hypot(b.x - s.x, b.z - s.z) })).sort((p, q) => p.d - q.d).map((q) => q.b) }
+  _near(kind, also) { const s = this.ui.minimap.state; return this.items.filter((b) => (b.kind === kind || b.kind === also) && !b.done).map((b) => ({ b, d: Math.hypot(b.x - s.x, b.z - s.z) })).sort((p, q) => p.d - q.d).map((q) => q.b) }
   nearest(kind) {
-    const l = this._near(kind)
+    const l = this._near(kind, kind === 'food' ? 'cafe' : '')
     if (!l.length) return this.ui.hud.notify(t('map.near.none'), 'info')
-    if (this.state.hidden.has(kind)) this.state.setKind(kind, true)
+    if (this.state.hidden.has(l[0].kind)) this.state.setKind(l[0].kind, true)
     this.goTo(l[0])
   }
   // every press goes on to the next one of that kind, the nearest first
@@ -532,6 +536,10 @@ export class BigMap {
     out.push(...S.pinBlips())
     const P = g?.activities?.packages
     if (S.on('found') && P?.progress?.packages) for (const p of P.list) if (P.progress.packages.has(p.i)) out.push({ x: p.x, z: p.z, kind: 'collectible', done: true, label: t('map.kind.collectible') })
+    // a business of the player's own has two signs: the one that says what it is, with the golden edge, will do
+    const spot = (b) => Math.round(b.x) + ',' + Math.round(b.z), taken = new Set()
+    for (const b of out) if (PLACE.has(b.kind) && b.kind !== 'property') taken.add(spot(b))
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].kind === 'property' && taken.has(spot(out[i]))) out.splice(i, 1)
     this.items = out
     const merge = [], free = []
     for (const b of out) if (S.shows(b) || (b.done && S.on('found')) || (b.own && S.on('own'))) (PLACE.has(b.kind) && b.edge !== true ? merge : free).push(b)
@@ -548,8 +556,9 @@ export class BigMap {
 
   // Which signs share a badge at this scale, and where the names go.
   _layout(now) {
-    const k = this.view.k, r = this.r, D = r * 2.5, list = []
+    const k = this.view.k, r = this.r, D = r * 2.5, list = [], key = this.sel?.key
     for (const b of this.merge || []) {
+      if (k < showsFrom(b.kind) && !b.own && b.kind !== this.at?.kind && keyOf(b) !== key) continue
       const x = b.x * k, y = b.z * k
       let to = null, bd = D
       for (const s of list) { const d = Math.max(Math.abs(s.x * k - x), Math.abs(s.z * k - y)); if (d < bd) { bd = d; to = s } }
@@ -568,6 +577,7 @@ export class BigMap {
     for (const [id, l] of next) { const o = this.names.get(id); l.o = o ? o.o : this.drawn ? 0 : 1; l.up = true; this.names.set(id, l) }
     for (const [id, l] of this.names) if (!next.has(id)) l.up = false
     this.lay = { k, at: now, x: me.x, z: me.z }
+    this.panel.scale(k)
   }
 
   _frame(now, dt) {

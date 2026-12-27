@@ -1,6 +1,7 @@
 // Enterable buildings. Doors come from world/doors.json (tools/map/doors.mjs); each leads to a small cell far above the
 // city, loaded when somebody walks up to it and gone soon after they leave. Rooms and furniture: tools/interiors.
 // game.interiors: list, current, enter(id), exit(), anchors(id), setPart(id, part, open), handle(kind, fn).
+import { signOf } from '../ui/map/signs.js'
 import * as THREE from 'three'
 import { fetchAsset } from '../core/assets.js'
 import { t } from '../ui/i18n.js'
@@ -21,7 +22,6 @@ import { Gaits } from '../game/move/gait.js'
 const SKY = 560, STEP = 26, LAYERS = 12
 // shops in a mall keep the hours of the mall
 HOURS.mall = HOURS.mallSmall = [9, 22]
-const BLIP = { mall: 'mall', mallSmall: 'mall', fireStation: 'fireStation', /* ui: icons of their own */ safehouse: 'safehouse', gunshop: 'ammo', clothes: 'clothes', diner: 'food', cafe: 'food', bar: 'food', supermarket: 'shop', bank: 'shop', gym: 'shop', nightclub: 'shop', garage: 'garage', hospital: 'hospital', policeStation: 'policeStation', hotel: 'property', office: 'property' }
 const ENV = { club: 'club', hall: 'hall' }
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), _h = {}
 
@@ -72,7 +72,7 @@ export default class Interiors {
     if (this.doors) return
     this.doors = new Doors(this); this.stations = new Stations(this); this.fronts = new Fronts(this)
     const P = this.game.places || {}, signs = [...(P.stations || []), ...(P.hospitals || [])]
-    const blip = (p) => p.blip || BLIP[p.type] || 'property'
+    const blip = (p) => signOf(p.type, p.blip) // ui: src/ui/map/signs.js
     this.shown = this.list.filter(p => !signs.some(s => (p.type === 'hospital' || p.type === 'policeStation') && Math.hypot(s.x - p.at[0], s.z - p.at[2]) < 70)).map(p => ({ x: p.at[0], z: p.at[2], kind: blip(p), label: p.name }))
   }
 

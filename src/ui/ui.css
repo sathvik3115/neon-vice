@@ -199,6 +199,7 @@
 .nv-controls { display: flex; flex-direction: column; gap: 1.3em; }
 .nv-controls > .nv-seg { align-self: flex-start; }
 .nv-ctlcols { columns: 3; column-gap: 2.4em; }
+.nv-ctlnote { color: var(--soft); font-size: 1.08em !important; margin-bottom: 1em !important; }
 .nv-ctlgrp { display: flex; flex-direction: column; gap: .2em; min-width: 0; padding-bottom: 1.5em; }
 .nv-root .nv-ctlgrp h3 { break-after: avoid; }
 :is(.nv-ctlrow, .nv-ctltouch) { break-inside: avoid; }
@@ -867,7 +868,9 @@
 .nv-touchmode .nv-ammo span { font-size: 1.15em; }
 .nv-touchmode .nv-wname { display: none; }
 .nv-touchmode .nv-weapon .nv-wic { width: 4.6em; height: 1.85em; }
-.nv-touchmode .nv-prompt { padding: .4em .9em; }
+.nv-touchmode .nv-prompt { padding: .4em .9em; margin-bottom: .6em; }
+/* two wide buttons: the weapon makes room */
+.nv-touchmode:has(.nv-touch:not(.nv-invehicle) .nv-use:not([hidden]) + .nv-pill:not([hidden])) .nv-br { transform: translateX(calc(50% - 3.6em)); }
 .nv-touchmode .nv-prompt kbd { display: none; }
 .nv-touchmode .nv-prompt span { font-size: 1.15em; }
 .nv-touchmode .nv-dial { width: 6.8em; height: 4.4em; background: var(--glass); }

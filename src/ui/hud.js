@@ -493,7 +493,7 @@ export class Hud {
     for (const b of [this.tA, this.tB]) { b.max = 0; clear(b.pips); delete this.c['tl' + b.id] }
   }
 
-  notify(text, kind = 'info') { this._toast(h('div.toast.k-' + kind, null, h('span', null, text)), 4200) }
+  notify(text, kind = 'info') { this._toast(h('div.toast.k-' + kind, null, h('span', null, text)), Math.max(4200, String(text).length * 75)) } // long ones stay until they can be read
 
   // A weather warning under the clock: { icon, title, text, kind: 'warn' | 'ok', seconds }
   warn({ icon: ic = 'warn', title, text, kind = 'warn', seconds = 9 }) {

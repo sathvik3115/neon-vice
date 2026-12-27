@@ -7,11 +7,12 @@ export const COLOURS = {
   pickup: '#46f08a', shop: '#ff8a3d', police: '#4d8dff', waypoint: '#ff2e93', pin: '#ffffff',
   job: '#ffe14d', safehouse: '#7dffb0', garage: '#9cc4ff', property: '#cf9dff', ammo: '#ff9b52', clothes: '#ff8fc8', barber: '#ff6f7d', tattoo: '#b98cff', /* chars */
   food: '#ffc65c', race: '#ffffff', hospital: '#ff8791', policeStation: '#7fb0ff', collectible: '#5cf0ff', fuel: '#8ee6c9', story: '#ff7dbd',
+  cafe: '#f0c08a', bar: '#ff86e0', grocery: '#b7ec6a', jeweller: '#8ff0ff', pharmacy: '#ffb0b6', bank: '#8ee6a0', fun: '#ff9ad2', gym: '#ffb27a', dealer: '#a9c0ff', hotel: '#d9b0ff', flat: '#b9b3e6', office: '#a9b8d8', civic: '#e2d3b0', parking: '#8fb4ff',
   mall: '#ffa05c', vendor: '#ffe08a', fireStation: '#ff7a5c', site: '#f0b34a', roadworks: '#ff9d2e', weather: '#9fdcff', event: '#f39bff',
 }
 export const KINDS = Object.keys(COLOURS)
 // Fixed places: drawn as a badge with an icon, and left off the minimap rim when out of range.
-const PLACES = ['site', 'vendor', 'roadworks', 'collectible', 'fuel', 'food', 'clothes', 'barber', 'tattoo', 'property', 'race', 'fireStation', 'hospital', 'policeStation', 'garage', 'ammo', 'mall', 'shop', 'safehouse', 'event', 'weather', 'job', 'story']
+const PLACES = ['parking', 'flat', 'office', 'civic', 'site', 'vendor', 'roadworks', 'collectible', 'fuel', 'hotel', 'gym', 'fun', 'dealer', 'jeweller', 'grocery', 'cafe', 'bar', 'pharmacy', 'bank', 'food', 'clothes', 'barber', 'tattoo', 'property', 'race', 'fireStation', 'hospital', 'policeStation', 'garage', 'ammo', 'mall', 'shop', 'safehouse', 'event', 'weather', 'job', 'story']
 export const ORDER = ['vehicle', 'pickup', ...PLACES, 'pin', 'mate', 'police', 'enemy', 'waypoint', 'objective', 'player']
 const RANK = Object.fromEntries(ORDER.map((k, i) => [k, i]))
 export const rank = (k) => RANK[k] ?? -1
@@ -23,8 +24,8 @@ export const onRim = (b) => b.edge ?? RIM.has(b.kind)
 export const TOP = new Set(['pin', 'mate', 'enemy', 'police', 'waypoint', 'objective', 'player'])
 // groups for setFilter(), older than the switch per kind
 export const FILTERS = {
-  shops: ['shop', 'mall', 'ammo', 'clothes', 'barber', 'tattoo', 'food', 'fuel', 'vendor'], services: ['garage', 'hospital', 'policeStation', 'fireStation'],
-  races: ['race'], jobs: ['job'], property: ['property', 'safehouse'], story: ['story'], works: ['site', 'roadworks'], events: ['weather', 'event'],
+  shops: ['shop', 'mall', 'ammo', 'clothes', 'barber', 'tattoo', 'food', 'fuel', 'vendor', 'cafe', 'bar', 'grocery', 'jeweller', 'dealer', 'fun', 'gym'], services: ['garage', 'pharmacy', 'bank', 'parking', 'hospital', 'policeStation', 'fireStation'],
+  races: ['race'], jobs: ['job'], property: ['property', 'safehouse', 'hotel', 'flat', 'office', 'civic'], story: ['story'], works: ['site', 'roadworks'], events: ['weather', 'event'],
 }
 export const PIN_COLOURS = ['#ff5a5f', '#ff9f2e', '#ffe14d', '#8ff04a', '#2fe0a0', '#3cc8ff', '#7d8bff', '#c77dff', '#ff7ad9', '#f2f2ff']
 
