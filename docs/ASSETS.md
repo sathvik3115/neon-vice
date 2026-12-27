@@ -86,9 +86,21 @@ Then in this order: H.
 dogs (both packs), cats, seagull (12 poses of one flight), birds (130 poses of one flight); grenade pack for grenade, smoke, flash (molotov stays unless one fits);
 psx-beach pack: loungers, parasols, lifeguard tower, beach hut, jetty pieces; payphone `old-bar` 39; cafe tables and chairs of `old-school-cafe-3d-motel`.
 
-## J. Rooms - after I
-Furniture into the existing rooms of `interiors`, room by room: police-station, hospital-furnitures, retro-office, 60-s-office, food-bar, old-bar, clothing-store, simple-shops, simple-indoor, garage, cafe.
-Room shapes, doors, counters and places people use stay as they are.
+## J. Rooms - nv-surfaces (houses the city's inside life)
+The owner wants as many rooms as possible, true to life, from the interior packs in `assets-vc`; what is missing we build with real textures. This replaces "room shapes stay": a pack that is a whole room (police station, old bar, food bar,
+clothing store, simple shops, old school cafe, garage) becomes that room, fitted to the cell system, with anchors, people, uses and doors working as before.
+1. Existing 18 kinds first, with the pack furniture: safehouse, garage, policeStation, hospital, cafe, bar, diner, clothes, supermarket, mall, mallSmall, office, hotel, gunshop, nightclub, gym, bank, fireStation.
+2. **Safehouse with parking garage**: walk or drive in, 4 to 10 bays by price of the house, the player's stored cars and bikes really stand there (`economy/garage.js`), workbench, door to the flat.
+3. **Repair garage**: lift, tool walls, tyres, paint corner; the car being repaired is seen.
+4. New kinds, each with people, a use and hours: law office, newspaper office, estate agent, travel agent, call centre, detective; bakery, butcher, greengrocer, corner shop, pizza, burger bar, ice cream, liquor store, sushi or seafood;
+   pharmacy, clinic, dentist, barber, beauty salon, tattoo; electronics, records, books, toys, jeweller, furniture, sports, surf shop, florist, pawn shop, hardware, laundrette; arcade, cinema foyer, pool hall, casino room;
+   motel room and reception, flats of three price levels, church, library, courtroom, radio studio, warehouse, boat shop, car showroom, underground car park.
+   Not one room copied under many names: several layouts and colours per kind, seeded per door.
+5. More doors in the city, on fronts that fit the trade, spread over all districts.
+Budget: each room fetched at its door, at most 1.2 MB, textures shared in the kit; all rooms together at most 30 MB. Real brands out. EN and NL for every sign, name and use.
+
+## K. Built by ourselves - nv-env
+Molotov (bottle with label, liquid that moves, cloth wick with flame) and newspaper box (steel, glass door, papers, coin slot, worn paint), both with real textures at the quality of the pack models.
 
 ## Rules for all
 - Start of the game: not one byte more than now. New models are fetched when first needed and dropped again; memory limits per kind. A missing file never breaks the game.
