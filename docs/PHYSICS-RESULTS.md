@@ -525,7 +525,7 @@ Bots at the wheel, in the real game. A bot drives like an opponent, not like a p
 | Story, `tools/story.mjs play all` | 19 of 19 missions pass on the final code |
 | Missions heat, runway, sting | played to the results screen |
 | Side jobs | all ten finished at least once. On the final code: medic 3 of 3, taxi 1 of 1, pizza 1 of 3 and courier 0 of 2, because the bot falls off the motorcycle (courier was finished in an earlier run) |
-| Races | Neon Mile 2nd of 6, Hotel Loop 3rd of 6, Coast Run 3rd of 6, Bay Buoys 2nd of 4, Sky Rings flown in 81 s. Havana Blocks: not finished in five tries (time, or the engine broke after several crashes). Causeway, downtown, docks, cross and reef not raced in the game; the first four are driven through in the lab |
+| Races | Neon Mile 2nd of 6 (on the final code once more: engine broken after crashes, not finished), Hotel Loop 3rd of 6, Coast Run 3rd of 6, Bay Buoys 2nd of 4, Sky Rings flown in 81 s. Havana Blocks: not finished in five tries (time, or the engine broke after several crashes). Causeway, downtown, docks, cross and reef not raced in the game; the first four are driven through in the lab |
 | Chase, 2 stars | got away after 33 s |
 | Chase, 3 and 4 stars | not shaken off in 150 s; police within 40 m for 85 % and 58 % of the time, 2 of 3 police cars broken at 3 stars, none at 4 |
 | Traffic near a player, 60 s at three places | 0, 4 and 0 bumps, and none at all in a later round of 40 s each; nothing tipped over |
