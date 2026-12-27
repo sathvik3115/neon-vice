@@ -6,6 +6,7 @@ import { nearestTone, toneU } from './palette.mjs'
 import * as G from './geo.mjs'
 import { cutParts, revealOpen } from './parts.mjs'
 import { autoParts, autoPicture } from './auto.mjs'
+import { colourLines, cutLine, finer, paintClasses } from './lines.mjs'
 
 const MIN_ALTITUDE = 1.5e-4
 
@@ -90,7 +91,23 @@ function orient(tris, groups = []) {
   return flips
 }
 
-function visibility(tris, rays, groups = null) {
+// single triangles and squares that are missing in the skin of the file
+function fill(tris) {
+  const skin = tris.filter(t => t.role === 'body'), edges = new Map(), out = []
+  for (const t of skin) { const k = t.v.map(v => G.posKey(v.p)); if (new Set(k).size < 3) continue; for (let j = 0; j < 3; j++) { const a = k[j], b = k[(j + 1) % 3], e = a < b ? a + '|' + b : b + '|' + a; if (!edges.has(e)) edges.set(e, []); edges.get(e).push({ a, b, va: t.v[j], vb: t.v[(j + 1) % 3], t }) } }
+  const next = new Map(), open = new Set(); for (const [e, l] of edges) if (l.length === 1) { const o = l[0]; open.add(e); if (!next.has(o.b)) next.set(o.b, []); next.get(o.b).push(o) } // round the hole the other way
+  const done = new Set(), key = (a, b) => (a < b ? a + '|' + b : b + '|' + a)
+  const add = ring => {
+    const id = ring.map(o => o.b).sort().join(); if (done.has(id)) return; done.add(id)
+    const v = ring.map(o => o.vb), n = G.norm(ring.slice(2).reduce((s, _, i) => G.sub(s, G.cross(G.sub(v[0].p, v[i + 1].p), G.sub(v[i + 2].p, v[i + 1].p))), [0, 0, 0]))
+    if (!ring.every(o => G.dot(G.norm(G.areaVec(o.t)), n) > 0.5)) return
+    for (let i = 2; i < v.length; i++) { const t = { ...ring[0].t, v: [v[0], v[i - 1], v[i]].map(q => ({ ...q })) }; if (G.len(G.areaVec(t)) > 2e-4 && G.len(G.areaVec(t)) < 0.2) out.push(t) }
+  }
+  for (const l of next.values()) for (const o of l) for (const p of next.get(o.a) || []) for (const q of next.get(p.a) || []) { if (q.a === o.b) add([o, p, q]); else for (const u of next.get(q.a) || []) if (u.a === o.b && u !== o) add([o, p, q, u]) }
+  return out
+}
+
+function visibility(tris, rays, groups = null, lines = false) {
   const mk = list => {
     const p = new Float32Array(list.length * 9)
     list.forEach((t, i) => t.v.forEach((v, j) => p.set(v.p, i * 9 + j * 3)))
@@ -136,6 +153,11 @@ function visibility(tris, rays, groups = null) {
   }
   for (const t of tris) {
     measure(t)
+    if (lines === 2 && t.role === 'body' && t.group === 'trim' && t.ext < 0.3) { // wound the wrong way round and yet not quite hidden
+      const was = { v: t.v, ext: t.ext, inn: t.inn }
+      t.v = [t.v[0], t.v[2], t.v[1]]; measure(t)
+      if (t.ext > 0.2 && t.ext > was.ext * 2.5) { flipTri(Object.assign(t, { v: was.v })); measure(t) } else Object.assign(t, was)
+    }
     if (t.ext > 0.015 || t.role === 'fixed' || t.group !== 'trim') continue
     if (t.role === 'body' && G.len(G.areaVec(t)) > 4e-4) {
       const c = G.centroid(t); let ext = t.ext, inn = t.inn
@@ -148,6 +170,15 @@ function visibility(tris, rays, groups = null) {
     measure(t)
     if (t.ext < 0.12) Object.assign(t, old); else t.flipped = true
   }
+  if (!lines) return tris
+  // skin that runs on under a pane: the paint ends where the glass begins
+  const out = [], part = []
+  for (const t of tris) {
+    if (t.role !== 'body' || t.group !== 'trim' || G.len(G.areaVec(t)) < 6e-4) { out.push(t); continue }
+    const c = G.centroid(t), was = [t.ext, t.inn], e = t.v.map(v => { measure(t, G.mix(c, v.p, 0.9)); return [t.ext, t.inn] }); [t.ext, t.inn] = was
+    if (Math.max(...e.map(q => q[0])) > 0.07 && e.some(q => q[0] < 0.012 && q[1] > 0.04)) { t.shown = new Map(t.v.map((v, i) => [v, e[i][0]])); part.push(t) } else out.push(t)
+  }
+  return out.concat(cutLine(part, (v, t) => t.shown.get(v) - 0.03, (t, on) => { t.ext = on ? 0.2 : 0; t.inn = Math.max(t.inn, 0.1) }))
 }
 
 const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
@@ -191,13 +222,119 @@ const painted = (b, tris) => { let on = 0, all = 0; for (const t of tris) { if (
 function patches(badges, auto, tris) {
   const out = [], sets = []
   for (const b of new Set(badges.map(t => t.comp))) {
-    if (b.s[0] < 0.07 || b.s[1] < 0.05) continue
+    if (b.s[0] < 0.07 || b.s[1] < 0.05 || (auto && Math.abs(b.c[0]) > 0.3 && b.c[2] > 0)) continue
     const hit = sets.find(s => Math.abs(s.c[0] - b.c[0]) < (s.s[0] + b.s[0]) / 2 && Math.abs(s.c[1] - b.c[1]) < (s.s[1] + b.s[1]) / 2 && s.c[2] * b.c[2] > 0)
     if (!hit) { sets.push(structuredClone(b)); continue }
     for (let k = 0; k < 3; k++) { hit.mn[k] = Math.min(hit.mn[k], b.mn[k]); hit.mx[k] = Math.max(hit.mx[k], b.mx[k]); hit.s[k] = hit.mx[k] - hit.mn[k]; hit.c[k] = (hit.mx[k] + hit.mn[k]) / 2 }
   }
   for (const b of sets) out.push(...G.box([b.c[0], b.c[1], b.c[2] - Math.sign(b.c[2]) * 0.006], [b.s[0], b.s[1], Math.max(0.012, b.s[2] - 0.012)], { ...(b.c[2] < 0 && b.s[0] > 0.24 && b.s[0] > b.s[1] * 1.4 ? { group: 'trim', tone: 'plate' } : auto && painted(b, tris) ? { group: 'paint' } : { group: 'trim', tone: 'plastic' }), fixed: true, role: 'fixed', ext: 1, inn: 1 }))
   return out
+}
+
+// lamps are drawn on closed glass: what the file keeps inside them, and pokes through, goes
+function clearLamps(tris) {
+  const lens = tris.filter(t => t.lens), by = new Map(); if (!lens.length) return tris
+  for (const t of lens) { if (!by.has(t.lens)) by.set(t.lens, []); by.get(t.lens).push(t) }
+  const sets = [...by].map(([b, l]) => { const p = new Float32Array(l.length * 9), n = [0, 0, 0]; l.forEach((t, i) => { t.v.forEach((v, j) => p.set(v.p, i * 9 + j * 3)); const a = G.areaVec(t), s = Math.sign(G.dot(a, G.smoothNormal(t))) || 1; for (let k = 0; k < 3; k++) n[k] += a[k] * s }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); return { b, n: G.norm(n), tree: new MeshBVH(g) } }), ray = new THREE.Ray()
+  return tris.filter(t => {
+    if ((t.role !== 'detail' && t.role !== 'border') || t.group !== 'trim' || !t.comp) return true
+    const c = G.centroid(t)
+    for (const { b, n, tree } of sets) {
+      if (!c.every((x, k) => x > b.mn[k] - 0.03 && x < b.mx[k] + 0.03) || !t.comp.mn.every((x, k) => x > b.mn[k] - 0.2) || !t.comp.mx.every((x, k) => x < b.mx[k] + 0.2)) continue
+      ray.origin.set(...c.map((x, k) => x - n[k] * 0.035)); ray.direction.set(...n)
+      const h = tree.raycastFirst(ray, THREE.DoubleSide)
+      if (h) return false
+    }
+    return true
+  })
+}
+
+// what covers the place of a badge: a sheet that follows the skin around it. `sign` 1: seen from the front, -1 from the back
+const lookIn = tris => {
+  const l = tris.filter(t => t.group !== 'glass' && t.tone !== 'cabin'), p = new Float32Array(l.length * 9); l.forEach((t, i) => t.v.forEach((v, j) => p.set(v.p, i * 9 + j * 3)))
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3))
+  const tree = new MeshBVH(g), ray = new THREE.Ray()
+  return (x, y, sign) => { ray.origin.set(x, y, sign * 9); ray.direction.set(0, 0, -sign); const h = tree.raycastFirst(ray, THREE.DoubleSide); return h ? { z: sign * (9 - h.distance), t: l[tree.geometry.index.getX(h.faceIndex * 3) / 3 | 0] } : null }
+}
+function sheet(look, b, sign, set) {
+  // its edge takes the depth of the skin just outside, the inside is spanned between the four edges
+  const N = 6, m = b.edge ?? 0.014, X = i => b.mn[0] - m + (b.s[0] + 2 * m) * i / N, Y = j => b.mn[1] - m + (b.s[1] + 2 * m) * j / N, e = 0.004, seen = []
+  const probe = (i, j) => { const h = look(X(i) + (i === 0 ? -e : i === N ? e : 0), Y(j) + (j === 0 ? -e : j === N ? e : 0), sign); if (h) seen.push([i, j, h]) }
+  for (let i = 0; i <= N; i++) for (const j of [0, N]) probe(i, j)
+  for (let j = 1; j < N; j++) for (const i of [0, N]) probe(i, j)
+  if (seen.length < N * 2) return []
+  const zs = seen.map(q => q[2].z * sign).sort((a, c) => a - c), mid = zs[zs.length >> 1], ok = seen.filter(q => Math.abs(q[2].z * sign - mid) < 0.09), skin = ok.filter(q => q[2].t.group === 'paint').length > ok.length / 2
+  const at = (i, j) => { const h = ok.find(q => q[0] === i && q[1] === j); if (h) return h[2].z; let d = 1e9, z = mid * sign; for (const q of ok) { const k = Math.hypot(q[0] - i, q[1] - j) - (q[0] === i || q[1] === j ? 0.5 : 0); if (k < d) { d = k; z = q[2].z } } return z }
+  const Z = (i, j) => { if (i === 0 || i === N || j === 0 || j === N) return at(i, j); const u = i / N, v = j / N; return (1 - u) * at(0, j) + u * at(N, j) + (1 - v) * at(i, 0) + v * at(i, N) - (1 - u) * (1 - v) * at(0, 0) - u * (1 - v) * at(N, 0) - (1 - u) * v * at(0, N) - u * v * at(N, N) }
+  const V = (i, j) => { const a = Math.max(0, i - 1), c = Math.min(N, i + 1), d = Math.max(0, j - 1), f = Math.min(N, j + 1); return G.vert([X(i), Y(j), Z(i, j) + sign * 0.001], G.norm([-(Z(c, j) - Z(a, j)) / (X(c) - X(a)) * sign, -(Z(i, f) - Z(i, d)) / (Y(f) - Y(d)) * sign, sign])) }, out = []
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const q = [V(i, j), V(i + 1, j), V(i + 1, j + 1), V(i, j + 1)]; for (const v of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) out.push({ v: sign > 0 ? v : [v[0], v[2], v[1]], ...(set || (skin ? { group: 'paint' } : { group: 'trim', tone: 'plastic' })), fixed: true, ext: 1, inn: 1, role: 'body', cover: true }) }
+  return out
+}
+const ring = (x, y, r, n = 18) => Array.from({ length: n }, (_, k) => [x + r * Math.cos(k * 2 * Math.PI / n), y + r * Math.sin(k * 2 * Math.PI / n)])
+// a slightly domed disc in the plane of what surrounds it
+function round(look, x, y, r, sign, set, poly = null) {
+  const wide = k => (poly ? poly.map(([a, b]) => [x + (a - x) * k, y + (b - y) * k]) : ring(x, y, r * k, 14)), rim = (poly ? wide(1.06).flatMap((p, i, l) => { const q = l[(i + 1) % l.length]; return [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]] }) : wide(1.15)).map(([a, b]) => [a - x, b - y, look(a, b, sign)]).filter(q => q[2]).map(q => [q[0], q[1], q[2].z * sign]), zs = rim.map(q => q[2]).sort((a, b) => a - b), mid = zs[Math.floor(zs.length * 0.6)], ok = rim.filter(q => Math.abs(q[2] - mid) < 0.08)
+  if (ok.length < 4) return []
+  let xx = 1e-4, yy = 1e-4, xz = 0, yz = 0; const m = ok.reduce((a, q) => a + q[2], 0) / ok.length
+  for (const [a, b, z] of ok) { xx += a * a; yy += b * b; xz += a * (z - m); yz += b * (z - m) }
+  const A = xz / xx, B = yz / yy, n = G.norm([-A, -B, 1]), P = (a, b, d) => G.vert([x + a, y + b, sign * (m + A * a + B * b + d)], [n[0], n[1], n[2] * sign]), out = [], c = P(0, 0, 0.012), e = (poly ? poly.map(([a, b]) => [a - x, b - y]) : ring(0, 0, r)).map(([a, b]) => P(a, b, 0.002))
+  if (poly && poly.reduce((s, [a, b], i) => { const q = poly[(i + 1) % poly.length]; return s + a * q[1] - q[0] * b }, 0) < 0) e.reverse()
+  e.forEach((p, i) => { const q = e[(i + 1) % e.length], v = sign > 0 ? [c, p, q] : [c, q, p]; out.push({ v, ...set, fixed: true, ext: 1, inn: 1 }) })
+  return out
+}
+function lampDiscs(tris, list, sign, L) {
+  for (const it of list) for (const s of [1, -1]) {
+    const poly = Array.isArray(it[0]) ? it.map(([a, b]) => [a * s, b]) : null, [x, y, r] = poly ? [poly.reduce((a, q) => a + q[0], 0) / poly.length * s, poly.reduce((a, q) => a + q[1], 0) / poly.length, 0] : it // a circle or an outline
+    const cut = G.carve(tris, { view: 'front', poly: poly || ring(x * s, y, r), z: sign > 0 ? [L * 0.3, 9] : [-9, -L * 0.3], set: { gone: true } }), left = cut.filter(t => !t.gone)
+    tris = left.concat(round(lookIn(left), x * s, y, r * 1.03, sign, sign > 0 ? { group: 'lights_front', tone: 'headlamp' } : { group: 'lights_rear', tone: 'taillamp' }, poly))
+  }
+  return tris
+}
+function covers(badges, tris) {
+  const sets = [], look = lookIn(tris), out = []
+  for (const b of new Set(badges.map(t => t.comp))) {
+    if (b.s[0] < 0.05 || b.s[1] < 0.03 || Math.abs(b.c[0]) > 0.3) continue
+    const hit = sets.find(s => Math.abs(s.c[0] - b.c[0]) < (s.s[0] + b.s[0]) / 2 && Math.abs(s.c[1] - b.c[1]) < (s.s[1] + b.s[1]) / 2 && s.c[2] * b.c[2] > 0)
+    if (!hit) { sets.push(structuredClone(b)); continue }
+    for (let k = 0; k < 3; k++) { hit.mn[k] = Math.min(hit.mn[k], b.mn[k]); hit.mx[k] = Math.max(hit.mx[k], b.mx[k]); hit.s[k] = hit.mx[k] - hit.mn[k]; hit.c[k] = (hit.mx[k] + hit.mn[k]) / 2 }
+  }
+  for (const b of sets) {
+    const sign = Math.sign(b.c[2]), face = Math.max(b.mn[2] * sign, b.mx[2] * sign)
+    // skin close behind the badge everywhere: nothing to cover
+    const behind = [-0.36, 0, 0.36].flatMap(i => [-0.36, 0, 0.36].map(j => look(b.c[0] + i * b.s[0], b.c[1] + j * b.s[1], sign))).filter(h => h && face - h.z * sign < 0.09)
+    if (behind.length < 9) out.push(...sheet(look, b, sign))
+  }
+  return out
+}
+// one whole plate at either end, in front of everything around it
+function plates(tris, L, H) {
+  let out = tris
+  for (const sign of [1, -1]) {
+    const mine = out.filter(t => t.tone === 'plate' && G.centroid(t)[2] * sign > L * 0.35 && Math.abs(G.centroid(t)[0]) < 0.32)
+    if (!mine.length) continue
+    const b = G.bounds(mine), w = Math.min(0.46, Math.max(0.32, b.s[0])), h = Math.min(0.15, Math.max(0.1, b.s[1])), y = b.c[1]
+    if (Math.abs(b.c[0]) > 0.12 || y > H * 0.72) continue
+    out = out.filter(t => !mine.includes(t))
+    const look = lookIn(out), row = q => { let z = -9; for (let i = 0; i <= 8; i++) { const k = look(w * (i / 8 - 0.5), q, sign); if (k && k.z * sign < Math.max(b.mx[2] * sign, b.mn[2] * sign) + 0.08) z = Math.max(z, k.z * sign) } return z }, back = Math.max(b.mx[2] * sign, b.mn[2] * sign) - 0.03
+    const lo = Math.max(back, row(y - h * 0.5), row(y - h * 0.25)), hi = Math.max(back, row(y + h * 0.5), row(y + h * 0.25)), mid = row(y), up = Math.max(0, mid - (lo + hi) / 2) + 0.008
+    const slope = Math.max(-0.05, Math.min(0.05, hi - lo)), base = Math.max(lo + (0.05 < Math.abs(hi - lo) && hi > lo ? hi - lo - 0.05 : 0), 0) + up, P = (x, q, d) => [x, y + q * h / 2, sign * (base + slope * (q + 1) / 2 + d)], c = [P(-w / 2, -1, 0), P(w / 2, -1, 0), P(w / 2, 1, 0), P(-w / 2, 1, 0)], n = G.norm([0, -slope / h * 1, 1]).map((v, k) => (k === 2 ? v * sign : v)), o = { group: 'trim', tone: 'plate', fixed: true, ext: 1, inn: 1 }
+    for (const l of [[0, 1, 2], [0, 2, 3]]) { const v = l.map(i => G.vert(c[i], n)); out = out.concat({ v: sign > 0 ? v : [v[0], v[2], v[1]], ...o }) }
+    for (let i = 0; i < 4; i++) { const a = c[i], e = c[(i + 1) % 4], d = q => [q[0], q[1], q[2] - sign * 0.02], m = G.norm(G.cross(G.sub(e, a), [0, 0, -sign])), side = [G.vert(a, m), G.vert(e, m), G.vert(d(e), m), G.vert(d(a), m)]; for (const v of [[side[0], side[2], side[1]], [side[0], side[3], side[2]]]) { const t = { v, ...o }; if (G.dot(G.areaVec(t), G.sub(a, [0, y, a[2]])) < 0) t.v = [v[0], v[2], v[1]]; for (const q of t.v) q.n = G.norm(G.areaVec(t)); out = out.concat(t) } }
+  }
+  return out
+}
+
+// floors and sills of the inside that are wider than the skin above them are cut back to it
+function tuck(tris, wheels, H) {
+  const z0 = wheels.rl.c[2] + wheels.rl.r, z1 = wheels.fl.c[2] - wheels.fl.r, inside = t => t.tone === 'cabin' && t.group === 'trim' && !t.fixed, skin = tris.filter(t => !inside(t))
+  const p = new Float32Array(skin.length * 9); skin.forEach((t, i) => t.v.forEach((v, j) => p.set(v.p, i * 9 + j * 3)))
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3))
+  const tree = new MeshBVH(g), ray = new THREE.Ray(), seen = new Map()
+  const edge = (y, z, s) => { const k = [y.toFixed(2), z.toFixed(2), s].join(); if (!seen.has(k)) { let x = null; for (let i = 0; i < 12 && x === null; i++) { ray.origin.set(s * 3, y + i * 0.02, z); ray.direction.set(-s, 0, 0); const h = tree.raycastFirst(ray, THREE.DoubleSide); if (h && 3 - h.distance > 0.45) x = 3 - h.distance } seen.set(k, x ?? 9) } return seen.get(k) }
+  const out = [], part = [], room = v => edge(v.p[1], v.p[2], Math.sign(v.p[0]) || 1) - 0.012 - Math.abs(v.p[0])
+  for (const t of tris) (inside(t) && t.v.some(v => Math.abs(v.p[0]) > 0.5) && t.v.some(v => v.p[1] < H * 0.62) && t.v.some(v => (v.p[2] > z0 && v.p[2] < z1) || v.p[2] < z0 - 2.3 * wheels.rl.r || v.p[2] > z1 + 2.3 * wheels.fl.r) ? part : out).push(t)
+  const cut = finer(part, (a, b) => G.len(G.sub(a.p, b.p)) > 0.16 && (room(a) < 0 || room(b) < 0 || room({ p: G.mix(a.p, b.p, 0.5) }) < 0), 5)
+  return out.concat(cutLine(cut, room, (t, on) => { t.gone = !on }).filter(t => !t.gone))
 }
 
 // an emblem that is part of a grille goes; a plain round cap closes the place
@@ -333,20 +470,29 @@ export async function processCar(cfg, donors) {
   const lenses = new Set(tris.filter(t => t.lens).map(t => t.lens))
   for (const b of lenses) tris = carveLens(tris, b)
   if (cfg.pickup) tris = donors.pickup(tris, { L, H })
+  if (cfg.auto) tris = tris.concat(fill(tris))
   const pieces = [], flips = orient(tris.filter(t => t.role === 'body' || t.role === 'detail'), pieces)
-  visibility(tris, 72, cfg.auto && !cfg.keep && pieces)
+  tris = visibility(tris, 72, cfg.auto && !cfg.keep && pieces, cfg.auto ? (cfg.keep ? 1 : 2) : 0) || tris
 
   const bt = cfg.bodyTex && await loadTexture(cfg.bodyTex), dt = cfg.detailTex && await loadTexture(cfg.detailTex)
-  if (bt && cfg.fine) { const kind = (u, v) => { const c = bt(u, v); return c[0] > 70 && c[0] - c[1] > 40 ? 2 : lum(c) > (cfg.paintLum || 95) ? 1 : 0 }, mine = t => t.role === 'body' && t.group === 'trim' && !t.fixed && t.ext > 0.015; tris = [...tris.filter(t => !mine(t)), ...divide(tris.filter(mine), kind, cfg.fine)] }
+  const mine = t => t.role === 'body' && t.group === 'trim' && !t.fixed && t.ext > 0.015
+  if (bt && cfg.auto) tris = [...tris.filter(t => !mine(t)), ...colourLines(tris.filter(mine), bt, paintClasses(cfg.paintLum, cfg.second), cfg.lines)]
+  else if (bt && cfg.fine) { const kind = (u, v) => { const c = bt(u, v); return c[0] > 70 && c[0] - c[1] > 40 ? 2 : lum(c) > (cfg.paintLum || 95) ? 1 : 0 }, own = mine; tris = [...tris.filter(t => !mine(t)), ...divide(tris.filter(own), kind, cfg.fine)] }
   const wl = Object.values(wheels)
+  if (cfg.auto) { // arches and undersides end in a line, not triangle by triangle
+    const arches = v => { let m = -1; for (const w of wl) { const d = [w.c[1] - v.p[1], w.c[2] - v.p[2]], l = Math.hypot(...d); if (l < 0.01 || Math.abs(v.p[0]) > Math.abs(w.c[0]) + w.w * 0.65 || v.p[0] * w.c[0] < 0) continue; m = Math.max(m, Math.min((w.r * 1.35 - l) * 4, (v.n[1] * d[0] + v.n[2] * d[1]) / l - 0.5)) } return m }
+    const below = v => Math.min(-v.n[1] - 0.55, (0.3 * H - v.p[1]) * 4)
+    tris = [...tris.filter(t => !mine(t)), ...cutLine(cutLine(tris.filter(mine), arches, (t, on) => { t.arch = on }), below, (t, on) => { t.below = on })]
+  }
   for (const t of tris) {
     if (t.group !== 'trim' || t.fixed) continue
     const c = G.centroid(t), n = G.smoothNormal(t), ext = t.ext > 0.015
     const arch = wl.some(w => { const d = [0, w.c[1] - c[1], w.c[2] - c[2]], l = Math.hypot(d[1], d[2]); return l < w.r * 1.35 && l > 0.01 && (n[1] * d[1] + n[2] * d[2]) / l > 0.5 && Math.abs(c[0]) < Math.abs(w.c[0]) + w.w * 0.65 })
-    const under = n[1] < -0.55 && c[1] < 0.3 * H
+    const under = n[1] < -0.55 && c[1] < 0.3 * H, dark = t.arch === undefined ? arch || under : t.arch || t.below || (arch && G.len(G.areaVec(t)) > 0.04) || wl.some(w => Math.hypot(c[1] - w.c[1], c[2] - w.c[2]) < w.r * 1.3 && Math.abs(c[0]) < Math.abs(w.c[0]) + w.w * 0.2 && c[0] * w.c[0] > 0 && n[1] < 0.15 && n[1] * (w.c[1] - c[1]) + n[2] * (w.c[2] - c[2]) > 0.02)
     if (t.role === 'body') {
       if (!ext) t.tone = 'cabin'
-      else if (arch || under) t.tone = 'plastic'
+      else if (dark) t.tone = 'plastic'
+      else if (t.cls) { if (t.cls === 'paint' || cfg.forcePaint?.(c, n)) t.group = 'paint'; else t.tone = t.cls === 'red' && Math.abs(c[2]) < L * 0.4 ? 'plastic' : t.cls }
       else if (bt) {
         const s = sample(bt, t), mx = Math.max(...s), mn = Math.min(...s)
         const isRed = s[0] > 60 && s[0] - s[1] > 45 && s[0] - s[2] > 35 && Math.abs(c[2]) > L * 0.4
@@ -365,11 +511,26 @@ export async function processCar(cfg, donors) {
     if (cb && (t.role === 'tyre' || t.role === 'border') && Math.abs(cb.c[0]) < 0.05 && cb.s[0] > 0.25 && cb.s[0] < 0.62 && cb.s[1] > 0.07 && cb.s[1] < 0.24) t.tone = 'plate'
     for (const r of cfg.retone || []) if (ext && t.comp && r.test(t.comp, c, n, t)) { t.group = r.group || 'trim'; t.tone = r.tone; t.fixed = true }
   }
+  if (cfg.auto) { // woven or worn pictures give a piece of trim many greys: it gets the one that covers most of it
+    const GREY = ['plastic', 'dark', 'grey', 'silver', 'cabin'], by = new Map()
+    for (const t of tris) if (t.role === 'detail' && t.group === 'trim' && !t.fixed && t.comp && GREY.includes(t.tone)) { if (!by.has(t.comp)) by.set(t.comp, { n: {}, l: [] }); const o = by.get(t.comp); o.l.push(t); if (t.ext > 0.015) o.n[t.tone] = (o.n[t.tone] || 0) + G.len(G.areaVec(t)); else o.dim = (o.dim || 0) + G.len(G.areaVec(t)) }
+    for (const { n, l, dim = 0 } of by.values()) { if (!Object.keys(n).length) continue; const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0][0], sum = Object.values(n).reduce((a, b) => a + b); if (n[best] / sum > 0.45) for (const t of l) if (t.tone !== 'cabin' || sum > dim * 0.6) t.tone = best }
+  }
   absorb(tris.filter(t => t.role === 'body' && t.ext > 0.015 && !t.fixed), 0.012)
+  if (cfg.auto) {
+    absorb(tris.filter(t => t.role === 'body' && !t.fixed && t.group !== 'glass'), 0.004) // single triangles in a groove that see no sky
+    tris = tris.filter(t => !(t.comp && t.role !== 'glass' && t.compTris > 8 && Math.max(...t.comp.s) < 0.045 && Math.abs(t.comp.c[0]) > 0.02)) // raised lettering
+    const lampsAt = [...new Set(tris.filter(t => t.lens).map(t => t.lens))]
+    tris = tuck(tris, wheels, H); tris = cfg.slats ? tris.filter(t => !((t.role === 'detail' || t.role === 'border') && t.group === 'trim' && lampsAt.some(b => G.centroid(t).every((x, k) => x > b.mn[k] - 0.01 && x < b.mx[k] + 0.03)))) : clearLamps(tris)
+  }
   const before = tris.length
   const badges = tris.filter(t => isBadge(t, L, H, cfg.auto))
-  tris = tris.filter(t => !badges.includes(t)).concat(patches(badges.filter(t => !(cfg.openGrille || (cfg.auto && t.comp.s[0] > t.comp.s[1] * 1.7)) || t.comp.c[2] < 0), cfg.auto, tris))
-  for (const e of cfg.emblem || []) tris = emblem(tris, e, L)
+  if (cfg.auto && !cfg.keep) { const set = new Set(badges); tris = tris.filter(t => !set.has(t)); tris = cfg.covers === false ? tris : tris.concat(covers(badges.filter(t => t.tone !== 'plate'), tris)) }
+  else tris = tris.filter(t => !badges.includes(t)).concat(patches(badges.filter(t => !(cfg.openGrille || (cfg.auto && t.comp.s[0] > t.comp.s[1] * 1.7)) || t.comp.c[2] < 0), cfg.auto, tris))
+  for (const e of cfg.emblem || []) if (cfg.auto && e.flush) { // a clean rectangle is cut out and closed again
+    const [x, y, z = 1] = e.at, [rx, ry] = e.r, b = { mn: [x - rx, y - ry, 0], mx: [x + rx, y + ry, 0], c: [x, y, 0], s: [2 * rx, 2 * ry, 0], edge: 0.012 }, look = lookIn(tris), cover = sheet(look, b, z, e.set)
+    tris = G.carve(tris, { view: 'front', poly: e.round ? ring(x, y, rx) : [[x - rx, y - ry], [x + rx, y - ry], [x + rx, y + ry], [x - rx, y + ry]], z: z > 0 ? [L * 0.36, 9] : [-9, -L * 0.36], from: ['paint', 'trim'], set: { gone: true } }).filter(t => !t.gone).concat(e.round ? round(look, x, y, rx * 1.02, z, e.set) : cover)
+  } else tris = emblem(tris, e, L)
   for (const [z0, z1, y0, y1] of cfg.drop || []) tris = tris.filter(t => !(t.group !== 'glass' && Math.abs(G.centroid(t)[0]) > 0.6 && (t.comp ? Math.max(...t.comp.s) < 0.45 : true) && t.v.every(v => v.p[2] > z0 && v.p[2] < z1 && v.p[1] > y0 && v.p[1] < y1)))
   for (const r of cfg.regions || []) tris = G.carve(tris, r)
   // lamps that are no glass of their own in the file: outlines seen from behind or from the front, for the left side
@@ -377,10 +538,13 @@ export async function processCar(cfg, donors) {
     const poly = q.length === 3 && !Array.isArray(q[0]) ? Array.from({ length: 16 }, (_, k) => [q[0] + q[2] * Math.cos(k * Math.PI / 8), q[1] + q[2] * Math.sin(k * Math.PI / 8)]) : q
     tris = G.carve(tris, { view: 'front', poly: poly.map(([x, y]) => [x * s, y]), z: end < 0 ? [-9, -L * 0.3] : [L * 0.24, 9], from: ['paint', 'trim'], test: (n, c) => n[2] * end > -0.35, set: { group: end < 0 ? 'lights_rear' : 'lights_front', tone: end < 0 ? 'taillamp' : 'headlamp', fixed: true, ext: 1 } })
   }
+  if (cfg.discs?.front) tris = lampDiscs(tris, cfg.discs.front, 1, L)
+  if (cfg.discs?.rear) tris = lampDiscs(tris, cfg.discs.rear, -1, L)
+  if (cfg.auto && !cfg.keep) tris = plates(tris, L, H)
   if (cfg.stretch) tris = stretch(tris, wheels, wheelTris, cfg.stretch)
   let info = {}
   if (cfg.parts) {
-    ({ tris, info } = cutParts(tris, cfg.parts))
+    ({ tris, info } = cutParts(tris, cfg.parts, { narrow: !!cfg.auto }))
     revealOpen(tris, info)
   }
   tris = tris.filter(t => t.group === 'glass' || t.group.startsWith('lights') || t.fixed || t.inn > 0.012)
