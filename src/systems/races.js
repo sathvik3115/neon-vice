@@ -301,7 +301,7 @@ export default class Races {
       if (e.drive) {
         if (e.gone) continue
         if (e.v.wrecked || e.v.sunk || !g.vehicles.byId.has(e.v.id) || (e.npc.vehicle !== e.v)) { e.gone = true; if (!e.time) e.out = 'wrecked'; e.drive.free(); continue }
-        if (e.v.hp < 1200 && !e.v.dmg.fire) e.v.hp += 60 * dt
+        if (e.v.hp < 1200 && !e.v.dmg.fire) { e.v.hp += 60 * dt; e.v.dmg.ease(0.05 * dt) } // damage (nv-peds): parts mend with it
         e.drive.race(dt, lead)
         e.run = e.drive.run
         if (!e.time && e.run >= L.total) { e.time = R.t; e.drive.done = true; R.first ??= R.t }
@@ -309,7 +309,7 @@ export default class Races {
       }
       if (e.out || e.time) continue
       const v = e.v, q = v.pos, G = L.gates[e.gate % L.gates.length]
-      if (v.wrecked || v.sunk || !e.actor.alive) { this._out(e, 'wrecked'); continue }
+      if (v.lost || !e.actor.alive) { this._out(e, 'wrecked'); continue }
       e.away = e.actor.vehicle === v ? 0 : e.away + dt
       if (e.away > 12) { this._out(e, 'left'); continue }
       if (R.first && R.t - R.first > 100) { this._out(e, 'time'); continue }

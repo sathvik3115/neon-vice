@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { setBender, carLooks, carShade, carProbe, createCarVisual, carTriangles, everyVehicleReady, getCarDef, listCars, disposeCarVisual } from '../vehicles/CarModels.js'
 import { contacts } from '../physics/contacts.js'
 import { Physics } from '../physics/world.js'
-import { specOf } from '../physics/specs.js'
+import { steerLock } from '../physics/car.js'
 import { SURF } from '../world/World.js'
 import { t } from '../ui/i18n.js'
 import { helper } from '../core/helper.js'
@@ -11,7 +11,7 @@ import './vehicles/strings.js'
 import { BEACONS, defOf, doorFor } from './vehicles/kinds.js'
 import { Damage, listen } from './vehicles/Damage.js'
 import { Body } from './vehicles/Body.js'
-import { Motion, NEAR, lockOf } from './vehicles/Motion.js'
+import { Motion, NEAR } from './vehicles/Motion.js'
 import { Debris } from './vehicles/Debris.js'
 import { Extras } from './vehicles/Extras.js'
 import * as Bike from './vehicles/bike.js'
@@ -31,8 +31,6 @@ const shown = (o, not) => { if (!o.visible || o === not) return; if (o.isMesh &&
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const r2 = (n) => Math.round(n * 100) / 100, r4 = (n) => Math.round(n * 1e4) / 1e4
 const wrap = (a) => (a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a)
-// steering lock in radians at a given speed
-export const steerLock = (def, speed) => lockOf(specOf(def), speed)
 const CLASS_WEIGHT = { compact: 5, sedan: 6, suv: 3, van: 2, sport: 2, muscle: 2, hyper: 0.6 }
 
 export class Vehicle {
@@ -177,6 +175,8 @@ export class Vehicle {
     if (by && !by.isPlayer && amount < 60 && by.vis) this._npcShot(by, amount)
     if (this.dmg.wear(amount)) this.explode()
   }
+  // of no use to anybody any more: burnt, sunk, or with an engine that is finished
+  get lost() { return this.wrecked || !!this.sunk || this.dmg.dead }
 
   // people who shoot at a car have no exact point of impact: somewhere in the bodywork they face
   _npcShot(by, amount) {

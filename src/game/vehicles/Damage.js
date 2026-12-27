@@ -3,7 +3,7 @@
 // else (`listen` below). The machine that simulates the vehicle decides; `pack` travels to the others, who only show it.
 // `hp` (1000 = whole) stays the one number for others: how much is left of the vehicle as a whole.
 import * as THREE from 'three'
-import { setCarDamage, repairCar, carHitDetail, carSmokePoint, detachCarPart, detachCarWheel, carParts, carBending } from '../../vehicles/CarModels.js'
+import { setCarDamage, repairCar, carHitDetail, carSmokePoint, detachCarPart, detachCarWheel, disposeCarPart, carParts, carBending } from '../../vehicles/CarModels.js'
 import { Injury, specFor } from '../../physics/injury.js'
 import { contacts } from '../../physics/contacts.js'
 import { t } from '../../ui/i18n.js'
@@ -207,7 +207,7 @@ export class Damage {
     const v = this.v, I = this.inj
     if (v.wrecked || v.sunk) { this.fire = this.spark = 0; return }
     if (this.fire > 0) {
-      if (!this.fireAll) { this.fireAll = this.fire; this.boom = true }      // lit by somebody else (jobs, missions)
+      if (this.fire > this.fireAll) { this.fireAll = this.fire; this.boom = true }      // lit by somebody else (jobs, missions)
       const was = this.fire
       this.fire -= dt
       v.hp = Math.min(v.hp, 60)
@@ -215,6 +215,7 @@ export class Damage {
       if (this.fire <= 0) { this.fire = 0; if (this.boom) v.explode(); else v.burnOut() }
       return
     }
+    if (this.fireAll) { this.fireAll = 0; this.boom = false }      // put out
     if (this.spark > 0 && (this.spark -= dt) <= 0) { this.ignite(); return }
     // leaks: water gone in two minutes from a torn radiator, fuel slower
     if (I.radiator > 0.12 && this.coolant > 0) this.coolant = Math.max(0, this.coolant - dt * I.radiator / 110)
@@ -264,7 +265,7 @@ export class Damage {
     if (!m) return
     _w.copy(m.position).sub(v.pos).setY(0).normalize()
     _v.copy(v.vel).multiplyScalar(0.85).addScaledVector(_w, 1.2 + R() * 2); _v.y = Math.max(0, v.vel.y) + 1 + R() * 1.6 + (this.burnt ? 5 : 0)
-    if (this.quiet) { m.userData.old = true; _v.set(0, 0, 0) }
+    if (this.quiet) { disposeCarPart(m); return }      // it came off long ago, somewhere else
     this.game.vehicles.debris.add(m, _v, { mass, mat, round, car: v })
   }
 
@@ -307,6 +308,11 @@ export class Damage {
     if ((what === 'body' && S[0]) || (what === 'wheels' && this.offW)) { repairCar(v.vis); this.off = this.offW = 0 }
     this.changed()
   }
+
+  // whatever has to go on needs a car that drives: an engine that turns, four wheels
+  limp() { const I = this.inj; if (I.engine > 0.6) I.engine = 0.6; I.off.fill(0); this.told = false; this.spark = 0; this.v.hp = Math.max(this.v.hp, 260); this.changed() }
+  // wear that goes away by itself, for drivers of the game who must stay in it; k: share of a part
+  ease(k) { const I = this.inj; for (const p of ['engine', 'radiator', 'tank', 'gearbox', 'steering', 'brakes']) I[p] = Math.max(0, I[p] - k); for (let i = 0; i < 4; i++) { I.susp[i] = Math.max(0, I.susp[i] - k); I.bent[i] *= 1 - k; if (I.tyre[i] && R() < k) I.tyre[i] = 0 } this._tyres() }
 
   // ---- on the wire ----------------------------------------------------------------------
   pack() { return [...this.inj.pack(), this.gone, this.loose, this.burnt ? 1 : 0] }

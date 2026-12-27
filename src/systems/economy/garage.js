@@ -119,6 +119,8 @@ export class Garage {
     if (usable) {
       const whole = v.hp >= 1000 && !v.dmg.any
       items.push({ icon: 'garage', label: t('eco.gar.repair'), detail: whole ? t('eco.gar.whole') : t('eco.gar.state', { n: Math.round(Math.min(1000, v.hp) / 10) }), price: whole ? undefined : this.repairCost(v), disabled: whole, fn: () => this.repair(v) })
+      // damage (nv-peds): one job at a time
+      if (!whole && Object.keys(v.dmg.worn).length > 1) items.push({ icon: 'engine', label: t('veh.byPart'), detail: t('veh.byPartInfo'), fn: () => M.push(() => this.jobs(v)) })
       items.push({ icon: 'paint', label: t('eco.gar.paint'), detail: t(!ours ? 'eco.gar.service' : g.player.wanted ? 'eco.gar.paintHot' : 'eco.gar.paintInfo'), disabled: !ours, fn: () => M.push(() => this.paints(v)) })
       items.push({ icon: 'engine', label: t('eco.gar.parts'), detail: t(ours ? 'eco.gar.partsInfo' : 'eco.gar.service'), disabled: !ours, fn: () => M.push(() => this.parts(v)) })
       items.push({ icon: 'car', label: t('eco.gar.plate'), detail: ours ? v.plate || t('eco.gar.plateInfo') : t('eco.gar.service'), disabled: !ours, fn: () => M.push(() => this.platePage(v)) })
@@ -132,6 +134,13 @@ export class Garage {
     const p = this.eco.property.get(id)
     if (p && !own) items.push({ icon: 'property', label: t('eco.prop.buyThis'), detail: t('eco.prop.garageInfo', { n: p.income, slots: SLOTS }), price: p.price, fn: () => this.eco.property.buy(id) })
     return { title: t('eco.gar.title'), subtitle: v ? v.def.name : this.eco.mood('garage'), items }
+  }
+
+  // price of one repair: what the part costs and how far it is gone
+  jobCost(k, x) { return this.price(15 + { engine: 170, radiator: 60, tank: 60, gearbox: 110, steering: 60, brakes: 50, wheels: 110, body: 90 }[k] * x) }
+  jobs(v) {
+    const g = this.game, l = v.dmg.worn
+    return { title: t('veh.byPart'), subtitle: v.def.name, items: Object.keys(l).map((k) => ({ icon: k === 'body' ? 'paint' : k === 'wheels' ? 'car' : 'engine', label: t('veh.part.' + k), detail: t('veh.worn', { n: Math.max(1, Math.round(l[k] * 100)) }), price: this.jobCost(k, l[k]), fn: () => { if (!this.eco.pay(this.jobCost(k, l[k]), 'repair', t('veh.part.' + k))) return; v.dmg.mend(k); v._told = ''; v.active = true; v.idle = 0; g.audio?.play('repair', { pos: v.pos }) } })) }
   }
 
   repair(v) {
@@ -181,7 +190,7 @@ export class Garage {
   }
 
   // ---- cars of your own -------------------------------------------------------------------------------------------
-  record(v, c) { c.car = v.carId; c.color = v.color; c.tune = { ...(v.tune || {}) }; c.plate = v.plate || ''; c.fuel = +v.fuel.toFixed(2); c.hp = Math.round(Math.min(1000, v.hp)); return c }
+  record(v, c) { c.car = v.carId; c.color = v.color; c.tune = { ...(v.tune || {}) }; c.plate = v.plate || ''; c.fuel = +v.fuel.toFixed(2); c.hp = Math.round(Math.min(1000, v.hp)); c.dmg = v.dmg.any && !v.wrecked ? v.dmg.pack() : null; return c }
 
   store(v) {
     const g = this.game
@@ -202,6 +211,7 @@ export class Garage {
     const g = this.game, v = g.vehicles.spawn(c.car, x, y, z, yaw, { color: c.color, mission: true })
     if (!g.isHost) v.owner = g.net?.id ?? null
     v.hp = Math.max(300, c.hp || 1000); v.fuel = c.fuel ?? 1
+    if (c.dmg) { v.dmg.unpack(c.dmg, true); if (v.dmg.dead) v.dmg.limp() }
     c.st = 'out'; c.vid = v.id; c.at = [x, y, z, yaw]
     g.net?.sendVehicleSpawn(v)
     this.apply(v, { c: c.color, p: c.plate, u: c.tune }); this.share(v)
@@ -229,7 +239,7 @@ export class Garage {
     if (c.st === 'in') { this.bring(c, id); this.eco.menu.close(); return }
     if (!this.eco.pay(fee, c.st === 'wreck' ? 'recover' : 'tow', this.name(c))) return
     const v = this.live(c), g = this.game
-    if (c.st === 'wreck') c.hp = 1000
+    if (c.st === 'wreck') { c.hp = 1000; c.dmg = null }
     if (v && c.st === 'out') { if (v.occupants.some(Boolean)) return; this.record(v, c); g.net?.sendVehicleRemove(v); g.vehicles.remove(v) }
     c.st = 'in'; c.vid = null; c.at = null
   }
@@ -249,6 +259,7 @@ export class Garage {
   load(l) {
     this.cars = (Array.isArray(l) ? l : []).filter((c) => c && typeof c.car === 'string').slice(0, 40).map((c) => ({
       n: ++this.seq, car: c.car, color: Number.isInteger(c.color) ? c.color : 0xffffff, tune: cleanTune(c.tune), plate: cleanPlate(c.plate), fuel: Math.min(1, Math.max(0, +c.fuel || 0)), hp: Math.min(1000, Math.max(100, +c.hp || 1000)),
+      dmg: Array.isArray(c.dmg) && c.dmg.length === 30 && c.dmg.every((n) => Number.isInteger(n) && Math.abs(n) < 4096) ? c.dmg : null,
       st: ['in', 'out', 'wreck'].includes(c.st) ? c.st : 'in', vid: null, at: Array.isArray(c.at) && c.at.length === 4 && c.at.every(Number.isFinite) ? c.at : null,
     }))
     for (const c of this.cars) if (c.st === 'out' && !c.at) c.st = 'in'
