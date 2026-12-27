@@ -305,7 +305,7 @@ export class Mover {
       return
     }
     if (mag < 0.05) {
-      const k = Math.max(0, s - (s > 5 ? 11 : 19) * dt) / (s || 1)
+      const k = Math.max(0, s - (s > 5 ? 10 : 14) * dt) / (s || 1) // eighty kilograms do not stop on the spot
       vel.x *= k; vel.z *= k
       return
     }
@@ -313,7 +313,7 @@ export class Mover {
     if (cmd.aiming || s < 0.6 || this.body.wallHit > 0) {
       const tx = cmd.x * speed, tz = cmd.z * speed
       const dx = tx - vel.x, dz = tz - vel.z, l = Math.hypot(dx, dz)
-      const k = l > 1e-4 ? Math.min(1, (cmd.aiming ? 26 : 17) * dt / l) : 1
+      const k = l > 1e-4 ? Math.min(1, (cmd.aiming ? 24 : 14) * dt / l) : 1
       vel.x += dx * k; vel.z += dz * k
       return
     }
@@ -327,7 +327,7 @@ export class Mover {
     const rate = clamp(17 - s * 1.65, 5, 16) * dt
     const nh = h + clamp(d, -rate, rate)
     const target = speed * (1 - 0.4 * Math.min(1, Math.abs(d) / 1.6))
-    const acc = s > target ? (s > 5 ? 11 : 19) : s < SPEED.jog * 0.95 ? 17 : 5.2
+    const acc = s > target ? (s > 5 ? 10 : 14) : s < SPEED.jog * 0.95 ? 13 : 5.2
     const ns = approach(s, target, acc * dt)
     vel.x = Math.sin(nh) * ns; vel.z = Math.cos(nh) * ns
   }

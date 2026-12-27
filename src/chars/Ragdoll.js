@@ -32,6 +32,7 @@ export const ragdollWorld = (world, cars = null) => { WORLD = world; CARS = cars
 const HIT = {}, O = { x: 0, y: 0, z: 0 }, D = { x: 0, y: 0, z: 0 }
 const BULK = [0.13, 0.14, 0.12, 0.06, 0.05, 0.06, 0.05, 0.08, 0.06, 0.08, 0.06]
 const WALL = [0, 1, 2, 4, 6, 8, 10]     // the parts that feel for walls
+const ON_CAR = 16, GRIP = 0.9            // a bonnet gives way: it takes the spin out of a body and holds the trunk better than the legs
 const NEAR = 3.2                         // a car further than this from the hips is left out
 
 export class Ragdoll {
@@ -44,6 +45,7 @@ export class Ragdoll {
     this.ii = MASS.map((m, i) => 1 / (m * GYR[i] * GYR[i] * s * s))
     this.wn = new Float64Array(N * 3); this.wp = new Float64Array(N * 3); this.wt = new Float64Array(N) // wall beside it
     this.cars = []; this.hitCar = 0
+    this.thud = 0                          // hardest meeting of trunk or head with the ground since somebody last asked, m/s
     this.joints = []
     // Anchors in bone frames; cone centre qc, cone half angle, twist limit
     const J = (a, b, la, lb, o) => this.joints.push({ a, b, la: la.map((v, k) => (v - COM[a][k]) * s), lb: lb.map((v, k) => (v - COM[b][k]) * s), ...o, sh: this.ii[a] / (this.ii[a] + this.ii[b]) })
@@ -90,7 +92,7 @@ export class Ragdoll {
     this.ground = ground
     this.floor.fill(floorY)
     for (let i = 0; i < this.contacts.length; i++) { const k = this.contacts[i].i * 3; this.fn[i * 3] = this.fn[i * 3 + 2] = 0; this.fn[i * 3 + 1] = 1; this.fp[i * 2] = this.X[k]; this.fp[i * 2 + 1] = this.X[k + 2] }
-    this.wt.fill(0); this.hitCar = 0; this.on = null; this.onT = 0; this.skip = null; this._vehicles()
+    this.wt.fill(0); this.hitCar = this.thud = this.tries = this.rest = 0; this.on = null; this.onT = 0; this.skip = null; this._vehicles()
     // whoever falls inside a vehicle, or off the saddle of one, is not thrown out by its hull
     for (const b of this.cars) { const m = b.m, x = this.X[0] - b.x, y = this.X[1] - b.y, z = this.X[2] - b.z, r = b.cab ? 0.3 : 0.02; if (Math.abs(m[0] * x + m[1] * y + m[2] * z) < b.w - r && Math.abs(m[6] * x + m[7] * y + m[8] * z) < b.len - r && m[3] * x + m[4] * y + m[5] * z < b.top) this.skip = b.v }
     this.W.fill(0)
@@ -149,8 +151,8 @@ export class Ragdoll {
     const b = this.on
     if (!b || this.X[1] - this.floor[0] < 0.5) return false
     if (!this.settled) return true
-    const m = b.m, side = m[0] * (this.X[0] - b.x) + m[2] * (this.X[2] - b.z) < 0 ? -1 : 1
-    for (let i = 0; i < N; i++) { this.V[i * 3] += m[0] * side * 1.9; this.V[i * 3 + 2] += m[2] * side * 1.9; this.V[i * 3 + 1] += 0.9; this.W[i * 3] -= m[6] * side * 3; this.W[i * 3 + 2] -= m[8] * side * 3 }
+    const m = b.m, side = m[0] * (this.X[0] - b.x) + m[2] * (this.X[2] - b.z) < 0 ? -1 : 1, v = 1.9 + 0.8 * this.tries++
+    for (let i = 0; i < N; i++) { this.V[i * 3] += m[0] * side * v; this.V[i * 3 + 2] += m[2] * side * v; this.V[i * 3 + 1] += 0.5 * v; this.W[i * 3] -= m[6] * side * 3; this.W[i * 3 + 2] -= m[8] * side * 3 }
     this.settled = false; this.calm = 0; this.t = 0.5
     return true
   }
@@ -173,7 +175,7 @@ export class Ragdoll {
       let best = 0, nx = 0, ny = 0, nz = 0
       for (let e = b.cab ? 0 : 1; e < 2; e++) {
         // half width, bottom, top, back, front
-        const w = e ? b.w : b.w * 0.86, y0 = e ? b.low : b.high - 0.05, y1 = e ? b.high : b.top, z0 = e ? -b.len : b.cab[0], z1 = e ? b.len : b.cab[1]
+        const w = e ? b.w : b.w * 0.86, y0 = e ? b.low : b.high - 0.05, y1 = e ? (b.nose && lz > 0 ? b.nose + (b.high - b.nose) * Math.min(1, (b.len - lz) / (b.len * 0.62)) : b.high) : b.top, z0 = e ? -b.len : b.cab[0], z1 = e ? b.len : b.cab[1]
         const qx = lx < -w ? -w : lx > w ? w : lx, qy = ly < y0 ? y0 : ly > y1 ? y1 : ly, qz = lz < z0 ? z0 : lz > z1 ? z1 : lz
         let ax = lx - qx, ay = ly - qy, az = lz - qz
         const d2 = ax * ax + ay * ay + az * az
@@ -196,7 +198,7 @@ export class Ragdoll {
       if (-vn / h > this.hitCar) this.hitCar = -vn / h
       this._push(i, -1, rx - wx * c.r, ry - wy * c.r, rz - wz * c.r, 0, 0, 0, wx, wy, wz, n)
       const sx = tx - wx * vn, sy = ty - wy * vn, sz = tz - wz * vn, sl = Math.hypot(sx, sy, sz)
-      if (sl > 1e-9) this._push(i, -1, rx - wx * c.r, ry - wy * c.r, rz - wz * c.r, 0, 0, 0, -sx / sl, -sy / sl, -sz / sl, Math.min(sl, 0.45 * n))
+      if (sl > 1e-9) this._push(i, -1, rx - wx * c.r, ry - wy * c.r, rz - wz * c.r, 0, 0, 0, -sx / sl, -sy / sl, -sz / sl, Math.min(sl, (i < 3 ? GRIP : 0.45) * n))
     }
   }
 
@@ -319,6 +321,7 @@ export class Ragdoll {
         rot(PQ, i, c.x, c.y, c.z)
         const mx = X[k] + rx - PX[k] - ox, my = X[k + 1] + ry - PX[k + 1] - oy, mz = X[k + 2] + rz - PX[k + 2] - oz, vn = mx * nx + my * ny + mz * nz
         const n = Math.min(depth, Math.max(0, -vn) + 1.2 * h)
+        if (i < 3 && -vn / h > this.thud) this.thud = -vn / h
         const ax = rx - nx * c.r, ay = ry - ny * c.r, az = rz - nz * c.r
         this._push(i, -1, ax, ay, az, 0, 0, 0, nx, ny, nz, n)
         const tx = mx - nx * vn, ty = my - ny * vn, tz = mz - nz * vn, tl = Math.sqrt(tx * tx + ty * ty + tz * tz)
@@ -335,16 +338,17 @@ export class Ragdoll {
       if (tl > 1e-9) this._push(i, -1, rx - wx * c.r, ry, rz - wz * c.r, 0, 0, 0, -tx / tl, -my / tl, -tz / tl, Math.min(tl, 0.4 * n))
     }
 
-    const ih = 1 / h
-    const lin = Math.exp(-h * (0.15 + Math.max(0, this.t - 1.1) * 1.1)), turn = Math.exp(-h * (1.2 + Math.max(0, this.t - 1.1) * 2))
+    const ih = 1 / h, b0 = this.on, lift = b0 ? 0.2 + 0.28 * Math.hypot(b0.vx, b0.vz) : 0
+    const lin = Math.exp(-h * (0.15 + Math.max(0, this.t - 1.1) * 1.1)), turn = Math.exp(-h * ((this.on ? ON_CAR : 1.6) + Math.max(0, this.t - 1.1) * 2))
     for (let i = 0; i < N; i++) {
       const k = i * 3, m = i * 4
       for (let e = 0; e < 3; e++) V[k + e] = (X[k + e] - PX[k + e]) * ih * lin
+      if (b0 && V[k + 1] > lift) V[k + 1] = lift // sheet metal gives way, it is no springboard
       const ax = Q[m], ay = Q[m + 1], az = Q[m + 2], aw = Q[m + 3], bx = PQ[m], by = PQ[m + 1], bz = PQ[m + 2], bw = PQ[m + 3]
       let x = -aw * bx + ax * bw - ay * bz + az * by, y = -aw * by + ax * bz + ay * bw - az * bx, z = -aw * bz - ax * by + ay * bx + az * bw
       const w = aw * bw + ax * bx + ay * by + az * bz, f = (w < 0 ? -2 : 2) * ih * turn
       x *= f; y *= f; z *= f
-      const l = Math.sqrt(x * x + y * y + z * z), cap = l > 22 ? 22 / l : 1
+      const l = Math.sqrt(x * x + y * y + z * z), most = b0 ? 9 : 22, cap = l > most ? most / l : 1
       W[k] = x * cap; W[k + 1] = y * cap; W[k + 2] = z * cap
     }
     // Muscle drag: neighbouring parts resist turning against each other
@@ -364,7 +368,9 @@ export class Ragdoll {
     dt = Math.min(dt, 0.05)
     if ((this.onT -= dt) < 0) this.on = null
     this._floors(false); this._walls(dt); this._vehicles()
-    const n = Math.max(1, Math.round(dt / STEP)), h = dt / n
+    // always the same step: corrections are divided by it, so a tiny one (slow motion, a very fast screen) would hurl the body away
+    const n = Math.floor((this.rest += dt) / STEP), h = STEP
+    this.rest -= n * STEP
     for (let i = 0; i < n; i++) { this._sub(h); this.t += h }
     let e = 0
     const { V, W } = this

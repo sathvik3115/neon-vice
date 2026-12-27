@@ -31,21 +31,22 @@ export function struck(mass, halfWidth, halfLen, x, z, vx, vz, px = 0, pz = 0, o
 export const harm = (dv, tough = false) => (tough ? clamp((dv - 3) * 3.2, 0, 70) : dv < FALL ? 0 : clamp(dv * 6, 0, 140))
 
 // Vehicles as the ragdoll wants them: fill(out) with a box for everything within `reach` of the point.
-const FLAT = /van|truck|bus|heavy|lorry|machine/
+const FLAT = /van|truck|bus|heavy|lorry|machine|works/
 const pool = []
 export function boxes(list, x, y, z, reach, out) {
   for (const v of list) {
     const d = v.def, len = d.length / 2, dx = v.pos.x - x, dy = v.pos.y - y, dz = v.pos.z - z, far = len + reach
     if (dx * dx + dz * dz > far * far || Math.abs(dy) > 6 || v.kind === 'boat' || v.kind === 'heli') continue
-    const b = (pool[out.length] ??= { m: new Float64Array(9), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, w: 0, len: 0, low: 0, high: 0, top: 0, cab: null, c: [0, 0] })
+    const b = (pool[out.length] ??= { m: new Float64Array(9), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, w: 0, len: 0, low: 0, high: 0, top: 0, nose: 0, cab: null, c: [0, 0] })
     const q = v.quat, a = q.x, e = q.y, c = q.z, w = q.w, m = b.m
     // rows are the axes of the vehicle in the world
     m[0] = 1 - 2 * (e * e + c * c); m[1] = 2 * (a * e + c * w); m[2] = 2 * (a * c - e * w)
     m[3] = 2 * (a * e - c * w); m[4] = 1 - 2 * (a * a + c * c); m[5] = 2 * (e * c + a * w)
     m[6] = 2 * (a * c + e * w); m[7] = 2 * (e * c - a * w); m[8] = 1 - 2 * (a * a + e * e)
     b.v = v; b.x = v.pos.x; b.y = v.pos.y; b.z = v.pos.z; b.vx = v.vel.x; b.vy = v.vel.y; b.vz = v.vel.z
-    const flat = v.kind === 'bike' || d.height > 1.95 || FLAT.test(d.class || d.type || '')
-    b.w = (d.bodyWidth || d.width) / 2; b.len = len; b.low = v.kind === 'bike' ? 0.1 : 0.2; b.top = d.height; b.high = flat ? d.height * (v.kind === 'bike' ? 0.75 : 1) : d.height * 0.5
+    const flat = v.kind === 'bike' || d.height > 2.35 || FLAT.test(d.class || d.type || '')
+    b.w = (d.bodyWidth || d.width) / 2; b.len = len; b.low = v.kind === 'bike' ? 0.1 : 0.2; b.top = d.height; b.high = flat ? d.height * (v.kind === 'bike' ? 0.75 : 1) : d.height * 0.57
+    b.nose = flat ? 0 : d.height * 0.45
     if (flat) b.cab = null; else { b.cab = b.c; b.c[0] = -len * 0.62; b.c[1] = len * 0.32 }
     out.push(b)
   }

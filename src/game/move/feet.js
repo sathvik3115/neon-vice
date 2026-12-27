@@ -33,7 +33,7 @@ function stand(rig, h, F, dt) {
     const slope = ya !== null && yc !== null && a.normal.y < 0.995 && Math.abs(ya - yc) < 0.16
     let y = ya === null ? yc ?? 0 : yc === null || slope ? ya : Math.max(ya, yc)
     if (low > 0.13 && b.move > 0.3 && !slope) { // a foot on its way: over the edge of the next step in time
-      const e = m.elements, r = clamp(b.speed * 0.09, -0.3, 0.34), z = F.world.ground(_t.x + e[8] * r, _t.z + e[10] * r, y0 + 0.55, 1.1, _g); if (z && z.normal.y > 0.55) y = Math.max(y, z.y - y0)
+      const e = m.elements, r = clamp(b.speed * 0.05, -0.2, 0.22), z = F.world.ground(_t.x + e[8] * r, _t.z + e[10] * r, y0 + 0.55, 1.1, _g); if (z && z.normal.y > 0.55) y = Math.max(y, z.y - y0)
     }
     if (Math.abs(y) > MOST) y = 0
     F.a[i] = ya ?? -9; F.c[i] = yc ?? -9; F.y[i] += (y - F.y[i]) * k

@@ -558,3 +558,28 @@ Decides eight times a second, a quarter of a second late, on the Neon Mile cours
 | stick | razor | 1.73 m | 5.3 m |
 | stick | scooter | 1.6 m | 4.9 m |
 <!-- /play -->
+
+## People (nv-chars, 28 December 2026)
+`node tools/physics/people.test.mjs` (lab, no browser), `people.game.mjs [hit|rise|slope|fall|cost]` and `people.two.mjs` (two browsers): all pass. `PIC=1` saves pictures of a hit and of feet on a slope and stairs.
+
+A blow counts by the change of speed the person gets (`src/physics/people.js`): mass, closing speed, which side. Under 1.1 m/s nothing, to 2.6 a stumble without harm, above that a fall. The vehicle itself then carries the body: the ragdoll meets it as a sloping bonnet and a cabin.
+
+| Saloon at | 18 km/h | 29 | 40 | 50 | 72 |
+|---|---|---|---|---|---|
+| thrown, middle of 60 people | 2.9 m | 6.3 m | 11.5 m | 18.2 m | 30.8 m |
+| highest hips of the 60 | 1.0 m | 1.1 m | 1.1 m | 1.6 m | 1.4 m |
+| somersaults of 60 | 0 | 0 | 1 | 4 | 1 |
+
+| | Before | Now |
+|---|---|---|
+| Ragdoll at a wall | through it (residents) | stops before it |
+| On a slope or stairs | on a flat step per limb | on the slope, every contact point has its own ground |
+| Very small time steps (weapon wheel slows time) | hurled away, tens of metres | the same fall as at 30, 60 and 240 frames |
+| Lying on a car that drives off | stayed in the air | falls; whoever is left on a roof rolls off before getting up |
+| Resident hit by a guest's car | hurt but standing | falls on both machines |
+| Shoe more than 6 cm in the ground, walking up a ramp of 22 degrees | 50 of 90 frames | 0 |
+| the same on stairs | 41 of 48 | 7 |
+| Jog from standing, and to a stop | 0.27 s, 0.24 s (worked out) | 0.33 s, 0.33 s |
+
+Cost: falling body 0.07 to 0.13 ms a frame, feet on the ground 0.013 ms a person (nearest 7, on low 3).
+Left as it was: who is knocked over by blows, thrown things and explosions (combat, props), and the riders' own throw (`throwRiders`).

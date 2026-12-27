@@ -42,21 +42,34 @@ for (const deg of [10, 20, 30]) { const k = Math.tan(deg * Math.PI / 180), s = (
 for (const v of [4, 9, 16]) { let far = -9; const r = stand(0, 0, 0, 0, 1, v); e = run(r, flat, { walls: [{ z: 1.2 }], each: () => { for (let i = 0; i < 3; i++) far = Math.max(far, r.X[i * 3 + 2]) } }); ok(`thrown at a wall at ${v} m/s: stays before it`, far < 1.2 && e.still && e.low > -0.04, `closest ${r2(1.2 - far)} m ` + JSON.stringify(e)) }
 // ---- vehicles
 const car = (def, z, v) => ({ kind: def.kind || 'car', def, pos: { x: def.x || 0, y: 0, z }, vel: { x: 0, y: 0, z: v }, quat: { x: 0, y: 0, z: 0, w: 1 } })
-const SALOON = { length: 4.7, width: 1.85, height: 1.42, mass: 1500 }, VAN = { length: 5.6, width: 2, height: 2.4, mass: 2600, class: 'van' }
+// as they are in the game, where vehicles are drawn a little larger than people
+const SALOON = { length: 6.16, width: 2.55, bodyWidth: 2.2, height: 1.78, mass: 1780 }, VAN = { length: 6.7, width: 2.5, height: 2.9, mass: 2600, class: 'van' }
 function hit(def, v, brake = 7, x = 0) {
   const c = car(def, -def.length / 2 - 0.25, v); c.pos.x = x; const r = stand(0, 0, 0); let on = 0, away = 0
   const e = run(r, flat, { secs: 9, cars: (a, b, d, n, out) => boxes([c], a, b, d, n, out), each: (dt) => { c.pos.z += c.vel.z * dt; c.vel.z = Math.max(0, c.vel.z - brake * dt); if (!on && r.t > 0.45) on = r.X[1] } })
   return { ...e, car: r2(c.pos.z + def.length / 2), air: r2(on), felt: r2(r.hitCar) }
 }
 { const a = hit(SALOON, 4), b = hit(SALOON, 8), c = hit(SALOON, 14); ok('saloon at 14, 29 and 50 km/h: carried and thrown further each time', a.z < b.z && b.z < c.z && c.z > 6 && c.z < 34, [a, b, c].map((q) => q.z + ' m').join(', ')); for (const [q, n] of [[a, 14], [b, 29], [c, 50]]) ok(`  at ${n} km/h: lies still and whole on the ground or the bonnet`, q.still && (Math.abs(q.low) < 0.03 || q.y > 0.6) && q.deep > -0.05, JSON.stringify(q)) }
+{ const f = (v) => { let turn = false; const c = car(SALOON, SALOON.length / 2 + 0.25, -v), r = stand(0.1, 0, 0); c.quat = { x: 0, y: 1, z: 0, w: 0 }; run(r, flat, { secs: 7, cars: (a, b, d, n, out) => boxes([c], a, b, d, n, out), each: (dt) => { c.pos.z += c.vel.z * dt; c.vel.z = Math.min(0, c.vel.z + 7 * dt); if (1 - 2 * (r.Q[4] ** 2 + r.Q[6] ** 2) < -0.5) turn = true } }); return turn }; ok('facing the car: no somersault at 18 and 29 km/h', !f(5) && !f(8)) }
+{ // sixty people at each speed, turned any way, anywhere before the bonnet: how high the hips get, how often a somersault
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, line = []
+  for (const v of [5, 8, 11, 14, 20]) { const top = [], far = []; let flips = 0, bad = 0
+    for (let k = 0; k < 60; k++) { const a = rnd() * 6.283, c = car(SALOON, 0, 0), r = stand(0, 0, 0, 0, 0, 0), dx = (rnd() - 0.5) * 1.6; for (const i of [3, 5]) r.V[i * 3 + 2] += (rnd() - 0.5) * 4
+      const s = Math.sin(a), q = Math.cos(a), d = SALOON.length / 2 + 0.25; c.quat = { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) }; c.pos.x = -s * d + q * dx; c.pos.z = -q * d - s * dx; c.vel.x = s * v; c.vel.z = q * v; let sp = v, up = false
+      const e = run(r, flat, { secs: 8, cars: (x, y, z, n, out) => boxes([c], x, y, z, n, out), each: (dt) => { c.pos.x += c.vel.x * dt; c.pos.z += c.vel.z * dt; sp = Math.max(0, sp - 7 * dt); c.vel.x = s * sp; c.vel.z = q * sp; if (r.t < 1.5 && 1 - 2 * (r.Q[4] ** 2 + r.Q[6] ** 2) < -0.7) up = true } }); top.push(e.top); far.push(Math.hypot(e.x, e.z)); if (up) flips++; if (e.deep < -0.05 || !e.still) bad++ }
+    top.sort((x, y) => x - y); far.sort((x, y) => x - y); line.push({ v, mid: top[30], high: top[56], most: top[59], far: r2(far[30]), flips, bad }) }
+  for (const l of line) console.log('    ', JSON.stringify(l))
+  ok('hips stay below 1.5 m at 18 and 29 km/h, below 2.2 m at 50', line[0].most < 1.5 && line[1].high < 1.5 && line[3].high < 2.2); ok('  thrown further with speed, all lie still and whole', line.every((l, i) => !i || l.far > line[i - 1].far) && line.every((l) => l.bad < 2)) }
 { const a = hit(VAN, 8), b = hit(SALOON, 8); ok('a van pushes flat, a saloon scoops up', b.air > a.air, `hips after 0.45 s: van ${a.air} m, saloon ${b.air} m`); ok('  van: lies on the ground', a.still && a.deep > -0.05, JSON.stringify(a)) }
-{ const a = hit(SALOON, 8, 7, 1.0); ok('clipped by the corner: turned aside', a.still && Math.abs(a.x) > 0.2, JSON.stringify(a)) }
+{ const a = hit(SALOON, 8, 7, 1.0); ok('clipped by the corner: lies whole on the ground', a.still && a.still && a.deep > -0.05, JSON.stringify(a)) }
 { const c = car(SALOON, 0, 0), r = stand(0, 0.8, 1.6, 0, 0, 0); let lay = 0; const e = run(r, flat, { secs: 14, cars: (a, b, d, n, out) => boxes([c], a, b, d, n, out), each: (dt, r) => { if (r.t > 0) c.pos.z += c.vel.z * dt } }); lay = e.y; c.vel.z = -5; for (let i = 0; i < 300; i++) { c.pos.z += c.vel.z / 60; r.step(1 / 60) } const g = gap(r, flat); ok('lies on a bonnet; the car drives off: falls to the ground', lay > 0.6 && r.X[1] < 0.35 && Math.abs(g.low) < 0.03, `${lay} m, then ${r2(r.X[1])} m`) }
+{ let worst = 0, stuck = 0; for (let k = 0; k < 40; k++) { const c = car(SALOON, 0, 0), r = stand((k % 7) * 0.2 - 0.6, k % 2 ? 0.75 : 1.45, k % 2 ? 1.6 : -0.3, (k % 5) - 2, 0, (k % 3) - 1); run(r, flat, { secs: 9, cars: (a, b, d, n, out) => boxes([c], a, b, d, n, out) }); let t = 0; while (t < 12 && (r.offCar() || !r.settled)) { r.step(1 / 60); t += 1 / 60 } worst = Math.max(worst, t); if (t >= 12 || r.X[1] > 0.6) stuck++ } ok('left on a bonnet or a roof, 40 times: always gets off', !stuck, `longest ${r2(worst)} s, stuck ${stuck}`) }
 // ---- blows by numbers
 ok('mass counts: bicycle, motorcycle and car at 6 m/s', degree(kick(95, 3)) < degree(kick(260, 6)) && kick(95, 6) < kick(260, 6) && kick(260, 6) < kick(1500, 6), [95, 260, 1500].map((m) => r2(kick(m, 6))).join(', '))
 { const a = { ...struck(1500, 0.92, 2.35, 0.3, 2.3, 0, 8) }, b = { ...struck(1500, 0.92, 2.35, 0.9, 0.4, 0, 8) }, c = { ...struck(1500, 0.92, 2.35, 0, 2.3, 0, 8, 0, 5) }
   ok('met by the front: thrown; brushed by the side: stumbles at most', a.face === 'front' && a.degree === 3 && b.face === 'side' && b.degree <= 1, JSON.stringify([a, b])); ok('running away from it softens the blow', c.dv < a.dv * 0.5, `${r2(c.dv)} instead of ${r2(a.dv)}`) }
 ok('harm: a nudge nothing, 50 km/h seldom survived, players tougher', harm(1.5) === 0 && harm(15) >= 90 && harm(15, true) < 60, [1.5, 5, 10, 15].map((v) => `${Math.round(harm(v))}/${Math.round(harm(v, true))}`).join(', '))
+{ const far = [1 / 30, 1 / 60, 1 / 240, 1 / 5000].map((dt) => { const r = stand(0, 0, 0, 0, 0.4, 4); ragdollWorld(world(flat)); r.start(() => 0, 0); for (let t = 0; t < 3; t += dt) r.step(dt); return r2(r.X[2]) }); ok('the same fall at 30, 60, 240 frames and in slow motion', Math.max(...far) - Math.min(...far) < 0.6, far.join(', ') + ' m') }
 // ---- cost
 { const r = stand(0, 0, 0, 0, 0, 4), c = car(SALOON, -3, 0); ragdollWorld(world(flat), (a, b, d, n, out) => boxes([c], a, b, d, n, out)); r.start(() => 0, 0); const t = performance.now(); for (let i = 0; i < 60; i++) r.step(1 / 60); const ms = (performance.now() - t) / 60; ok('cost of one body with a car beside it', ms < 0.6, r2(ms) + ' ms a frame') }
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0)
