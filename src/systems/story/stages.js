@@ -34,7 +34,7 @@ export const STAGES = {
     tick(R, s) {
       if (s.car === true) return R.crew.some((p) => p.alive && p.vehicle && p.seat === 0 && p.vehicle.kind !== 'boat' && p.vehicle.kind !== 'heli' && p.vehicle.kind !== 'plane')
       const v = R.v
-      if (!R.game.vehicles.byId.has(v.id) || v.wrecked || v.sunk) { R.fail('car'); return false }
+      if (!R.game.vehicles.byId.has(v.id) || v.lost) { R.fail('car'); return false }
       R.at = { ...goal(v.pos, Math.max(2.2, v.halfLen * 0.8)), y: v.kind === 'boat' ? 0.4 : v.pos.y }
       return R.crew.some((p) => p.vehicle === v && p.seat === 0)
     },
@@ -182,7 +182,7 @@ export const STAGES = {
         const at = { x: v.pos.x, y: v.pos.y, z: v.pos.z }
         R.caught = at
         for (const D of R.pack) if (R.drivers.includes(D) && !D.v.wrecked) { if (flat(D.v.pos, at) < 90) R.spill(D, D.guns); else { D.free(); R.drivers.splice(R.drivers.indexOf(D), 1); for (const a of D.crew) if (g.npcs.byId.has(a.id)) { a.vehicle?.removeOccupant(a); g.npcs.remove(a) } } }
-        if (!v.wrecked && s.keep) v.hp = Math.max(v.hp, R.full * 0.4)
+        if (!v.wrecked && s.keep) { v.dmg.limp(); v.hp = Math.max(v.hp, R.full * 0.4) } // damage (nv-peds): it has to drive on
         if (s.surrender && !v.wrecked) { R.D.halt(); R.spill(R.D, []); if (s.driver) { const p = R.person(s.driver.slice(5), null, g.world.ready(v.pos.x, v.pos.z, 5) ? { ...v.exitPoint(0, v.pos.clone()) } : at); p.mode = 'stay'; p.pose = 'handsup'; p.keep = false } } else R.spill(R.D, s.guns)
         return true
       }

@@ -33,6 +33,12 @@ export default class CityLights {
     this.game.water.uniforms.uLamps.value = WORLD_FX.uNvLamps.value
     await this.game.surfaces.lights(this.lamps, LAMP)
     this._build()
+    // things (nv-peds): a post that was run down gives no light until it stands again
+    this.game.events.on('lampBroken', ({ x, y, z, off }) => this.lamps.forEach((l, i) => {
+      if (Math.hypot(l.x - x, l.z - z) > 3.2 || Math.abs(l.y - y) > 2.5) return
+      const a = this.glow.geometry.attributes.info
+      l.off = off; a.setX(i, off ? 0 : LAMP[l.type][3]); a.needsUpdate = true
+    }))
   }
 
   // ground under a lamp without a post of its own

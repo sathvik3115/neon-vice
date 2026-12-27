@@ -1,4 +1,5 @@
-// Motorcycles: they lean into bends, lift the front wheel, throw their rider and fall over.
+// Motorcycles: how they show, and their riders. Leaning, lifting a wheel and falling over is done by src/physics/car.js;
+// `pose` is only for those led along the road far away.
 import * as THREE from 'three'
 import { SEAT, RIDE } from '../../chars/Humanoid.js'
 
@@ -19,21 +20,22 @@ export function pose(v, dt, q, throttle = 0) {
   v.wheelie += (lift - v.wheelie) * Math.min(1, dt * (lift > v.wheelie ? 2.4 : 5))
   if (v.wheelie > 0.002) q.multiply(_q.setFromAxisAngle(_x, -v.wheelie))
   q.multiply(_q.setFromAxisAngle(_z, v.lean))
-  // turned about the rear wheel, not about the middle
-  v.lift = v.wheelie * def.wheelBase * 0.5 + Math.abs(Math.sin(v.lean)) * (v.fallen ? 0.24 : 0.03)
   return q
 }
 
-// Springs: the frame dives and squats, the wheels stay on the road. The front one slides along the fork, the rear one swings on
-// its arm. False for models without these joints.
-export function springs(v, pitch, heave) {
-  const n = v.vis.userData.nodes, w = v.def.wheels
-  if (!w.f || v.def.quad || !v.vis.userData.wheels.f || n.slider?.parent !== n.fork) return false
-  const k = v._ms, most = (v.def.travel || 0.07)
-  n.slider.position.y = clamp(-(heave - w.f[2] * pitch) / k / Math.cos(v.def.rake || 0.4), -most, most)
-  const arm = -v.vis.userData.wheels.r.position.z
-  n.swing.rotation.x = clamp(-(heave - w.r[2] * pitch) / k, -most, most) / Math.max(0.2, arm)
-  return true
+// Wheels on their springs (W: the wheels of the physics). Models with joints: the front one slides along the fork, the rear one
+// swings on its arm; without them the wheel itself goes up and down.
+export function springs(v, W, full) {
+  const n = v.vis.userData.nodes, w = v.vis.userData.wheels, k = v._ms, sag = v.motion.car.spec.sag, two = W.length === 2
+  const f = full ? clamp((two ? W[0].c : (W[0].c + W[1].c) / 2) - sag, -0.12, 0.12) : 0, r = full ? clamp((two ? W[1].c : (W[2].c + W[3].c) / 2) - sag, -0.12, 0.12) : 0
+  if (n.slider && n.slider.parent === n.fork && n.swing && w.r) {
+    n.slider.position.y += (f / k / Math.cos(v.def.rake || 0.4) - n.slider.position.y) * 0.6
+    const to = r / k / Math.max(0.2, Math.abs(w.r.position.z))
+    n.swing.rotation.x += (to - n.swing.rotation.x) * 0.6
+    return
+  }
+  if (w.f && v._wb.f !== undefined) w.f.position.y += (v._wb.f + f / k - w.f.position.y) * 0.6
+  if (w.r && v._wb.r !== undefined) w.r.position.y += (v._wb.r + r / k - w.r.position.y) * 0.6
 }
 
 // what moves for the eye alone, every frame

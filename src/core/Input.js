@@ -1,4 +1,6 @@
 // Unified input: keyboard and mouse (pointer lock) plus an optional touch source with the same shape.
+import { Pad } from './pad.js'
+
 const KEYMAP = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'jump', ControlLeft: 'crouch', KeyC: 'crouch',
@@ -21,6 +23,8 @@ export class Input {
     this.locked = false
     this.enabled = true
     this.touch = null
+    this.pad = new Pad()
+    this.driving = false        // set by the player: triggers and sticks mean something else at the wheel
     this.onLockChange = null
     this._typing = () => {
       const a = document.activeElement
@@ -87,8 +91,16 @@ export class Input {
       s.jump = s.jump || t.state.jump; s.sprint = s.sprint || t.state.sprint; s.crouch = s.crouch || t.state.crouch
       for (const p of c.pressed) s.pressed.add(p)
     }
+    const p = this.pad.read(this.driving)
+    s.interact = false
+    if (p) {
+      mx += p.x; my += p.y; s.lookDX += p.lookX; s.lookDY += p.lookY
+      s.fire ||= p.fire; s.aim ||= p.aim; s.jump ||= p.jump; s.sprint ||= p.sprint; s.crouch ||= p.crouch; s.lookBack ||= p.lookBack; s.horn ||= p.horn; s.interact = p.interact
+      for (const a of p.pressed) s.pressed.add(a)
+    }
     const l = Math.hypot(mx, my)
-    if (l > 1) { mx /= l; my /= l }
+    // full gas and full lock go together; on foot a diagonal is not faster than straight on
+    if (this.driving) { mx = Math.max(-1, Math.min(1, mx)); my = Math.max(-1, Math.min(1, my)) } else if (l > 1) { mx /= l; my /= l }
     s.moveX = mx; s.moveY = my
     if (!this.enabled) { s.moveX = s.moveY = 0; s.fire = s.aim = s.jump = s.sprint = false; s.lookDX = s.lookDY = 0 }
     return s

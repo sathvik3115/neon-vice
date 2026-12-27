@@ -1,6 +1,7 @@
 // Small aeroplanes: they roll, take off, climb, bank into turns, stall and land. Controls as in the helicopter: forward is
 // throttle, back closes it and brakes on the ground, jump pulls the nose up, crouch pushes it down, left and right bank.
 import * as THREE from 'three'
+import { contacts } from '../../physics/contacts.js'
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -64,17 +65,14 @@ export function simulate(v, dt, ctl) {
   const nx = Math.sin(v.yaw), nz = Math.cos(v.yaw), flat = v.landed ? 1 : Math.cos(v.climb)
   v.vel.x = nx * vf * flat; v.vel.z = nz * vf * flat
   if (!v.landed) v.vel.y = vf * Math.sin(v.climb) - Math.max(0, STALL - vf) * 0.5
-  v.pos.x += v.vel.x * dt; v.pos.z += v.vel.z * dt; if (!v.landed) v.pos.y += v.vel.y * dt
 
   if (!v.landed && v.pos.y <= y0 + 0.02) {
     const fall = -v.vel.y, bank = Math.abs(v.roll)
-    if (v.overSea) { v.vel.multiplyScalar(Math.exp(-2.5 * dt)); if (fall > 14) v.damage((fall - 10) * 40); if (v.pos.y < -0.9) { v.sunk = true; g.onVehicleSunk(v) } } else {
+    if (v.overSea) { v.vel.multiplyScalar(Math.exp(-2.5 * dt)); if (fall > 14) contacts.emit({ kind: 'hit', a: v.rb, matB: 'water', pos: v.pos, normal: UP, speed: fall, impulse: fall * v.def.mass, dvA: fall - 5 }); if (v.pos.y < -0.9) { v.sunk = true; g.onVehicleSunk(v) } } else {
       v.pos.y = y0
       if (fall > 5 || bank > 0.45) {
-        const hit = Math.max(fall - 3.5, 0) * 1.6 + Math.max(0, bank - 0.35) * 22
-        v.damage(hit * 34)
-        v.dmg.impact(_p.copy(v.pos).setY(v.pos.y + 0.4).addScaledVector(v.vel, 0.04), hit + 3)
-        v._impact(v.pos, UP, hit + 4)
+        const hit = Math.max(fall - 3.5, 0) * 1.1 + Math.max(0, bank - 0.35) * 15 + 1.5
+        contacts.emit({ kind: 'hit', a: v.rb, matB: 'asphalt', pos: v.pos, normal: UP, speed: fall, impulse: hit * v.def.mass, dvA: hit })
       }
       if (fall > 15 || v.wrecked) v.explode()
       v.vel.y = 0; v.landed = true
@@ -84,7 +82,7 @@ export function simulate(v, dt, ctl) {
   v.quat.slerp(_q, Math.min(1, dt * 10))
   v.speed = vf; v.slip = 0; v.grounded = v.landed
   if (v.landed) { v.spin += vf / def.wheelRadius * dt; v.spinR = (v.spinR || 0) + vf / def.wheelRadius * dt }
-  if (v.onWorld) { v._walls(); if (Math.abs(vf) > 2 && def.wing) wings(v, vf) }
+  if (v.onWorld) { if (Math.abs(vf) > 2 && def.wing) wings(v, vf) }
   if (v.sunk) v.pw = 0
 }
 
@@ -96,9 +94,9 @@ function wings(v, vf) {
   const h = v.game.world.raycast(_p, _d, half * k, _hit)
   if (!h) return
   _n.copy(_p).addScaledVector(_d, half * k * 0.9)
-  v.damage(Math.abs(vf) * 5)
   v.yawRate += side * 0.9; v.yaw += side * 0.05; v.vel.multiplyScalar(0.7)
-  v._impact(_n, _d.clone().negate(), Math.min(14, Math.abs(vf) * 0.5))
+  const dv = Math.min(12, Math.abs(vf) * 0.3)
+  contacts.emit({ kind: 'hit', a: v.rb, matB: 'concrete', pos: _n, normal: { x: -_d.x, y: 0, z: -_d.z }, speed: Math.abs(vf), impulse: dv * v.def.mass, dvA: dv })
   v.game.fx.spark(_n, UP)
 }
 

@@ -134,7 +134,7 @@ export default class Traffic {
   // there is one, and `driverLeftCar { npc, vehicle }` follows once the driver is out.
   release(vehicle) {
     const a = vehicle?.ai, g = this.game
-    if (!g.isHost || !a || a.state !== 'drive' || a.lane.turn || !vehicle.rail || vehicle.def.heavy) return null
+    if (!g.isHost || !a || a.state !== 'drive' || a.lane.turn || !a.led || vehicle.def.heavy) return null
     const bay = this._bayAhead(a, 8, 80)
     if (!bay) return null
     if (!this.seen(vehicle.pos.x, vehicle.pos.y + 1, vehicle.pos.z) && !this.seen(bay.x, bay.y + 1, bay.z)) {

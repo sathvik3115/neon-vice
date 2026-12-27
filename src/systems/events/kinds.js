@@ -410,7 +410,7 @@ class Breakdown extends Scene {
   _go(by) {
     const v = this.cars[0], a = this.a
     this.use = null
-    v.body.door('bonnet', 0); v.hp = 1000; v.signal = 0; v.active = true; v.idle = 0
+    v.body.door('bonnet', 0); v.dmg.mend('engine'); v.hp = 1000; v.signal = 0; v.active = true; v.idle = 0
     this.game.audio?.play('door', { pos: v.pos })
     this.free(a); this.goDrive(a, v)
     this.sys.finish(this, 'done', by, 13)

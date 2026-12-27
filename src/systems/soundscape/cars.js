@@ -17,7 +17,7 @@ export class Cars {
     on('fuelEmpty', ({ vehicle: v }) => S.play('sputter', { pos: v.pos }))
     on('vehicleLid', ({ vehicle: v, open }) => { S.swap('door', open ? 'lidOpen' : null, { pos: v.pos }); if (!open) S.after(0.34, () => S.swap('door', 'lidShut', { pos: v.pos, volume: 0.8 })) })
     // knocks that keep coming while moving along something are a scrape
-    on('vehicleImpact', ({ vehicle: v }) => { const s = this.slots.find(q => q.v === v) || (v === g.player?.vehicle && this.slots[0]); if (!s || Math.abs(v.speed) < 5) return; if (g.time - (s.knock ?? -9) < 0.7) s.grind = 0.45; s.knock = g.time })
+    on('vehicleImpact', ({ vehicle: v }) => { if (g.time - (S.told.get(v) ?? -9) < 1) return; const s = this.slots.find(q => q.v === v) || (v === g.player?.vehicle && this.slots[0]); if (!s || Math.abs(v.speed) < 5) return; if (g.time - (s.knock ?? -9) < 0.7) s.grind = 0.45; s.knock = g.time })
   }
   stop() { for (const s of this.slots) this._free(s); for (const m of [this.alarms, this.beds]) { for (const h of m.values()) h?.stop?.(); m.clear() } }
 
@@ -27,7 +27,7 @@ export class Cars {
     if (volume < 0.03) { if (s.held[name]) { s.held[name].stop?.(); s.held[name] = null } return }
     if (s.held[name]) s.held[name].set({ volume, pitch }); else s.held[name] = this.S.play(name, { loop: true, pos: s.v.pos, key: 'car:' + s.v.id + name, volume, pitch })
   }
-  _bad(v) { return !v.wrecked && !v.sunk && (v.dmg?.flat || v.dmg?.loose || v.hp < SMOKE) && (Math.abs(v.speed) > 1 || (v.driver && v.hp < SMOKE)) }
+  _bad(v) { const D = v.dmg || {}; return !v.wrecked && !v.sunk && (D.flat || D.loose || v.hp < SMOKE) && (Math.abs(v.speed) > 1 || (v.driver && v.hp < SMOKE)) }
 
   // every third of a second: who is broken, whose alarm sounds, which services are near
   _look() {

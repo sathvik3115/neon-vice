@@ -1,39 +1,49 @@
 // The loose objects of the city. At rest a prop is only an instance in a mesh and some triangles in the world's
 // collision; touched, it leaves both and becomes a body in the solver until it lies still again.
 // Host decides, guests run the same solver so that nothing waits for the network, and are corrected by the host.
+// What holds, bends or breaks is a matter of newton seconds (props/strength.js); what is heard of it goes out through
+// physics/contacts.js and through nothing else.
 import * as THREE from 'three'
 import { Hands } from './props/hands.js'
 import { Debris, Fountains } from './props/debris.js'
-import { KINDS, MATS, NAMES } from './props/kinds.js'
+import { FIRST, Fixtures } from './props/fixtures.js'
+import { KINDS, NAMES } from './props/kinds.js'
 import { scatter } from './props/scatter.js'
-import { BOX, Body, CYL, Solver } from './props/solver.js'
+import { Strength, leanOf, plant, uproot } from './props/strength.js'
+import { contacts } from '../physics/contacts.js'
+import { MATERIALS } from '../physics/materials.js'
+import { BOX, Body, CYL } from '../physics/solver.js'
 import { Stock } from './props/stock.js'
 import { Tidy } from './props/tidy.js'
 import { pushBox, solid } from './streetlife.js'
 import { TYPES } from './streetlife/models.js'
 
-const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _a = new THREE.Vector3(), _hit = {}, _box = new THREE.Box3()
+const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _a = new THREE.Vector3(), _hit = {}, _box = new THREE.Box3(), _show = {}
 const R = Math.random, clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
-const CELL = 3, AREA = 32, MAX_TRI = 220, AWAKE_MAX = { low: 28, medium: 48, high: 80 }
+const CELL = 3, AREA = 32, AWAKE_MAX = { low: 24, medium: 40, high: 64 }
 const FURN = 64, PARTS = 4e6, DYN = 5e7
 const key = (x, z) => (Math.floor(x / CELL) + 4096) * 16384 + Math.floor(z / CELL) + 4096
 const WOODS = [0xa9793f, 0x8d6233, 0xb98a4e, 0xf7f5ef]
 
 class Prop {
   constructor(id, kind, tint) {
-    const K = KINDS[kind], M = MATS[K.mat]
+    const K = KINDS[kind]
     this.id = id; this.kind = kind; this.K = K; this.tint = tint
     this.slot = -1; this.scale = 1
-    this.body = new Body({ shape: K.shape, h: K.h, mass: K.mass, friction: K.roll ? 0.09 : M.friction, bounce: K.bounce ?? M.bounce, pts: K.pts, floats: K.floats ?? (K.mat === 'wood' || K.mat === 'card' || K.mat === 'rubber') })
+    this.body = new Body({ shape: K.shape, h: K.h, mass: K.mass, mat: K.mat, friction: K.roll ? 0.09 : undefined, bounce: K.bounce, pts: K.pts, floats: K.floats })
     this.body.prop = this
     this.item = null; this.chunk = null; this.home = null
-    this.tough = K.tough ? K.tough * (0.85 + (id * 0.61803 % 1) * 0.9) : 0      // no two crates break alike
+    this.body.ns = K.ns ? K.ns * (0.85 + (id * 0.61803 % 1) * 0.5) : 0      // no two crates break alike
+    this.loose = !K.root       // off its foot
+    this.dent = 0; this.up = true
     this.hp = K.hp || 0; this.uses = K.uses || 1
     this.by = null; this.byT = -99; this.soundT = 0; this.hurtT = 0
     this.held = null; this.towed = null; this.area = null; this.from = 0; this.len = 0; this.cell = 0
     this.net = null; this.mine = false; this.gone = false
   }
   get pos() { return this.body }
+  // which model of its kind is drawn: whole, dented, crushed
+  get look() { return this.dent ? this.kind + '~' + this.dent : this.kind }
 }
 
 export default class Props {
@@ -55,20 +65,27 @@ export default class Props {
     this.mods = new Map()            // what happened to props of the city: id -> { t, s } (null = gone)
     this.fuses = []
     this.stepping = false; this.after = []
-    this.people = []; this.cars = []; this.carPool = []
+    this.people = []
     this.dyn = DYN
     this.netT = 0; this.slowT = 0; this.sounds = 0; this.shoveX = this.shoveZ = 0
-    this.tris = []; this.parts = []
+    this.parts = []
     this.stock = new Stock(g, S.mat)
     this.debris = new Debris(g)
     this.water = new Fountains(g)
-    this.solver = new Solver({
-      fetch: (b, ...q) => this._fetch(b, ...q),
+    // what the solver asks of the things; whoever runs the solver uses this (see `step`)
+    this.env = {
       near: (b, out) => this._near(b, out),
       extra: (b, s) => this._extra(b, s),
-      hit: (a, b, speed, c) => this._struck(a, b, speed, c),
       wake: (b, c) => this._nudged(b.prop, c),
-    })
+    }
+    // cars and things share one solver, run by src/physics/world.js before the systems
+    this.env.step = (h, run) => { if (this.solver.awake.length || this.solver.cars.length) this.step(h, run) }
+    this.solver = g.physics.solver
+    this.strength = this.solver.strength ||= new Strength(this.solver)
+    g.physics.things = this.env
+    this.alpha = 1; this.wind = { x: 0, z: 0 }
+    this.gave = []
+    this.fixtures = new Fixtures(this)
     this.hands = new Hands(this)
     this.tidy = new Tidy(this)
     S.onUp = (c) => this.queue.push({ c, step: 0 })
@@ -77,6 +94,7 @@ export default class Props {
       g.events.on('vehicleExploded', ({ vehicle: v }) => this._blast(v.pos.x, v.pos.y + 0.5, v.pos.z, 1.25, v.lastHitBy)),
       g.events.on('debris', (e) => { if (e?.mesh) this.adopt(e.mesh, e.pos, e.vel, e) }),
       g.events.on('shot', (e) => this._shot(e)),
+      contacts.on((e) => this._heard(e), ['hit']),
     ]
     g.props = this
   }
@@ -85,7 +103,7 @@ export default class Props {
     if (!this.on) return
     this.on = false
     for (const f of this.offs) f()
-    this.hands.stop(); this.tidy.stop()
+    this.hands.stop(); this.tidy.stop(); this.fixtures.stop()
     const S = this.game.streetlife
     if (S) S.onUp = S.onDown = null
     for (const p of this.byId.values()) if (p.mesh) this._unmesh(p)
@@ -93,6 +111,7 @@ export default class Props {
     this.stock.dispose(); this.debris.dispose(); this.water.stop()
     this.byId.clear(); this.grid.clear(); this.areas.clear(); this.chunks.clear(); this.mods.clear()
     this.solver.awake.length = 0
+    this.game.physics.things = null
     this.game.props = null
   }
 
@@ -120,8 +139,8 @@ export default class Props {
       const k = 1 - d / radius, l = 1 / (Math.hypot(dx, dy, dz) || 1), dv = strength * k * Math.pow(10 / (b.mass + 4), 0.42)
       if (by) { p.by = by; p.byT = this.game.time }
       if (p.K.glass) { if (dv > 1.2) this.smash(p, dx * l * dv * 0.5, dv * 0.2, dz * l * dv * 0.5); continue }
-      if (b.asleep && p.K.fix && dv < p.K.fix * 0.8) continue
-      if (breaks && p.tough && dv > p.tough * 1.25 && p.kind !== 'fuel') { this.smash(p, dx * l * dv * 0.5, dv * 0.4, dz * l * dv * 0.5); continue }
+      if (b.root > 0) { const J = dv * b.mass * 1.6; if (J < b.root) { if (J > b.root * 0.35) this._bend(p, J, dx * l, dz * l); continue } this._loosen(p, J, dx * l, dz * l) }
+      if (breaks && b.ns > 0 && dv * b.mass > b.ns * 1.1 && p.kind !== 'fuel') { this.smash(p, dx * l * dv * 0.5, dv * 0.4, dz * l * dv * 0.5); continue }
       if (p.kind === 'fuel' && k > 0.3) { this._fuse(p, 0.08 + R() * 0.3 + d * 0.02, by); }
       const parts = this.wake(p, true)
       for (const q of parts || [p]) {
@@ -165,7 +184,7 @@ export default class Props {
 
   // turns a loose mesh (a car door, a wheel) into a tumbling object. The mesh is moved, never copied; it is removed
   // from the scene after `life` seconds. Local to this machine.
-  adopt(mesh, pos = null, vel = null, { spin = null, mass = 14, life = 45, mat = 'heavy', by = null, size = null, dispose = null } = {}) {
+  adopt(mesh, pos = null, vel = null, { spin = null, mass = 14, life = 40, mat = 'sheet', by = null, size = null, dispose = null, round = false } = {}) {
     if (!this.on || !mesh) return null
     mesh.updateWorldMatrix(true, true)
     const q = new THREE.Quaternion(), s = new THREE.Vector3(), p0 = new THREE.Vector3()
@@ -177,9 +196,12 @@ export default class Props {
     if (b.isEmpty()) return null
     const mid = b.getCenter(new THREE.Vector3()).multiply(s), h = b.getSize(new THREE.Vector3()).multiply(s).multiplyScalar(0.5)
     const p = new Prop(this.dyn++, 'plank', 0xffffff)
-    p.K = { ...KINDS.barrel, id: 'part', mass, mat, hold: null, solid: false, tough: 0, fix: 0 }
+    p.K = { ...KINDS.barrel, id: 'part', mass, mat, hold: null, solid: false, ns: 0, root: 0 }
     p.kind = 'part'
-    p.body = new Body({ shape: BOX, h: [Math.max(0.04, h.x), Math.max(0.04, h.y), Math.max(0.04, h.z)], mass, friction: 0.45, bounce: 0.18 })
+    const H = [Math.max(0.04, h.x), Math.max(0.04, h.y), Math.max(0.04, h.z)]
+    p.loose = true
+    // a wheel turns about its x axis: a ring of points lets it roll
+    p.body = new Body({ shape: BOX, h: H, mass, mat, pts: round ? Array.from({ length: 24 }, (_, i) => [i & 1 ? H[0] : -H[0], Math.sin((i >> 1) * 0.5236) * H[1], Math.cos((i >> 1) * 0.5236) * H[2]]).flat() : null, floats: mat === 'rubber' })
     p.body.prop = p
     if (pos) p0.set(pos.x, pos.y, pos.z)
     const c = mid.clone().applyQuaternion(q).add(p0)
@@ -287,7 +309,7 @@ export default class Props {
     if (m && !m.s) return
     const p = this._make(id, def.kind, def.x, def.y, def.z, def.yaw, def.tint)
     p.chunk = e; p.home = def
-    if (def.h) { const b = p.body = new Body({ h: def.h, mass: 14, friction: 0.35 }); b.prop = p; b.place(def.x, def.y, def.z, def.yaw) }
+    if (def.h) { const b = p.body = new Body({ h: def.h, mass: 14, mat: 'glass' }); b.prop = p; b.ns = 6; b.place(def.x, def.y, def.z, def.yaw) }
     if (m) this._apply(p, m.s)
     this.stock.show(p)
     this._settle(p)
@@ -309,7 +331,7 @@ export default class Props {
     this._settle(p)
   }
 
-  _apply(p, s) { const b = p.body; b.x = s[0] / 100; b.y = s[1] / 100; b.z = s[2] / 100; b.qx = s[3] / 1000; b.qy = s[4] / 1000; b.qz = s[5] / 1000; b.qw = s[6] / 1000; const l = Math.hypot(b.qx, b.qy, b.qz, b.qw) || 1; b.qx /= l; b.qy /= l; b.qz /= l; b.qw /= l; b.turn() }
+  _apply(p, s) { const b = p.body; b.x = s[0] / 100; b.y = s[1] / 100; b.z = s[2] / 100; b.qx = s[3] / 1000; b.qy = s[4] / 1000; b.qz = s[5] / 1000; b.qw = s[6] / 1000; if (s.length > 7) { const was = p.look; p.dent = s[7] & 3; if (!(s[7] & 4)) p.loose = true; if (was !== p.look && p.slot >= 0) this.stock.relook(p, was) } const l = Math.hypot(b.qx, b.qy, b.qz, b.qw) || 1; b.qx /= l; b.qy /= l; b.qz /= l; b.qw /= l; b.turn() }
 
   _chunkDown(c) {
     const e = this.chunks.get(c)
@@ -340,20 +362,23 @@ export default class Props {
   _settle(p) {
     const b = p.body
     b.asleep = true; b.still = 0
+    if (p.loose) { if (b.root > 0) uproot(b) } else plant(b, p.root || p.K.root)
+    p.up = b.R[4] > 0.8
     b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0
     b.turn()
-    if (b.tri) { this.tris.push(b.tri); b.tri = null; b.cx0 = 1; b.cx1 = 0 }
+    this.game.physics.release(b)
     p.cell = key(b.x, b.z)
     let l = this.grid.get(p.cell)
     if (!l) this.grid.set(p.cell, l = [])
     l.push(p)
-    if (p.K.solid !== false && !p.item && !p.mesh) {
+    if (p.K.solid !== false && !p.item && (!p.mesh || p.fix)) {
       const k = Math.floor(b.x / AREA) * 4096 + Math.floor(b.z / AREA)
       let a = this.areas.get(k)
       if (!a) this.areas.set(k, a = { list: new Set(), col: null })
       a.list.add(p); p.area = a
       this.stale.add(a)
     }
+    if (p.fix) this.fixtures.shape(p)
     if (p.mesh) this._pose(p); else this.stock.write(p)
   }
   _unrest(p) {
@@ -385,9 +410,11 @@ export default class Props {
     const b = p.body
     if (p.gone || p.held) return null
     if (!b.asleep) { b.still = 0; b.awakeT = Math.min(b.awakeT, 2); return null }
+    if (b.root > 0) { if (!force) return null; p.loose = true; uproot(b); if (p.fix) this.fixtures.broke(p) }
     if (p.K.glass) { this.smash(p, 0, 0, 0); return null }
     const S = this.game.streetlife
     this._unrest(p)
+    if (p.fix) this.fixtures.lift(p)
     if (p.item) {
       const it = p.item
       p.item = null
@@ -398,7 +425,6 @@ export default class Props {
       this.stock.show(p)
     }
     if (p.K.id === 'hydrant' && p.home && !p.wet) { p.wet = true; this.water.add(p.home.x, p.home.y - 0.35, p.home.z) }
-    b.tri = this.tris.pop() || new Float32Array(MAX_TRI * 12)
     b.cx0 = 1; b.cx1 = 0
     this.solver.add(b)
     p.mine = !this.game.isHost
@@ -411,7 +437,7 @@ export default class Props {
     const near = this._list || (this._list = [])
     near.length = 0
     this._near(b, near)
-    for (const o of near.slice()) if (o.asleep && !o.prop.K.fix && o.y - o.ay > b.y - 0.1 && o.y - o.ay < b.y + b.ay + 0.12 && Math.abs(o.x - b.x) < o.ax + b.ax && Math.abs(o.z - b.z) < o.az + b.az) this.wake(o.prop)
+    for (const o of near.slice()) if (o.asleep && !(o.root > 0) && o.y - o.ay > b.y - 0.1 && o.y - o.ay < b.y + b.ay + 0.12 && Math.abs(o.x - b.x) < o.ax + b.ax && Math.abs(o.z - b.z) < o.az + b.az) this.wake(o.prop)
   }
 
   _fallApart(p, it) {
@@ -435,7 +461,7 @@ export default class Props {
   // ---- questions --------------------------------------------------------------------------------------------------------
   _near(b, out) {
     const x0 = Math.floor((b.x - b.ax - 1.2) / CELL), x1 = Math.floor((b.x + b.ax + 1.2) / CELL), z0 = Math.floor((b.z - b.az - 1.2) / CELL), z1 = Math.floor((b.z + b.az + 1.2) / CELL)
-    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const l = this.grid.get((i + 4096) * 16384 + j + 4096); if (l) for (const p of l) if (!(p.K.struct && p.item)) out.push(p.body) }
+    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const l = this.grid.get((i + 4096) * 16384 + j + 4096); if (l) for (const p of l) if (b.car || !(p.K.struct && p.item)) out.push(p.body) }
   }
   // everything within r of a point, asleep or awake; the list is reused
   _within(x, y, z, r) {
@@ -448,48 +474,10 @@ export default class Props {
     return out.slice()
   }
 
-  // triangles of the city round a body
-  _fetch(b, x0, y0, z0, x1, y1, z1) {
-    _box.min.set(x0, y0, z0); _box.max.set(x1, y1, z1)
-    const T = b.tri || (b.tri = this.tris.pop() || new Float32Array(MAX_TRI * 12))
-    let n = 0
-    const cb = { intersectsBounds: (q) => q.intersectsBox(_box), intersectsTriangle: (t) => {
-      if (n >= MAX_TRI) return true
-      const p = t.a, q = t.b, r = t.c, o = n * 12
-      const ux = q.x - p.x, uy = q.y - p.y, uz = q.z - p.z, vx = r.x - p.x, vy = r.y - p.y, vz = r.z - p.z
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz)
-      if (l < 1e-8 || Math.max(p.y, q.y, r.y) < y0 || Math.min(p.y, q.y, r.y) > y1 || Math.max(p.x, q.x, r.x) < x0 || Math.min(p.x, q.x, r.x) > x1 || Math.max(p.z, q.z, r.z) < z0 || Math.min(p.z, q.z, r.z) > z1) return false
-      T[o] = p.x; T[o + 1] = p.y; T[o + 2] = p.z; T[o + 3] = q.x; T[o + 4] = q.y; T[o + 5] = q.z; T[o + 6] = r.x; T[o + 7] = r.y; T[o + 8] = r.z; T[o + 9] = nx / l; T[o + 10] = ny / l; T[o + 11] = nz / l
-      n++
-      return false
-    } }
-    this.game.world.forEachCollider(_box, (c) => { if (!c.props) c.bvh.shapecast(cb) })
-    b.nt = n
-  }
-
   // ==== contacts with cars and people ================================================================================
   _gather(dt) {
-    const g = this.game, cars = this.cars, awake = this.solver.awake
-    cars.length = 0; this.people.length = 0
-    const eye = g.player.pos
-    let n = 0
-    for (const v of g.vehicles.list) {
-      const sp = Math.hypot(v.vel.x, v.vel.z)
-      let by = sp > 0.8 && this._byPlayer(v.pos, 95)
-      if (!by && awake.length) for (const b of awake) if ((b.x - v.pos.x) ** 2 + (b.z - v.pos.z) ** 2 < 49) { by = true; break }
-      if (!by) continue
-      const c = this.carPool[n] || (this.carPool[n] = new Body({ mass: 1000 }))
-      n++
-      c.fixed = true; c.asleep = false; c.car = v
-      c.x = v.pos.x; c.y = v.pos.y; c.z = v.pos.z; c.qx = v.quat.x; c.qy = v.quat.y; c.qz = v.quat.z; c.qw = v.quat.w
-      c.vx = v.vel.x; c.vy = 0; c.vz = v.vel.z; c.wx = c.wz = 0; c.wy = v.rail ? 0 : v.yawRate || 0
-      c.im = g.vehicles.isMine(v) && !v.rail ? 1 / v.def.mass : 0; c.mass = v.def.mass
-      c.hx = v.def.width / 2; c.hy = v.def.height; c.hz = v.halfLen
-      c.turn()
-      c.speed = sp
-      cars.push(c)
-      if (sp > 0.8) this._ahead(c, v, dt)
-    }
+    const g = this.game, awake = this.solver.awake, eye = g.player.pos
+    this.people.length = 0
     const all = g.targets()
     this.tick = (this.tick || 0) + 1
     for (let i = 0; i < all.length; i++) {
@@ -503,45 +491,6 @@ export default class Props {
     }
   }
   _byPlayer(p, r) { for (const q of this.game.playerList()) if ((q.pos.x - p.x) ** 2 + (q.pos.z - p.z) ** 2 < r * r) return true; return false }
-
-  // free what a moving car is about to touch, before the car runs into it as if it were a wall
-  _ahead(c, v, dt) {
-    const R0 = c.R, reach = 0.15 + c.speed * dt * 2.2, fwd = c.vx * R0[2] + c.vz * R0[8], side = c.vx * R0[0] + c.vz * R0[6]
-    const r = c.hz + reach
-    const x0 = Math.floor((c.x - r) / CELL), x1 = Math.floor((c.x + r) / CELL), z0 = Math.floor((c.z - r) / CELL), z1 = Math.floor((c.z + r) / CELL)
-    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
-      const l = this.grid.get((i + 4096) * 16384 + j + 4096)
-      if (l) for (const p of l.slice()) {
-        const b = p.body, dx = b.x - c.x, dz = b.z - c.z
-        if (b.y + b.ay < c.y + 0.16 || b.y - b.ay > c.y + c.hy) continue
-        const lx = dx * R0[0] + dz * R0[6], lz = dx * R0[2] + dz * R0[8]
-        const ex = Math.abs(R0[0] * b.R[0] + R0[6] * b.R[6]) * b.hx + Math.abs(R0[0] * b.R[1] + R0[6] * b.R[7]) * b.hy + Math.abs(R0[0] * b.R[2] + R0[6] * b.R[8]) * b.hz
-        const ez = Math.abs(R0[2] * b.R[0] + R0[8] * b.R[6]) * b.hx + Math.abs(R0[2] * b.R[1] + R0[8] * b.R[7]) * b.hy + Math.abs(R0[2] * b.R[2] + R0[8] * b.R[8]) * b.hz
-        const px = Math.abs(lx) - ex - c.hx, pz = Math.abs(lz) - ez - c.hz
-        if (px > (lx * side > 0 ? reach : 0.06) || pz > (lz * fwd > 0 ? reach : 0.06)) continue
-        // only what lies in the way, or is already being touched
-        if (px > 0 && lx * side <= 0 || pz > 0 && lz * fwd <= 0) continue
-        const dv = c.speed * c.mass / (c.mass + b.mass)
-        this._blame(p, v.driver)
-        if (p.K.glass) { if (dv > 1.5) this.smash(p, c.vx * 0.6, 1, c.vz * 0.6); continue }
-        if (p.K.fix && dv < p.K.fix) continue
-        // tearing something out of the ground costs speed
-        if (p.K.fix && c.im) { const k = 1 - Math.min(0.5, p.K.fix * b.mass / c.mass / c.speed * 1.4); v.vel.x *= k; v.vel.z *= k; c.vx *= k; c.vz *= k }
-        if (p.K.fix && b.mass > 10) this._crash(c, v, b, Math.min(12, 2 + b.mass * dv / 180))
-        if (p.tough && dv > p.tough && p.kind !== 'fuel' && (p.K.bits || p.K.mat === 'wood')) { this._slow(c, v, b.mass * 0.5, dv); this.smash(p, c.vx * 0.55, 2.2, c.vz * 0.55); continue }
-        this.wake(p)
-      }
-    }
-  }
-  _slow(c, v, m, dv) { if (c.im) { const k = 1 - m / (c.mass + m); v.vel.x *= k; v.vel.z *= k; c.vx *= k; c.vz *= k } }
-  _crash(c, v, b, impact) {
-    const g = this.game
-    if (!g.vehicles.isMine(v) || g.time - (v._propT || -9) < 0.35) return
-    v._propT = g.time
-    const n = new THREE.Vector3(c.x - b.x, 0, c.z - b.z).normalize()
-    if (impact > 3) v.damage(impact * 5, v.driver)
-    g.onVehicleImpact(v, new THREE.Vector3(b.x, c.y + 0.5, b.z), n, impact)
-  }
 
   // feet and hips against resting things: light ones give way
   _stepInto(t, sp) {
@@ -564,7 +513,6 @@ export default class Props {
 
   // contacts for one awake body that the solver cannot find by itself
   _extra(b, s) {
-    for (const c of this.cars) carHit(b, c, s)
     for (const t of this.people) {
       if (b.prop.skip === t && this.game.time < b.prop.skipT) continue
       const dx = b.x - t.pos.x, dz = b.z - t.pos.z
@@ -590,6 +538,8 @@ export default class Props {
     const rel = (b.vx - t.vel.x) * nx + (b.vy - t.vel.y) * ny + (b.vz - t.vel.z) * nz, own = Math.hypot(b.vx, b.vy, b.vz), sp = Math.hypot(t.vel.x, t.vel.z)
     const flying = own > 3 && own > sp + 1
     const c = s.contact(b, null, bx, by, bz, nx, ny, nz, r - bd, 0.25, 0.1, t.vel.x, 0, t.vel.z, flying ? Infinity : 420 * s.h)
+    c.who = t.bulk ||= Object.assign(new Body({ shape: CYL, h: [0.25, 0.88, 0.25], mass: 78, mat: 'flesh' }), { actor: t })
+    c.matB = 'flesh'
     if (rel < -3.2 && flying) this._bonk(b.prop, t, -rel, c)
     // too heavy or wedged: it is the person who gives way
     if (!drag && !flying && r - bd > 0.03 && Math.abs(ny) < 0.8) {
@@ -605,7 +555,6 @@ export default class Props {
     const blow = Math.sqrt(m) * speed
     if (blow < 5) return
     p.hurtT = now + 0.5
-    g.audio?.play('thud', { pos: t.pos, volume: clamp(blow / 40, 0.2, 1) })
     if (!g.isHost) return
     const by = p.by && now - p.byT < 5 ? p.by : null
     const dir = new THREE.Vector3(-c.nx, 0, -c.nz).normalize()
@@ -618,42 +567,88 @@ export default class Props {
   _blame(p, who) { if (who) { p.by = who; p.byT = this.game.time } }
 
   // ==== what a blow does ================================================================================================
-  // called by the solver for every contact that closes faster than 0.6 m/s
-  _struck(a, b, speed, c) {
-    const now = this.game.time
-    if (a.awakeT < 0.05 && !b) { /* freshly woken things settle silently */ if (speed < 1.5) return }
-    const p = a.prop, q = b?.prop
-    if (b?.car) { const v = b.car; this._blame(p, v.driver); if (a.mass > 24 && speed > 4) this._crash(b, v, a, clamp(speed * a.mass / 260, 1.5, 11)) }
-    if (q && p) { if (p.by && now - p.byT < 6 && !(now - q.byT < 1)) { q.by = p.by; q.byT = p.byT } else if (q.by && now - q.byT < 6) { p.by = q.by; p.byT = q.byT } }
-    for (const [x, o] of [[p, b], [q, a]]) {
-      if (!x || x.gone) continue
-      const m = o ? o.mass : 1e6, dv = speed * m / (m + x.body.mass), at = o === a ? a : null
-      if (speed > 1 && now > x.soundT) this._sound(x, speed, c)
-      if (x.K.glass) {
-        const by = at ? a : b
-        if (x.cracked) return true
-        if (!by || speed * Math.min(1, by.mass / 2) < x.K.tough) continue
-        x.cracked = true
-        ;(this.broken ||= []).push([x, by.vx * 0.55, by.vy * 0.4, by.vz * 0.55])
-        by.vx *= 0.82; by.vz *= 0.82
-        return true
-      }
-      if (x.kind === 'fuel') { if (dv > x.K.tough) this._fuse(x, 0.05, x.by); continue }
-      if (x.tough && dv > x.tough) (this.broken ||= []).push([x, x.body.vx * 0.5, 1, x.body.vz * 0.5])
+  // what gave way in the last step (props/strength.js); done once the step is over
+  _gave(b, what, J, c) {
+    if (what === 'wake' && !b.prop.gone) { this.wake(b.prop); return }
+    const s = c.a === b ? 1 : -1, o = c.a === b ? c.b : c.a
+    this.gave.push({ b, what, J, x: c.nx * s, z: c.nz * s, px: c.px, py: c.py, pz: c.pz, v: -c.v0, o: o || null, vx: o ? o.vx : 0, vy: o ? o.vy : 0, vz: o ? o.vz : 0 })
+  }
+  _give() {
+    if (!this.gave.length) return
+    for (const { b, what, J, x, z, v, o, vx, vy, vz } of this.gave.splice(0)) {
+      const p = b.prop
+      if (p.gone || p.held) continue
+      if (o?.car) this._blame(p, o.car.driver); else if (o?.prop?.by && this.game.time - o.prop.byT < 6) { p.by = o.prop.by; p.byT = o.prop.byT }
+      if (what === 'bend') this._bend(p, J, x, z)
+      else if (what === 'loose') { this._loosen(p, J, x, z, o); this.wake(p) } else if (p.kind === 'fuel') this._fuse(p, 0.05, p.by)
+      else if (this.game.isHost || p.local) this.smash(p, o ? vx * 0.55 : b.vx * 0.4, Math.max(0.5, vy * 0.4), o ? vz * 0.55 : b.vz * 0.4, false, { J, v, o })
+      else if (p.K.glass) this.smash(p, vx * 0.55, 0.5, vz * 0.55, false, { J, v, o })
     }
   }
 
-  _sound(p, speed, c) {
-    const M = MATS[p.K.mat], m = p.body.mass, loud = clamp((speed - 0.7) * Math.pow(m, 0.22) / 11, 0, 1) * (M.soft || 1), g = this.game
-    p.soundT = g.time + 0.13
-    if (loud < 0.04 || this.sounds > 3 || !this._byPlayer(p.body, 60)) return
-    this.sounds++
-    g.audio?.play(M.sound[0], { ...M.sound[1], pos: _a.set(c.px, c.py, c.pz).clone(), volume: loud, pitch: clamp(1.35 - Math.log10(m + 1) * 0.28, 0.75, 1.4) })
-    if (speed > 3.5 && m > 1) g.fx.burst(_v.set(c.px, c.py, c.pz), Math.min(5, 1 + Math.round(speed * 0.5)), 1.2, 0.5, 0.12, M.dust, { gravity: 3, alpha: 0.5, grow: 0.3 })
-    if (p.K.mat === 'heavy' && speed > 5) g.fx.spark(_v, _d.set(c.nx, c.ny, c.nz))
-    if (g.isHost && loud > 0.12) {
-      g.events.emit('noise', { x: c.px, z: c.pz, by: p.by && g.time - p.byT < 8 ? p.by : null, loudness: loud, kind: 'object' })
-      g.npcs.heard?.(c.px, c.pz, 10 + loud * 26)
+  // torn off its foot by a blow along (x, z)
+  _loosen(p, J, x, z, other = null) {
+    const b = p.body
+    if (!(b.root > 0)) return
+    const foot = { x: b.x - b.R[1] * b.hy, y: b.y - b.R[4] * b.hy, z: b.z - b.R[7] * b.hy }
+    p.loose = true
+    uproot(b)
+    contacts.emit({ kind: 'break', a: b, b: other?.car || other?.prop ? other : null, matB: other?.mat || 'concrete', pos: foot, normal: { x, y: 0, z }, speed: J / b.mass, impulse: J, energy: Math.min(4000, J * J / b.mass * 0.05) })
+    if (b.mat === 'metal') this.game.fx?.spark(_v.set(foot.x, foot.y + 0.1, foot.z), _d.set(x, 0.5, z).normalize())
+    if (p.fix) this.fixtures.broke(p)
+  }
+
+  // it held, but it will never stand straight again: leans away about its foot
+  _bend(p, J, x, z) {
+    const b = p.body, slim = b.hy > 2.4 * Math.max(b.hx, b.hz) || p.kind.startsWith('fix_')
+    if (!slim || p.item || p.fix?.tree || !this.game.isHost && !p.mine && this.game.net) return
+    const l = Math.hypot(x, z) || 1, was = Math.acos(clamp(b.R[4], -1, 1)), a = Math.min(leanOf(J, b.root), 0.75 - was)
+    p.root = b.root * 0.8
+    if (a < 0.02) return
+    if (p.fix) this.fixtures.lift(p)
+    const root = p.root, fx = b.x - b.R[1] * b.hy, fy = b.y - b.R[4] * b.hy, fz = b.z - b.R[7] * b.hy
+    this._unrest(p)
+    // turn about the level axis across the blow
+    const s = Math.sin(a / 2), ax = z / l * s, az = -x / l * s, w = Math.cos(a / 2), { qx, qy, qz, qw } = b
+    b.qx = w * qx + ax * qw - az * qy; b.qy = w * qy + az * qx - ax * qz; b.qz = w * qz + ax * qy + az * qw; b.qw = w * qw - ax * qx - az * qz
+    b.turn()
+    b.x = fx + b.R[1] * b.hy; b.y = fy + b.R[4] * b.hy; b.z = fz + b.R[7] * b.hy
+    b.turn(); b.keep()
+    contacts.emit({ kind: 'crumple', a: b, matB: 'sheet', pos: { x: fx, y: fy + 0.4, z: fz }, speed: J / b.mass, impulse: J, energy: Math.min(1500, J * 0.4) })
+    this._settle(p); b.root = root
+    this._rested(p)
+  }
+
+  // sheet metal keeps the dent
+  _dented(p, v) {
+    if (p.dent > 1 || p.item || p.fix || p.local || p.slot < 0 || v < (p.dent ? 9 : 5.5)) return
+    const was = p.look
+    p.dent = v > 12 ? 2 : p.dent + 1
+    this.stock.relook(p, was)
+    const b = p.body
+    contacts.emit({ kind: 'crumple', a: b, pos: b, speed: v, impulse: v * b.mass, energy: v * v * b.mass * 0.2 })
+  }
+
+  // what others in the city make of a blow: they hear it and look; dust and sparks fly. The sound itself is audio/impacts.js
+  _heard(e) {
+    for (const [b, o, dv] of [[e.a, e.b, e.dvA], [e.b, e.a, e.dvB]]) {
+      const p = b?.prop
+      if (!p || p.gone || !p.kind || e.remote) continue
+      const g = this.game, now = g.time, m = b.mass, q = o?.prop
+      if (o?.car) this._blame(p, o.car.driver)
+      else if (q) { if (q.by && now - q.byT < 6 && !(now - p.byT < 1)) { p.by = q.by; p.byT = q.byT } }
+      if (b.mat === 'sheet' && dv > 5.5) this._dented(p, dv)
+      if (now < p.soundT || e.speed < 1) continue
+      p.soundT = now + 0.13
+      const M = MATERIALS[b.mat] || MATERIALS.wood, loud = clamp((e.speed - 0.7) * Math.pow(m, 0.22) / 11, 0, 1) * (1 - 0.6 * M.soft)
+      if (loud < 0.04 || !this._byPlayer(b, 60)) continue
+      _v.set(e.pos.x, e.pos.y, e.pos.z)
+      if (e.speed > 3.5 && m > 1 && M.dust) g.fx.burst(_v, Math.min(5, 1 + Math.round(e.speed * 0.5)), 1.2, 0.5, 0.12, M.dust, { gravity: 3, alpha: 0.5, grow: 0.3 })
+      if (!M.dust && b.mat !== 'flesh' && e.speed > 5) g.fx.spark(_v, _d.set(e.normal.x, e.normal.y, e.normal.z))
+      if (g.isHost && loud > 0.12) {
+        g.events.emit('noise', { x: e.pos.x, z: e.pos.z, by: p.by && now - p.byT < 8 ? p.by : null, loudness: loud, kind: 'object' })
+        g.npcs.heard?.(e.pos.x, e.pos.z, 10 + loud * 26)
+      }
     }
   }
 
@@ -662,9 +657,8 @@ export default class Props {
     if (!p || p.gone) return
     const dv = c.jn * p.body.im, by = c.a.prop
     if (by?.by && this.game.time - by.byT < 6) { p.by = by.by; p.byT = by.byT }
-    if (p.K.fix && (p.item || !p.loose) && dv < p.K.fix) return
+    if (p.body.root > 0 || dv < 0.02) return
     this.wake(p)
-    p.loose = true
   }
 
   _shot({ by, from, to, weapon }) {
@@ -685,35 +679,34 @@ export default class Props {
     if (p.K.glass || p.kind === 'bottle') return this.smash(p, dx * 3, 0.5, dz * 3)
     if (p.K.hp) { p.hp -= 12 * power; if (p.hp <= 0) this._fuse(p, 0.02, by) }
     if (p.kind === 'hydrant' || p.K.struct) return
-    if (p.K.tough && p.K.mat === 'wood' && p.body.mass < 20) { p.wear = (p.wear || 0) + power; if (p.wear > 4) return this.smash(p, dx * 3, 1, dz * 3); this.debris.splinter(at.x, at.y, at.z, 0.03, 0.03, 0.03, 3, 0.12, -dx * 2, 1, -dz * 2, WOODS, 1.5) }
-    if (p.K.fix && p.body.asleep) return
+    if (p.K.ns && p.K.mat === 'wood' && p.body.mass < 20) { p.wear = (p.wear || 0) + power; if (p.wear > 4) return this.smash(p, dx * 3, 1, dz * 3); this.debris.splinter(at.x, at.y, at.z, 0.03, 0.03, 0.03, 3, 0.12, -dx * 2, 1, -dz * 2, WOODS, 1.5) }
+    if (p.body.root > 0) return
     this.wake(p)
     if (p.body.asleep || p.gone) return
     p.body.push(at.x, at.y, at.z, dx * 9 * power, dy * 9 * power + 2 * power, dz * 9 * power)
   }
 
   // break: into shards, planks, litter or fire
-  smash(p, vx = 0, vy = 0, vz = 0, told = false) {
+  smash(p, vx = 0, vy = 0, vz = 0, told = false, how = null) {
     if (p.gone) return
     const g = this.game, b = p.body, K = p.K
     if (!told) this._tell({ k: 'b', id: p.id, v: [vx, vy, vz].map(r2) })
     if (p.kind === 'fuel') { this._fuse(p, 0.02, p.by); return }
-    const pos = new THREE.Vector3(b.x, b.y, b.z), seen = this._byPlayer(b, 80)
+    const pos = new THREE.Vector3(b.x, b.y, b.z), seen = this._byPlayer(b, 80), J = how?.J || b.ns || b.mass * 6, M = MATERIALS[K.mat] || MATERIALS.wood
+    if (p.fix) this.fixtures.lift(p)
+    contacts.emit({ kind: K.mat === 'glass' ? 'shatter' : 'break', a: b, b: how?.o?.prop || how?.o?.car ? how.o : null, matB: how?.o?.mat || 'concrete', pos, speed: how?.v || J / b.mass, impulse: J, energy: Math.min(3000, 0.5 * J * (how?.v || 4)), remote: told })
     const item = p.item
     if (item) { p.item = null; g.streetlife.take(item); for (const q of [...this.byId.values()]) if (q.kind === 'pane' && q.home?.of === item) this.smash(q, vx, vy, vz, true) }
     if (K.parts) { this._unrest(p); this._fallApart(p, item); return }
     if (seen) {
-      if (K.glass) {
-        const n = b.R
-        this.debris.sheet(b.x, b.y, b.z, b.hx * 2, b.hy * 2, n[2], n[8], vx, vy, vz)
-        g.audio?.play('glass', { size: b.hx * b.hy > 0.2 ? 'large' : 'small', pos, volume: 1 })
-      } else if (K.mat === 'glass') { this.debris.crumbs(b.x, b.y, b.z, 12, 0.045, vx, vy, vz, 0x6fbf7c); g.audio?.play('glass', { size: 'small', pos, volume: 0.8 }) } else if (K.mat === 'wood') {
-        const v = b.hx * b.hy * b.hz * 8
-        this.debris.splinter(b.x, b.y, b.z, b.ax, b.ay, b.az, K.bits || 6 + Math.min(12, Math.round(v * 34)), Math.min(1.1, Math.max(b.hx, b.hy, b.hz) * 1.5), vx, vy, vz, K.from || K.bits ? [0xf7f5ef, 0x9a6a3e, 0xcfcabb] : WOODS)
-        g.audio?.play('wood', { pos, volume: 1 })
+      const D = this.debris, v = b.hx * b.hy * b.hz * 8, long = Math.max(b.hx, b.hy, b.hz) * 2
+      if (K.glass) { const n = b.R; D.sheet(b.x, b.y, b.z, b.hx * 2, b.hy * 2, n[2], n[8], vx, vy, vz) } else if (M.breaks === 'shatter') D.crumbs(b.x, b.y, b.z, 12, 0.045, vx, vy, vz, 0x6fbf7c)
+      else if (M.breaks === 'splinter') {
+        D.along(b, K.bits || 6 + Math.min(12, Math.round(v * 34)), Math.min(1.1, long * 0.75), vx, vy, vz, K.from || K.bits ? [0xf7f5ef, 0x9a6a3e, 0xcfcabb] : WOODS)
         g.fx.burst(pos, 6, 1.8, 0.8, 0.35, 0xb9a27c, { alpha: 0.4, grow: 0.8, gravity: 1 })
-        if (p.kind === 'fruit') this.debris.splinter(b.x, b.y, b.z, 0.2, 0.1, 0.2, 10, 0.07, vx, vy + 1, vz, [p.tint], 3)
-      } else if (K.mat === 'cloth') { this.debris.splinter(b.x, b.y, b.z, 0.2, 0.2, 0.2, 9, 0.16, vx, vy, vz, [0xe8e4da, 0xc79a63, 0x2d3038, 0xe23b2e], 2.4); g.audio?.play('thud', { pos, volume: 0.6 }) } else g.audio?.play('thud', { pos, volume: 0.5 })
+        if (p.kind === 'fruit') D.splinter(b.x, b.y, b.z, 0.2, 0.1, 0.2, 10, 0.07, vx, vy + 1, vz, [p.tint], 3)
+      } else if (M.breaks === 'chunk') { D.chunks(b, 7 + Math.min(12, Math.round(v * 20)), Math.min(0.3, long * 0.16), vx, vy, vz, [0xb9b4aa, 0x9d988e, 0xc9c5bc]); g.fx.burst(pos, 12, 2.2, 1.1, 0.5, M.dust, { alpha: 0.5, grow: 1.2, gravity: 0.6 }) } else if (M.breaks === 'crack') D.chunks(b, 6, long * 0.12, vx, vy, vz, [p.tint, 0xdadada], 0.25)
+      else if (M.breaks === 'tear') D.splinter(b.x, b.y, b.z, 0.2, 0.2, 0.2, 9, 0.16, vx, vy, vz, [0xe8e4da, 0xc79a63, 0x2d3038, 0xe23b2e], 2.4)
     }
     const was = { by: p.by, tint: p.tint }
     this.remove(p)
@@ -779,23 +772,19 @@ export default class Props {
     this._burn()
     this._gather(dt)
     this.hands.drive(dt)
+    this.fixtures.update()
+    this.alpha = g.physics.clock.alpha
     if (S.awake.length) {
-      const n = dt > 0.022 ? 2 : 1, h = Math.min(0.02, dt / n)
-      this.shoveX = this.shoveZ = 0
-      for (let i = 0; i < n; i++) {
-        this.stepping = true
-        S.step(h)
-        this.stepping = false
-        if (this.broken) { for (const [p, x, y, z] of this.broken) this.smash(p, x, y, z); this.broken = null }
-      }
       for (const f of this.after.splice(0)) f()
-      for (const c of this.cars) if (c.im && (Math.abs(c.vx - c.car.vel.x) > 0.01 || Math.abs(c.vz - c.car.vel.z) > 0.01)) { const v = c.car; v.vel.x = c.vx; v.vel.z = c.vz; v.active = true }
       const l = Math.hypot(this.shoveX, this.shoveZ)
       if (l > 1e-3 && !g.player.vehicle) { const k = Math.min(1, 0.09 / l), p = g.local.body.pos; p.x += this.shoveX * k; p.z += this.shoveZ * k }
       this._follow(dt)
       for (let i = S.awake.length - 1; i >= 0; i--) {
         const b = S.awake[i], p = b.prop
-        if (b.still > 0.35 && !p.towed && !p.net) { S.drop(b); this._settle(p); this._rested(p) } else if (p.mesh) this._pose(p); else this.stock.write(p)
+        if (!p) continue
+        // something tall has gone over
+        if (p.up && b.R[4] < 0.5) { p.up = false; if (b.hy > 0.3 && b.mass > 2) contacts.emit({ kind: 'topple', a: b, pos: b, speed: Math.hypot(b.wx, b.wy, b.wz) * b.hy, impulse: b.mass, energy: b.mass * 9.81 * b.hy * 0.3 }) } else if (b.R[4] > 0.9) p.up = true
+        if (b.still > 0.35 && !p.towed && !p.net) { S.drop(b); this._settle(p); this._rested(p) } else if (p.mesh) this._pose(p); else this.stock.write(p, this.alpha)
       }
       this._limit()
       if (g.isHost && this.tick % 6 === 0) { const crowd = g.systems.get('peds'); if (crowd?.flyer) for (const b of S.awake) if (b.mass > 0.4 && b.vx * b.vx + b.vz * b.vz > 25) crowd.flyer(b, b.prop.by) }
@@ -812,8 +801,20 @@ export default class Props {
     this.ms += (performance.now() - t0 - this.ms) * 0.05
   }
 
+  // one step of the shared solver (`run`) with everything that belongs to the things: wind before it, what gave way after it
+  step(h, run) {
+    const S = this.solver, w = this.game.weather?.wind
+    this.stepping = true
+    if (w && w.x * w.x + w.z * w.z > 9) for (const b of S.awake) if (b.prop && b.mass < 6) blow(b, w, h)
+    run(h)
+    this.strength.tell(this._tell1 ||= (b, what, J, c) => this._gave(b, what, J, c))
+    this.stepping = false
+    this._give()
+  }
+
   _pose(p) {
-    const b = p.body, m = p.mesh
+    const b = p.body.show(this.alpha, _show), m = p.mesh
+    if (p.fix || p.panel) { m.quaternion.set(b.qx, b.qy, b.qz, b.qw); m.position.set(b.x, b.y, b.z); return }
     m.quaternion.set(b.qx, b.qy, b.qz, b.qw)
     m.position.copy(p.mid).applyQuaternion(m.quaternion).negate()
     m.position.x += b.x; m.position.y += b.y; m.position.z += b.z
@@ -821,7 +822,7 @@ export default class Props {
 
   // water under a thing lifts it, and pushes people off
   _spout(f, k, dt) {
-    for (const p of this._within(f.x, f.y + 1.5, f.z, 0.8)) { const b = p.body; if (p.kind === 'hydrant' || b.mass > 20 || p.item || p.K.fix) continue; if (b.asleep) this.wake(p); b.vy += (34 * k * Math.min(1, 7 / (b.mass + 2)) + 6) * dt; b.vx += (R() - 0.5) * 20 * dt; b.vz += (R() - 0.5) * 20 * dt; b.still = 0 }
+    for (const p of this._within(f.x, f.y + 1.5, f.z, 0.8)) { const b = p.body; if (p.kind === 'hydrant' || b.mass > 20 || p.item || b.root > 0) continue; if (b.asleep) this.wake(p); b.vy += (34 * k * Math.min(1, 7 / (b.mass + 2)) + 6) * dt; b.vx += (R() - 0.5) * 20 * dt; b.vz += (R() - 0.5) * 20 * dt; b.still = 0 }
   }
 
   // never more bodies than the machine can take: the slowest and furthest are put to rest first
@@ -840,16 +841,36 @@ export default class Props {
     for (const p of [...this.byId.values()]) {
       const b = p.body
       if (b.y < -14) { this.remove(p); continue }
-      if (p.mesh && now > p.until) { this.remove(p, true); continue }
+      // what came off cars lies about until nobody looks, or somebody has looked long enough
+      if (p.local && now > p.until && (now > p.until + 50 || !this._seen(b))) { this.remove(p, true); continue }
       if (p.home && (p.chunk || p.home.part) || p.held || p.towed) continue
       // spawned things and planks do not pile up for ever
       if (b.asleep && g.isHost && !p.keep) { if (!this._byPlayer(b, 150) || now - (p.lay ??= now) > (p.K.small || p.kind === 'flat' ? 90 : 240) && !this._byPlayer(b, 25)) this.remove(p) } else p.lay = undefined
     }
     if (g.isHost) this.tidy.recover()
+    this._gust()
+  }
+  _seen(b) { const cam = this.game.camera, dx = b.x - cam.position.x, dz = b.z - cam.position.z, e = cam.matrixWorld.elements; return dx * dx + dz * dz < 4900 && -(dx * e[8] + dz * e[10]) > 0 }
+
+  // a strong wind sets off what weighs next to nothing: cartons, flattened boxes, cans
+  _gust() {
+    const w = this.game.weather?.wind, S = this.solver
+    if (!w || !this.game.isHost || S.awake.length > (AWAKE_MAX[this.game.quality.name] || 40) * 0.5) return
+    const v2 = w.x * w.x + w.z * w.z
+    if (v2 < 30) return
+    let n = 0
+    for (const p of this.byId.values()) {
+      const b = p.body
+      if (!b.asleep || b.mass > 3 || b.root > 0 || p.held || p.item || p.keep || !this._byPlayer(b, 45)) continue
+      if (0.62 * 4 * b.ay * Math.max(b.ax, b.az) * v2 < b.friction * 0.75 * b.mass * 9.81 || R() < 0.6) continue
+      this.wake(p)
+      if (++n > 3) break
+    }
   }
 
   // back to the way the day began
   reset(id, told = false) {
+    if (this.fixtures.first?.size && id >= FIRST && id < PARTS) { const yes = this.fixtures.reset(id); if (yes && this.game.isHost && !told) this.game.sysSend('props', { k: 't', id }); return yes }
     for (const e of this.chunks.values()) {
       const it = e.items.get(id), def = e.defs.get(id)
       if (!it && !def) continue
@@ -870,7 +891,7 @@ export default class Props {
   }
 
   // ==== network ==============================================================================================================
-  _pack(p) { const b = p.body; return [p.id, NAMES.indexOf(p.kind), p.tint, Math.round(b.x * 100), Math.round(b.y * 100), Math.round(b.z * 100), Math.round(b.qx * 1000), Math.round(b.qy * 1000), Math.round(b.qz * 1000), Math.round(b.qw * 1000), Math.round(b.vx * 10), Math.round(b.vy * 10), Math.round(b.vz * 10), b.asleep ? 1 : 0] }
+  _pack(p) { const b = p.body; return [p.id, NAMES.indexOf(p.kind), p.tint, Math.round(b.x * 100), Math.round(b.y * 100), Math.round(b.z * 100), Math.round(b.qx * 1000), Math.round(b.qy * 1000), Math.round(b.qz * 1000), Math.round(b.qw * 1000), Math.round(b.vx * 10), Math.round(b.vy * 10), Math.round(b.vz * 10), b.asleep ? 1 : 0, p.dent | (b.root > 0 ? 4 : 0)] }
   _tell(m) { if (this.game.net) this.game.sysSend('props', m) }
 
   // a prop has come to rest: remember where, and say so
@@ -878,7 +899,7 @@ export default class Props {
     if (p.local) return
     const s = this._pack(p)
     const h = p.home, b = p.body
-    if (h) this.mods.set(p.id, { t: this.game.time, s: s.slice(3, 10), fine: b.R[4] > 0.98 && Math.hypot(b.x - h.x, b.y - h.y, b.z - h.z) < 0.25 })
+    if (h) this.mods.set(p.id, { t: this.game.time, s: kept(s), fine: b.R[4] > 0.98 && Math.hypot(b.x - h.x, b.y - h.y, b.z - h.z) < 0.25 })
     if (!this.game.net) return
     if (this.game.isHost) this._tell({ k: 's', p: [s] }); else if (p.mine && p.id < DYN) this._tell({ k: 'r', s })
   }
@@ -898,11 +919,11 @@ export default class Props {
     let p = this.byId.get(s[0])
     if (!p && s[0] >= PARTS && s[0] < DYN) { const q = this.byId.get(Math.floor((s[0] - PARTS) / 4)); if (q?.item) { this.wake(q); p = this.byId.get(s[0]) } }
     if (!p) {
-      if (s[0] < PARTS) { this.mods.set(s[0], { t: this.game.time, s: s.slice(3, 10) }); return null }
+      if (s[0] < PARTS) { this.mods.set(s[0], { t: this.game.time, s: kept(s) }); return null }
       const kind = NAMES[s[1]]
       if (!kind) return null
       p = this._make(s[0], kind, s[3] / 100, s[4] / 100, s[5] / 100, 0, s[2])
-      this._apply(p, s.slice(3, 10))
+      this._apply(p, kept(s))
       this.stock.show(p)
       p.body.asleep = true; b0(p.body)
       this.wake(p)
@@ -917,7 +938,7 @@ export default class Props {
       const p = m.id !== undefined ? this.byId.get(m.id) : null
       if (m.k === 'b') { if (p && p.kind === 'fuel') this._fuse(p, 0.02, who); else if (p) { this._blame(p, who); this.smash(p, ...m.v) } else if (m.at) this.explode({ x: m.at[0], y: m.at[1], z: m.at[2] }, 0.85, who) } else if (m.k === 'q') { if (p) this._bullet(p, { x: m.p[0], y: m.p[1], z: m.p[2] }, ...m.v, clamp(m.w, 0, 10), who) } else if (m.k === 'r') {
         // a guest far away has seen this one come to rest where nothing is loaded here
-        if (!p) { this.mods.set(m.s[0], { t: g.time, s: m.s.slice(3, 10) }); g.sysSend('props', { k: 's', p: [m.s] }) }
+        if (!p) { this.mods.set(m.s[0], { t: g.time, s: kept(m.s) }); g.sysSend('props', { k: 's', p: [m.s] }) }
       } else this.hands.onNet(who, m, p)
       return
     }
@@ -925,8 +946,10 @@ export default class Props {
       for (const s of m.p) {
         const p = this._take(s, from)
         if (!p || p.held === g.player) continue
-        if (s[13] && p.body.asleep && !p.item) { this._unrest(p); this._apply(p, s.slice(3, 10)); this._settle(p); this.mods.set(p.id, { t: g.time, s: s.slice(3, 10) }); continue }
-        if (p.body.asleep) this.wake(p)
+        const off = p.body.root > 0 && !(s[14] & 4)      // the host tore it off its foot
+        if (off) contacts.emit({ kind: 'break', a: p.body, pos: p.body, speed: 4, impulse: p.body.root, energy: Math.min(4000, p.body.root), remote: true })
+        if (s[13] && p.body.asleep && !p.item) { if (p.fix) this.fixtures.lift(p); if (off && p.fix) this.fixtures.broke(p); this._unrest(p); this._apply(p, kept(s)); this._settle(p); this.mods.set(p.id, { t: g.time, s: kept(s) }); continue }
+        if (p.body.asleep) this.wake(p, off)
         if (p.gone || p.body.asleep) continue
         p.mine = false
         p.net = { s, t: 0, rest: !!s[13] }
@@ -953,7 +976,7 @@ export default class Props {
       b.qx *= l; b.qy *= l; b.qz *= l; b.qw *= l
       b.vx += (s[10] / 10 - b.vx) * k; b.vy += (s[11] / 10 - b.vy) * k; b.vz += (s[12] / 10 - b.vz) * k
       b.still = 0
-      if (n.rest && n.t > 0.35) { this._apply(p, s.slice(3, 10)); p.net = null; b.still = 1 } else if (n.t > 1.5) p.net = null
+      if (n.rest && n.t > 0.35) { this._apply(p, kept(s)); p.net = null; b.still = 1 } else if (n.t > 1.5) p.net = null
     }
   }
 
@@ -962,7 +985,7 @@ export default class Props {
     const gone = [], p = []
     for (const [id, m] of this.mods) if (!m.s && !this.byId.has(id)) gone.push(id)
     for (const q of this.byId.values()) if (!q.local && !q.held && (q.id >= PARTS || this.mods.has(q.id) || !q.body.asleep)) p.push(this._pack(q))
-    for (const [id, m] of this.mods) if (m.s && !this.byId.has(id)) p.push([id, 0, 0, ...m.s, 0, 0, 0, 1])
+    for (const [id, m] of this.mods) if (m.s && !this.byId.has(id)) p.push([id, 0, 0, ...m.s.slice(0, 7), 0, 0, 0, 1, m.s[7] ?? 0])
     return { gone, p, h: this.hands.state() }
   }
   restore(d) {
@@ -982,6 +1005,14 @@ export default class Props {
 }
 
 const r2 = (n) => Math.round(n * 100) / 100
+// of what is sent, the part that is remembered: place, turn, and in what state (dent, 4 = on its foot)
+const kept = (s) => [s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[14] ?? 0]
+// air against a light body: half density, about one for the shape, its broad side
+function blow(b, w, h) {
+  const x = w.x - b.vx, z = w.z - b.vz, v = Math.sqrt(x * x + z * z), k = Math.min(0.2, 0.62 * 4 * b.ay * Math.max(b.ax, b.az) * v * b.im * h)
+  b.vx += x * k; b.vz += z * k
+  if (v > 7) { b.vy += v * k * 0.12; b.wx += z * k * 0.8; b.wz -= x * k * 0.8 }
+}
 const b0 = (b) => { b.turn(); b.cx0 = 1; b.cx1 = 0 }
 
 // how far a point is from the outline of a body, seen from above
@@ -998,29 +1029,4 @@ function hull(out, p) {
   pushBox(out, [b.hx * 2 * k, b.hy * 2, b.hz * 2 * k, 0, 0, 0], 0, 0, 0, 0, 1)
   const Q = b.R
   for (let i = n; i < out.length; i += 3) { const x = out[i], y = out[i + 1], z = out[i + 2]; out[i] = b.x + Q[0] * x + Q[1] * y + Q[2] * z; out[i + 1] = b.y + Q[3] * x + Q[4] * y + Q[5] * z; out[i + 2] = b.z + Q[6] * x + Q[7] * y + Q[8] * z }
-}
-
-// Body against car. A car crosses a chair in one step, so the side it came in by is told from the speeds, not from
-// the depth; what is hit low by the nose goes up over the bonnet.
-function carHit(b, c, s) {
-  const dx = b.x - c.x, dy = b.y - c.y, dz = b.z - c.z, Q = c.R, P = b.R
-  if (dx * dx + dz * dz > (c.hz + b.rad + 0.3) ** 2 || dy < -b.rad || dy > c.hy + b.rad) return
-  const lx = Q[0] * dx + Q[3] * dy + Q[6] * dz, ly = Q[1] * dx + Q[4] * dy + Q[7] * dz, lz = Q[2] * dx + Q[5] * dy + Q[8] * dz
-  const ext = (k) => Math.abs(Q[k] * P[0] + Q[3 + k] * P[3] + Q[6 + k] * P[6]) * b.hx + Math.abs(Q[k] * P[1] + Q[3 + k] * P[4] + Q[6 + k] * P[7]) * b.hy + Math.abs(Q[k] * P[2] + Q[3 + k] * P[5] + Q[6 + k] * P[8]) * b.hz
-  const ex = ext(0), ey = ext(1), ez = ext(2)
-  // the cabin is shorter than the car: bonnet and boot are lower
-  const low = 0.17, high = Math.abs(lz) > c.hz * 0.55 ? c.hy * 0.62 : c.hy, my = (low + high) / 2, hy = (high - low) / 2
-  const ox = c.hx + ex - Math.abs(lx), oy = hy + ey - Math.abs(ly - my), oz = c.hz + ez - Math.abs(lz)
-  if (ox <= 0 || oy <= 0 || oz <= 0) return
-  const vx = b.vx - c.vx, vy = b.vy, vz = b.vz - c.vz
-  const rx = (Q[0] * vx + Q[3] * vy + Q[6] * vz) * Math.sign(lx), ry = (Q[1] * vx + Q[4] * vy + Q[7] * vz) * Math.sign(ly - my), rz = (Q[2] * vx + Q[5] * vy + Q[8] * vz) * Math.sign(lz)
-  const t = (o, r) => (r < -0.3 ? o / -r : 9 + o)
-  const tx = t(ox, rx), ty = ly > my ? t(oy, ry) : 99, tz = t(oz, rz)
-  let nx = 0, ny = 0, nz = 0, pen
-  if (tz <= tx && tz <= ty) { nz = Math.sign(lz) || 1; pen = oz; if (c.speed > 5 && nz * (Q[2] * c.vx + Q[8] * c.vz) > 0) ny = Math.min(0.75, 0.25 + Math.max(0, 0.75 - ly) * 0.5) } else if (tx <= ty) { nx = Math.sign(lx) || 1; pen = ox } else { ny = 1; pen = oy }
-  const l = 1 / Math.hypot(nx, ny, nz)
-  nx *= l; ny *= l; nz *= l
-  const px = Math.max(-c.hx, Math.min(c.hx, lx)) * (nx ? 0 : 1) + (nx ? lx - nx * ex : 0), pz = nz ? lz - Math.sign(nz) * ez : lz, py = ny === 1 ? ly - ey : Math.max(ly - ey * 0.7, Math.min(ly + ey * 0.4, 0.55))
-  const wx = c.x + Q[0] * px + Q[1] * py + Q[2] * pz, wy = c.y + Q[3] * px + Q[4] * py + Q[5] * pz, wz = c.z + Q[6] * px + Q[7] * py + Q[8] * pz
-  s.contact(b, c, wx, wy, wz, Q[0] * nx + Q[1] * ny + Q[2] * nz, Q[3] * nx + Q[4] * ny + Q[5] * nz, Q[6] * nx + Q[7] * ny + Q[8] * nz, Math.min(pen, 0.35), 0.3, 0.12)
 }

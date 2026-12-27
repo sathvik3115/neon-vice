@@ -1,6 +1,7 @@
 // Panels and doors that have come off, for as long as nobody else looks after them: they fly, bounce, slide and vanish.
 import * as THREE from 'three'
 import { disposeCarPart } from '../../vehicles/CarModels.js'
+import { contacts } from '../../physics/contacts.js'
 
 const _q = new THREE.Quaternion(), _hit = {}
 const MAX = 14, LIFE = 22
@@ -8,9 +9,10 @@ const MAX = 14, LIFE = 22
 export class Debris {
   constructor(game) { this.game = game; this.list = [] }
 
-  add(mesh, vel) {
+  // opts: { mass, mat, round, car }: what the solver has to know of it (systems/props.js takes it as a thing)
+  add(mesh, vel, opts = {}) {
     const g = this.game, takers = g.events.map.get('debris')
-    if (takers?.size) { g.events.emit('debris', { mesh, pos: mesh.position, vel, size: mesh.userData.size, dispose: () => disposeCarPart(mesh) }); return }
+    if (takers?.size) { g.events.emit('debris', { mesh, pos: mesh.position, vel, size: mesh.userData.size, dispose: () => disposeCarPart(mesh), ...opts }); return }
     if (this.list.length >= MAX) disposeCarPart(this.list.shift().mesh)
     const s = mesh.userData.size
     this.list.push({ mesh, vel: vel.clone(), axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), spin: 3 + Math.random() * 5, t: 0, half: Math.min(s.x, s.y, s.z) / 2 + 0.03, flat: s.x < Math.min(s.y, s.z) ? 'x' : s.y < s.z ? 'y' : 'z' })
@@ -23,11 +25,11 @@ export class Debris {
       d.t += dt
       if (d.t > LIFE || m.position.y < -4) { disposeCarPart(m); this.list.splice(i, 1); continue }
       if (d.rest) continue
-      v.y -= 14 * dt
+      v.y -= 9.81 * dt
       m.position.addScaledVector(v, dt)
       const gr = g.world.ground(m.position.x, m.position.z, m.position.y + 1, 3, _hit), y = gr ? gr.y : -99
       if (m.position.y < y + d.half + 0.12 && v.y <= 0) {
-        if (v.y < -2.5) { v.y *= -0.32; d.spin *= 0.6; g.audio?.play('metal', { pos: m.position.clone(), weight: 'light', volume: Math.min(1, v.length() / 9) }) } else {
+        if (v.y < -2.5) { contacts.emit({ kind: 'hit', matA: 'sheet', matB: 'asphalt', pos: m.position, speed: -v.y, impulse: -v.y * 12, sizeA: Math.max(m.userData.size.x, m.userData.size.z) }); v.y *= -0.32; d.spin *= 0.6 } else {
           v.y = 0
           m.position.y = y + d.half
           this._lie(d, dt)

@@ -9,7 +9,7 @@ const BODY = ['paint', 'trim', 'glass', 'lights', 'decal']
 const LEVELS = [BODY, ['lod1', 'decal'], ['lod2']]
 const GROUPS = [...new Set(LEVELS.flat())]
 const CH = { hl: 1, hr: 2, tl: 3, tr: 4, ifl: 5, ifr: 6, irl: 7, irr: 8, rvl: 9, rvr: 10, red: 11, blue: 12, sign: 13, brake: 14 }
-const ZONES = ['front', 'rear', 'left', 'right', 'roof']
+const ZONES = ['front', 'rear', 'left', 'right', 'roof', 'fl', 'fr', 'rl', 'rr'] // damage (nv-peds): corners too, shaped in bend.js
 const GLASS = ['windscreen', 'rear', 'left', 'right']
 const WHEEL_ORDER = { 4: ['fl', 'fr', 'rl', 'rr'], 2: ['f', 'r'], 0: [] }
 
@@ -834,6 +834,39 @@ export function detachCarPart(visual, name) {
   return out
 }
 
+// damage (nv-peds): wheels that are off, in the order fl fr rl rr; a motorcycle calls them f and r. Axles named x.. keep theirs.
+// The record lies in rt.damage, so whoever builds the model anew from that has it as well.
+const CORNERS = ['fl', 'fr', 'rl', 'rr'], cornerOf = (hubs, k) => (hubs[k] ? k : k[0])
+function hideWheels(rt) {
+  const off = rt.damage.wheelsOff || [], gone = new Set(CORNERS.filter((k, i) => off[i]).map((k) => cornerOf(rt.hubs, k)))
+  for (const k in rt.hubs) rt.hubs[k].visible = !gone.has(k)
+  rt.lame = gone.size > 0
+}
+// A wheel that has come off, as a thing of its own; the car shows none there until repairCar. The middle level has its wheels
+// in the shell: a car that lacks one stays at the near one there (setCarLod). Far away nobody can tell.
+export function detachCarWheel(visual, k) {
+  const { rt, wheels } = visual.userData, level = rt.want ?? rt.level
+  const off = rt.damage.wheelsOff = [0, 1, 2, 3].map((i) => !!rt.damage.wheelsOff?.[i]), was = rt.hubs[cornerOf(rt.hubs, k)]?.visible
+  off[CORNERS.indexOf(k)] = true
+  k = cornerOf(rt.hubs, k)
+  if (!was) { hideWheels(rt); return null }
+  if (rt.level) { rt.level = 0; sync(rt) }      // the wheels are placed at the near level only
+  const w = wheels[k], hub = rt.hubs[k]
+  visual.updateWorldMatrix(true, true)
+  const out = new THREE.Group(), box = new THREE.Box3(), b = new THREE.Box3()
+  out.name = `${rt.t.def.id}_wheel_${k}`
+  w.matrixWorld.decompose(out.position, out.quaternion, out.scale)
+  for (const o of w.children) if (o.isMesh) { const m = new THREE.Mesh(o.userData.round || o.geometry, o.material); m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); m.castShadow = o.castShadow; m.updateMatrix(); m.geometry.computeBoundingBox(); box.union(b.copy(m.geometry.boundingBox).applyMatrix4(m.matrix)); out.add(m) }
+  hideWheels(rt); setCarLod(visual, level)
+  if (box.isEmpty()) return null
+  const c = box.getCenter(new THREE.Vector3())
+  for (const m of out.children) m.position.sub(c)
+  out.position.add(c.multiply(out.scale).applyQuaternion(out.quaternion))
+  out.userData = { part: 'wheel_' + k, size: box.getSize(new THREE.Vector3()).multiply(out.scale), own: null }
+  if (visual.parent) { visual.parent.updateWorldMatrix(true, false); _m.copy(visual.parent.matrixWorld).invert(); out.applyMatrix4(_m); visual.parent.add(out) }
+  return out
+}
+
 export function disposeCarPart(part) {
   part.removeFromParent()
   const own = part.userData.own
@@ -846,7 +879,8 @@ function releaseOwn(own) { if (--own.refs <= 0) for (const g in own.sets) releas
 // 0 near, 1 medium, 2 far. Dents, lost or open parts, lamps and glass carry over.
 export function setCarLod(visual, level) {
   const rt = visual.userData.rt
-  level = clamp(level | 0, 0, 2)
+  level = rt.want = clamp(level | 0, 0, 2)
+  if (level === 1 && rt.lame) level = 0 // damage (nv-peds): see detachCarWheel
   if (level === rt.level || (level && !rt.t.sets[LEVELS[level][0]])) return true
   rt.level = level
   sync(rt)
@@ -901,6 +935,7 @@ export function setCarDamage(visual, d = {}) {
 
   if (rt.mats.lod1) farState(rt, rt.mats.lod1)
   setTyres(visual, burnt ? [true, true, true, true] : d.tyres || [])
+  hideWheels(rt) // damage (nv-peds)
   setCarLights(visual, rt.lamps)
   if (t.decal) showDecals(rt)
 }
@@ -980,6 +1015,7 @@ export function repairCar(visual) {
   for (const n in rt.open) { rt.open[n] = 0; if (rt.parts[n]) rt.parts[n].pivot.visible = false }
   setMask(rt, 0)
   setCarDamage(visual, {})
+  setCarLod(visual, rt.want ?? rt.level) // damage (nv-peds): wheels are back
 }
 
 export function disposeCarVisual(visual) {

@@ -1,5 +1,7 @@
 // What people do to props with their hands: carry, throw, strike, push and pull, and sit down on the furniture.
 // The local player decides for themself; everybody else's hands follow the messages.
+import { contacts } from '../../physics/contacts.js'
+import { MATERIALS } from '../../physics/materials.js'
 import * as THREE from 'three'
 import { SEAT_H } from '../../game/NPCs.js'
 import { addStrings, t } from '../../ui/i18n.js'
@@ -183,7 +185,7 @@ export class Hands {
   }
   _free(p) {
     const b = p.body
-    b.tri = this.props.tris.pop() || null
+    this.game.physics.release(b)
     b.cx0 = 1; b.cx1 = 0
     this.props.solver.add(b)
     p.mine = !this.game.isHost
@@ -230,7 +232,7 @@ export class Hands {
     const speed = clamp(17 - m * 0.55, 7, 16)
     _d.set(o.x + f.x * far - b.x, o.y + f.y * far - b.y, o.z + f.z * far - b.z)
     const flat = Math.hypot(_d.x, _d.z), T = clamp(flat / speed, 0.12, 1.4)
-    const v = new THREE.Vector3(_d.x / (flat || 1) * speed, clamp(_d.y / T + 8 * T, -6, 7), _d.z / (flat || 1) * speed)
+    const v = new THREE.Vector3(_d.x / (flat || 1) * speed, clamp(_d.y / T + 4.905 * T, -6, 7), _d.z / (flat || 1) * speed)
     v.x += a.vel.x * 0.5; v.z += a.vel.z * 0.5
     a.yaw = yaw
     this.release(a, v, h.m === 'hand' ? { x: Math.cos(yaw) * 13, y: 0, z: -Math.sin(yaw) * 13 } : { x: Math.cos(yaw) * 2.4, y: (Math.random() - 0.5) * 2, z: -Math.sin(yaw) * 2.4 })
@@ -271,7 +273,7 @@ export class Hands {
         break
       }
     }
-    if (used) { g.audio?.play(p.kind === 'plank' ? 'wood' : 'thud', { pos: a.pos, volume: 0.6 }); if (--p.uses <= 0) { p.by = a; p.byT = g.time; this.props.smash(p, fx * 2, 0.5, fz * 2) } }
+    if (used) { contacts.emit({ kind: 'hit', a: p.body, matB: best ? 'flesh' : 'sheet', pos: { x: a.pos.x + fx, y: a.pos.y + 1.1, z: a.pos.z + fz }, speed: 7, impulse: p.body.mass * 7, dvA: 0 }); if (--p.uses <= 0) { p.by = a; p.byT = g.time; this.props.smash(p, fx * 2, 0.5, fz * 2) } }
   }
 
   // ---- sitting ----------------------------------------------------------------------------------------------------------------
@@ -304,7 +306,7 @@ export class Hands {
       const p = h.p, b = p.body
       if (p.gone || !a.alive || a.vehicle || a.downT) { this.release(a, null); continue }
       if (!this.game.isHost && a !== this.game.player) continue
-      if (b.asleep) { this.props.wake(p); if (b.asleep) continue }
+      if (b.asleep) { this.props.wake(p, true); if (b.asleep) continue }
       const sp = Math.hypot(a.vel.x, a.vel.z)
       if (sp > 0.4) { const to = Math.atan2(a.vel.x, a.vel.z), d = wrap(to - h.yaw); if (Math.abs(d) < 1.9) h.yaw = wrap(h.yaw + d * Math.min(1, dt * 2.6)) }
       const fx = Math.sin(h.yaw), fz = Math.cos(h.yaw), R = b.R, half = Math.abs(R[0] * fx + R[6] * fz) * b.hx + Math.abs(R[1] * fx + R[7] * fz) * b.hy + Math.abs(R[2] * fx + R[8] * fz) * b.hz
@@ -375,4 +377,4 @@ export class Hands {
 }
 
 const heading = (b) => Math.atan2(b.R[2], b.R[8])
-const frictionOf = (p) => (p.K.roll ? 0.09 : p.K.mat === 'heavy' ? 0.5 : p.K.mat === 'metal' ? 0.42 : 0.55)
+const frictionOf = (p) => (p.K.roll ? 0.09 : MATERIALS[p.K.mat]?.friction ?? 0.55)

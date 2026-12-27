@@ -7,6 +7,7 @@ import { MORE } from './more.js'
 import { ACTION } from './action.js'
 import { TOWN } from './town.js'
 import { WAVE5 } from './wave5.js'
+import { MATTER } from './matter.js'
 
 function gun(c, o, t, r, s) {
   const j = 0.94 + r() * 0.12
@@ -195,14 +196,17 @@ export const SOUNDS = {
 const add = (name, d) => { SOUNDS[name] = { n: 5, dur: 0.34, level: 0.2, gap: 60, cap: 4, prio: 0, draw: step(d) } }
 for (const k in STEPS) add('step:' + k, STEPS[k])
 export const STEP_OF = ['step:hard', 'step:tarmac', 'step:pave', 'step:grass', 'step:sand', 'step:dirt', 'step:water', 'step:tarmac']
+// by name in physics/materials.js, for whoever knows it better than the map does: play('step', { mat })
+export const STEP_MAT = { wood: 'step:wood', metal: 'foot/metal', sheet: 'foot/metal', glass: 'foot/glass', concrete: 'step:hard', stone: 'step:pave', plastic: 'step:tile', dirt: 'step:dirt', sand: 'step:sand', asphalt: 'step:tarmac', grass: 'step:grass', water: 'step:water', plants: 'foot/leaves', cloth: 'step:carpet', card: 'step:carpet', gravel: 'foot/gravel' }
 export const FLOORS = { wood: 'step:wood', tile: 'step:tile', carpet: 'step:carpet' }
 
-Object.assign(SOUNDS, MORE, ACTION, TOWN, WAVE5)
+Object.assign(SOUNDS, MORE, ACTION, TOWN, WAVE5, MATTER)
 
 // names whose recipe depends on the options passed to play()
 const heavy = (v) => (v === 'heavy' || v === 'large' || v === 'big' || (typeof v === 'number' && v > 0.5) ? 1 : 0)
 export const ROUTE = {
-  step: (o) => STEP_OF[o.surf] || STEP_OF[0],
+  step: (o) => STEP_MAT[o.mat] || STEP_OF[o.surf] || STEP_OF[0],
+  doorBuilding: (o) => (Object.hasOwn(SOUNDS, 'door/' + o.mat) ? 'door/' + o.mat : 'doorBuilding'),
   glass: (o) => (heavy(o.size) ? 'glass:large' : 'glass:small'),
   metal: (o) => (heavy(o.weight ?? o.size) ? 'metal:heavy' : 'metal:light'),
   horn: (o) => ({ truck: 'horn:truck', bus: 'horn:truck', boat: 'horn:boat', bike: 'horn:bike' })[o.kind] || 'horn',

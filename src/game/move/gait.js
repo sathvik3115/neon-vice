@@ -1,6 +1,7 @@
 // Steps for the ground underfoot: stairs, sand, shallow water and a wet floor. Wraps two steps of the pose of a Humanoid, for the
 // local player and everybody else on foot. The stride itself stays the same, so the feet never skate.
 import { SURF } from '../../world/World.js'
+import { plant, lift } from './feet.js'
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 
@@ -70,6 +71,20 @@ export class Gaits {
     G.stairs += (G.wStairs - G.stairs) * k; G.sand += (G.wSand - G.sand) * k; G.wade += (G.wWade - G.wade) * k; G.slick += (G.wSlick - G.slick) * k
   }
 
+  // the nearest few stand on the real ground, not on a flat floor; indoors there are floors only
+  _plant(g, me) {
+    const W = this.floor ??= { live: false, ground: (x, z, y, d, o) => g.world.ground(x, z, y, d, o) }, most = g.quality?.name === 'low' ? 3 : 7, cam = g.camera?.position || me.pos
+    W.live = true
+    const near = this.near ??= []; near.length = 0
+    for (const a of g.remotePlayers.values()) near.push(a)
+    for (const a of g.npcs.list) { if (!a.alive || a.vehicle || a.sit || a.downT) continue; const dx = a.pos.x - cam.x, dz = a.pos.z - cam.z; if (dx * dx + dz * dz < 196) near.push(a) }
+    near.sort((a, b) => a.pos.distanceToSquared(cam) - b.pos.distanceToSquared(cam)); near.length = Math.min(near.length, most)
+    if (!me.vehicle) near.push(me)
+    for (const a of near) plant(a, W)
+    for (const a of this.planted ??= new Set()) if (!near.includes(a)) lift(a)
+    this.planted.clear(); for (const a of near) this.planted.add(a)
+  }
+
   // everybody near enough to see their feet
   update(dt) {
     // the camera was inside the character and is out again: Player.js hides them but does not show them again on foot
@@ -78,6 +93,7 @@ export class Gaits {
     else if (this.hid && me && !cam.cinematicActive) { this.hid = false; if (!me.vehicle && me.vis) me.vis.root.visible = true }
     this.one(me, dt, true)
     for (const a of g.remotePlayers.values()) this.one(a, dt, false)
+    this._plant(g, me)
     const l = g.npcs.list, c = me.pos, far = g.quality?.name === 'low' ? 10 : 18
     for (let i = 0; i < l.length; i++) { const a = l[i], dx = a.pos.x - c.x, dz = a.pos.z - c.z; if (a.alive && !a.vehicle && !a.sit && dx * dx + dz * dz < far * far) this.one(a, dt, false); else if (a.vis?._gait) { const G = a.vis._gait; G.stairs = G.sand = G.wade = G.slick = 0 } }
   }

@@ -1,9 +1,11 @@
 // One AI car. Normally it runs on rails: a point moves along its lane and the body follows, front and rear axle on the
 // path, which is cheap, smooth and exact. After a knock it is a normal car with tyres, steered back to its lane.
 import * as THREE from 'three'
-import { steerLock } from '../../game/Vehicles.js'
+import { steerFor, steerLock } from '../../physics/car.js'
 import { addDriver, angry, flee, getOut, goBack } from './drivers.js'
 
+// metres from a player within which cars run on their own wheels
+const REAL = { low: 32, medium: 45, high: 50 }
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const _a = {}, _b = {}, _c = {}, _e = new THREE.Euler(0, 0, 0, 'YXZ')
@@ -45,6 +47,8 @@ export class Agent {
     this.hitT = v.hit.t
     this.hp = v.hp
     this.ctl = { throttle: 0, steer: 0, handbrake: false }
+    this.tyres = false        // near a player the same plan is driven with real wheels instead of along a rail
+    this.a = 0; this.lostT = 0
     this.man = null
     this.npc = null
     this.changeT = 6 + Math.random() * 20
@@ -61,6 +65,8 @@ export class Agent {
     v.onWorld = false
     this.plan()
   }
+
+  get led() { return this.v.rail || this.tyres }     // follows its plan, whichever way
 
   // ---- the way ahead -----------------------------------------------------------
   _pick(l) {
@@ -332,7 +338,8 @@ export class Agent {
     if (this.state === 'man') { this._manoeuvre(dt); return }
     if (this.state === 'out') return
     if ((this.scanT -= dt) <= 0) { this.scanT += 0.1; if (this.scanT < 0) this.scanT = 0.1; this.scan(); this._mind(0.1) }
-    if (v.rail) this._rail(dt)
+    this._feet(dt)
+    if (v.rail) this._rail(dt); else if (this.tyres) this._wheels(dt)
   }
 
   // longitudinal: free road, the car in front, the stop line
@@ -356,7 +363,6 @@ export class Agent {
   }
 
   _rail(dt) {
-    const v = this.v, wb = v.def.wheelBase
     let a = 0
     if (this.back > 0) {
       this.speed += (-1.6 - this.speed) * Math.min(1, dt * 3)
@@ -367,7 +373,13 @@ export class Agent {
       this.speed = this.speed < 0 ? Math.min(0, this.speed + 4 * dt) : Math.max(0, this.speed + a * dt)
       if (this.speed < 0.05 && a <= 0) this.speed = 0
     }
-    const ds = this.speed * dt
+    this._advance(this.speed * dt)
+    this._ease(dt)
+    this._place(dt, a)
+  }
+
+  // so many metres on along the plan
+  _advance(ds) {
     this.s += ds
     if (this.pass > 0 && (this.pass -= ds) <= 0) { this.pass = 0; this.offT = 0; this.way = 0; this.worksId = null }
     while (this.s > this.lane.length) {
@@ -378,11 +390,18 @@ export class Agent {
       this.plan()
     }
     if (this.s < 0) { if (this.prev >= 0) { this.path.unshift(this.lane.id); this.lane = this.roads.lanes[this.prev]; this.s += this.lane.length; this.prev = -1 } else this.s = 0 }
+  }
+
+  _ease(dt) {
     // sideways: ease towards the wanted offset, no faster than the wheels would allow
     const diff = this.offT - this.off, lim = Math.min(2.2, Math.abs(this.speed) * (this.pass || this.speed < 4 ? 0.55 : 0.2) + (this.way > this.game.time ? 0.3 : 0))
     this.lat += (clamp(diff * 1.5, -lim, lim) - this.lat) * Math.min(1, dt * 5)
     this.off += this.lat * dt
     this.yawOff *= Math.exp(-dt * Math.min(3, 0.4 + Math.abs(this.speed)))
+  }
+
+  _place(dt, a) {
+    const v = this.v, wb = v.def.wheelBase
 
     this.at(wb / 2, _a); this.at(-wb / 2, _b)
     const dx = _a.x - _b.x, dz = _a.z - _b.z, base = Math.atan2(dx, dz)
@@ -395,6 +414,55 @@ export class Agent {
     v.pos.z = (_a.z + _b.z) / 2 + Math.sin(base) * this.off
     this._ground(dt, (_a.y + _b.y) / 2, (_a.y - _b.y) / wb)
     this._show(dt, turn, a < -1.1 || (this.speed < 0.4 && a <= 0.05))
+  }
+
+  // rail or wheels? Long vehicles keep to the rail round a corner that is tighter than they can turn
+  _feet() {
+    const v = this.v, near = this.away < (REAL[this.game.quality?.name] ?? 45) + (this.tyres ? 12 : 0)
+    if (this.state !== 'drive' && this.state !== 'panic') { this.tyres = false; return }
+    // knocked off its rail by something that was no crash: on with it, on wheels
+    if (!v.rail && !this.tyres) { this.tyres = true; this.lostT = 0; v.controller = this; v.active = true }
+    const L = this.roads.lanes, next = this.path.length ? L[this.path[0]] : null, tight = this.big && (this.lane.turn || next?.turn && this.lane.length - this.s < v.def.length + 4)
+    const want = near && v.onWorld !== false && !tight && v.kind !== 'boat'
+    if (v.rail && want && this.game.world.ready(v.pos.x, v.pos.z, 14)) { v.rail = false; v.onWorld = true; v.active = true; v.controller = this; this.tyres = true; this.lostT = 0 } else if (this.tyres && !want && v.grounded) this._board()
+  }
+  // back on the rail, exactly where the wheels have brought it
+  _board() {
+    const v = this.v
+    this.at(0, _b)
+    this.off += this._side(_b)
+    this.yawOff = wrap(v.yaw - _b.yaw); this._tilt = 0; this.lat = 0
+    this.tyres = false; v.controller = null; v.rail = true
+  }
+  // metres right of the wanted line at a point of the plan
+  _side(p) { return (this.v.pos.x - p.x) * -Math.cos(p.yaw) + (this.v.pos.z - p.z) * Math.sin(p.yaw) - this.off }
+
+  _wheels(dt) {
+    const v = this.v
+    this.speed = v.speed
+    this.at(0, _b)
+    const ds = (v.pos.x - _b.x) * Math.sin(_b.yaw) + (v.pos.z - _b.z) * Math.cos(_b.yaw)
+    if (this.back > 0) { this.back += Math.min(0, ds); if (this.back <= 0) { this.back = 0; this.gap += 2 } }
+    this._advance(clamp(ds, -3, 3))
+    this._ease(dt)
+    this.a = this._accel(dt)
+    // pushed off its line, or facing elsewhere: find the way back first
+    const lost = Math.abs(this._side(_b)) > (this.big ? 3.4 : 2.4) || Math.abs(wrap(v.yaw - _b.yaw)) > 1.1 || v.rb.R[4] < 0.6
+    this.lostT = lost ? this.lostT + dt : 0
+    if (this.lostT > 0.7) { this.tyres = false; this.lostT = 0; this._release(); this.state = 'recover'; this.until = this.game.time + 14; v.controller = this }
+  }
+
+  // pedals and wheel for the plan
+  _pedals(c) {
+    const v = this.v, d = v.def, sp = v.speed, a = this.a
+    const reach = clamp(2.6 + Math.abs(sp) * 0.55, 3.4, 16) * (v.kind === 'bike' ? 1.4 : 1) + (this.big ? d.wheelBase * 0.35 : 0), w = d.wheelBase / 2
+    const p = this.at(reach, _a), x = p.x - Math.cos(p.yaw) * this.off, z = p.z + Math.sin(p.yaw) * this.off
+    const dx = x - v.pos.x + Math.sin(v.yaw) * w, dz = z - v.pos.z + Math.cos(v.yaw) * w, err = wrap(Math.atan2(dx, dz) - v.yaw)
+    c.steer = steerFor(d, sp, 2 * Math.sin(err) / Math.max(1.5, Math.hypot(dx, dz)))
+    if (this.back > 0) { c.steer = 0; c.throttle = clamp((-1.7 - sp) * 0.5, -0.6, sp < -0.2 ? 0.5 : 0); return c }
+    if (sp < 0.35 && a <= 0.15) c.handbrake = true
+    else if (a < -0.35) { if (sp < 0.8) c.handbrake = true; else c.throttle = -clamp((-a - 0.2) / (11 * (d.stop || 1)), 0.03, 1) } else if (a > 0) c.throttle = clamp((a + 0.2) / Math.max(0.6, d.accel * (1 - Math.min(0.95, Math.pow(Math.max(0, sp) / d.topSpeed, 1.6)))), 0.06, 1)
+    return c
   }
 
   _ground(dt, y, slope) {
@@ -440,17 +508,17 @@ export class Agent {
     // two cars nose to nose, or a place on a junction that is never used
     this._broken = this.stuck > 14
     if (this.res && this.wait > 7 && !this.lane.turn) this._release()
-    if (this.state === 'panic' && v.rail && this.wait > 1.6) this.abandon()
+    if (this.state === 'panic' && this.led && this.wait > 1.6) this.abandon()
     // nobody stays behind a sweeper for ever
     if (who?.ai?.slow && !this.pass && !this.lane.turn && this.gap < 14 && this.speed < 7 && (this.slowT = (this.slowT || 0) + dt) > 3) { this.slowT = 0; this._goRound(2.4) }
     if (!this.pass) this.fast = false
-    if (this.state === 'drive' && v.rail && !this.fixed && (this.changeT -= dt) <= 0) {
+    if (this.state === 'drive' && this.led && !this.fixed && (this.changeT -= dt) <= 0) {
       this.changeT = 8 + Math.random() * 22
       // show it first, move a moment later
       const l = this.lane, side = l.left >= 0 && (l.right < 0 || Math.random() < 0.5) ? 1 : l.right >= 0 ? 2 : 0
       if (sp > 3 && side && !l.turn && !this.pass && l.length - this.s > 45) { this.blink = side; this.blinkT = 1.5 }
     }
-    if (this.blink && (this.blinkT -= dt) <= 0) { if (this.state === 'drive' && v.rail) this.changeLane(false, this.blink); this.blink = 0 }
+    if (this.blink && (this.blinkT -= dt) <= 0) { if (this.state === 'drive' && this.led) this.changeLane(false, this.blink); this.blink = 0 }
     this._signal()
   }
 
@@ -499,7 +567,8 @@ export class Agent {
   // ---- things that go wrong ---------------------------------------------------------
   _crash(hit) {
     const g = this.game, v = this.v, player = hit.other?.driver?.isPlayer ? hit.other.driver : null
-    this.yawOff = 0
+    if (this.tyres && hit.impact < 1.5) return      // bumpers that just met
+    this.yawOff = 0; this.tyres = false
     if (this.state === 'out') return
     this._release()
     this.man = null
@@ -544,6 +613,7 @@ export class Agent {
     c.throttle = 0; c.steer = 0; c.handbrake = false
     this.speed = v.speed
     if (this.state === 'out') { c.handbrake = true; return c }
+    if (this.tyres) return this._pedals(c)
     if (this.state === 'crash') {
       if (v.speed > 0.8) c.throttle = -0.8; else if (v.speed < -0.8) c.throttle = 0.6; else c.handbrake = true
       if (g.time > this.until && v.vel.lengthSq() < 1) this._afterCrash()
@@ -568,9 +638,9 @@ export class Agent {
       this.off = d; this.offT = 0; this.yawOff = -skew; this.lat = 0; this._tilt = 0
       this.speed = Math.max(0, v.speed)
       this.state = 'drive'
-      v.controller = null
-      v.rail = true
       this.scanT = 0
+      this.tyres = this.away < 45
+      if (!this.tyres) { v.controller = null; v.rail = true }
       return c
     }
     this.revT = (this.revT || 0) - dt
@@ -611,7 +681,7 @@ export class Agent {
     this._release()
     this.state = 'man'
     this.man = { legs, i: 0, u: 0, done, clear, t: 0 }
-    this.speed = 0
+    this.speed = 0; this.tyres = false
     this.v.rail = true
     this.v.controller = null
   }

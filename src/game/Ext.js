@@ -54,7 +54,7 @@ export class Interactions {
     const label = typeof best.label === 'function' ? best.label() : best.label
     this.prompt = label ? (g.input.touch?.active ? label : 'E  ' + label) : null
     if (best.hold > 0) {
-      if (g.input.down.has('interact') || input.pressed.has('interact')) { this.holdT += dt; if (this.holdT >= best.hold) { this.holdT = 0; best.onUse(a) } } else this.holdT = 0
+      if (g.input.down.has('interact') || input.interact || input.pressed.has('interact')) { this.holdT += dt; if (this.holdT >= best.hold) { this.holdT = 0; best.onUse(a) } } else this.holdT = 0
     } else if (input.pressed.has('interact')) best.onUse(a)
   }
 }

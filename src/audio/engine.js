@@ -1,10 +1,11 @@
 // Continuous vehicle sound: engine loops built from individual cylinder firings, tyres, wind, sirens.
-import { RATE, rng, clamp, lerp, makeBuffer, gain, filter, shaper, panner, noises, Glide, keep } from './dsp.js'
+import { rng, clamp, lerp, makeBuffer, gain, filter, shaper, panner, noises, Glide, keep } from './dsp.js'
 
-const REF = 3000, CYCLE = 120 / REF, CYCLES = 20
+const RATE = 32000, REF = 3000, CYCLE = 120 / REF, CYCLES = 20
 
 // bank: strength of every second firing, so the two exhaust banks are heard apart.
 // fire: when each cylinder fires within the 720 degree cycle (0..1). ring: exhaust note at REF rpm.
+// intake: air drawn in under load. whine: gear teeth. turbo: how loud the blower whistles, and its valve on lifting off.
 export const PROFILES = {
   compact: { idle: 880, red: 6200, gears: [0.24, 0.43, 0.68, 1.04], fire: [0, 0.25, 0.5, 0.75], bias: 0.1, ring: 210, bank: 0.85, damp: 340, rasp: 0.5, lp: [900, 4200], body: [[180, 4], [720, 5]], drive: 1.6, level: 0.105 },
   sedan: { idle: 720, red: 5200, gears: [0.26, 0.47, 0.72, 1.05], fire: [0, 0.165, 0.334, 0.5, 0.668, 0.832], bias: 0.12, ring: 165, bank: 0.72, damp: 300, rasp: 0.32, lp: [620, 2900], body: [[120, 5], [430, 3]], drive: 1.5, level: 0.105 },
@@ -15,14 +16,31 @@ export const PROFILES = {
   hyper: { idle: 1020, red: 8300, gears: [0.2, 0.35, 0.53, 0.76, 1.04], fire: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => i / 12), bias: 0.07, ring: 330, bank: 0.5, damp: 520, rasp: 0.5, lp: [1300, 8600], body: [[250, 4], [1750, 6]], drive: 2.6, level: 0.115 },
   bike: { idle: 1150, red: 9800, gears: [0.2, 0.34, 0.5, 0.68, 0.85, 1.04], fire: [0, 0.27, 0.5, 0.77], bias: 0.2, ring: 300, bank: 0.72, damp: 420, rasp: 0.8, lp: [1300, 7200], body: [[230, 5], [1450, 6]], drive: 2.8, level: 0.1 },
   diesel: { idle: 560, red: 2500, gears: [0.12, 0.22, 0.36, 0.55, 0.78, 1.05], fire: [0, 0.166, 0.335, 0.5, 0.664, 0.835], bias: 0.16, ring: 112, bank: 0.82, damp: 240, rasp: 1.7, lp: [900, 2700], body: [[78, 6], [1050, 6]], drive: 2.3, level: 0.12 },
+  // fifties saloons: a big lazy eight, three speeds
+  cruiser: { idle: 560, red: 4300, gears: [0.36, 0.64, 1.05], fire: [0, 0.11, 0.25, 0.39, 0.5, 0.61, 0.75, 0.89], bias: 0.22, ring: 88, bank: 0.86, damp: 215, rasp: 0.2, lp: [420, 1900], body: [[74, 6], [240, 4]], drive: 1.5, level: 0.11 },
+  bus: { idle: 520, red: 2300, gears: [0.16, 0.3, 0.5, 0.76, 1.05], fire: [0, 0.166, 0.335, 0.5, 0.664, 0.835], bias: 0.1, ring: 92, bank: 0.9, damp: 230, rasp: 1.2, lp: [560, 1700], body: [[62, 7], [520, 5]], drive: 1.9, level: 0.125 },
+  bigrig: { idle: 480, red: 2050, gears: [0.09, 0.15, 0.24, 0.37, 0.55, 0.78, 1.05], fire: [0, 0.166, 0.335, 0.5, 0.664, 0.835], bias: 0.2, ring: 78, bank: 0.76, damp: 200, rasp: 1.9, lp: [700, 2300], body: [[56, 8], [860, 6]], drive: 2.7, level: 0.13 },
+  // two wheels: a V that limps, two pots that fire in turn, one pot, and a small two-stroke that fires every time round
+  vtwin: { idle: 820, red: 5800, gears: [0.26, 0.45, 0.66, 0.86, 1.05], fire: [0, 0.4375], bias: 0.24, ring: 105, bank: 0.8, damp: 150, rasp: 0.6, lp: [760, 3700], body: [[90, 6], [380, 5]], drive: 2.9, level: 0.12 },
+  twin: { idle: 1000, red: 7300, gears: [0.27, 0.46, 0.7, 1.05], fire: [0, 0.5], bias: 0.16, ring: 172, bank: 0.88, damp: 235, rasp: 0.55, lp: [900, 4600], body: [[150, 5], [620, 5]], drive: 2.5, level: 0.11 },
+  single: { idle: 1250, red: 8200, gears: [0.28, 0.48, 0.74, 1.05], fire: [0], bias: 0.2, ring: 195, bank: 1, damp: 190, rasp: 1, lp: [1000, 5200], body: [[190, 6], [900, 6]], drive: 2.7, level: 0.1 },
+  scooter: { idle: 1500, red: 8000, gears: [1.1], direct: 1, fire: [0, 0.5], bias: 0.24, ring: 410, bank: 0.94, damp: 480, rasp: 1.4, lp: [1500, 6200], body: [[430, 6], [2100, 7]], drive: 2.2, level: 0.062 },
   plane: { idle: 700, red: 2700, gears: [1.1], direct: 1, fire: [0, 0.25, 0.5, 0.75], bias: 0.2, ring: 126, bank: 0.8, damp: 210, rasp: 0.9, lp: [700, 3000], body: [[110, 5], [480, 4]], drive: 2, level: 0.12 },
   pedal: { idle: 700, red: 5000, gears: [1.1], direct: 1, fire: [0, 0.5], bias: 0.1, ring: 200, bank: 0.8, damp: 300, rasp: 0.1, lp: [600, 900], body: [[140, 5], [640, 5]], drive: 1, level: 0 },
   outboard: { idle: 760, red: 5600, gears: [1.1], direct: 1, fire: [0, 0.167, 0.333, 0.5, 0.667, 0.833], bias: 0.18, ring: 190, bank: 0.7, damp: 300, rasp: 0.7, lp: [800, 3600], body: [[140, 5], [640, 5]], drive: 2, level: 0.11 },
 }
 
 // a vehicle's `kind` wins over its class; helicopters have a voice of their own below
-const KINDS = { race: 'hyper', bike: 'bike', motorcycle: 'bike', scooter: 'bike', truck: 'diesel', bus: 'diesel', lorry: 'diesel', boat: 'outboard', plane: 'plane', jetski: 'outboard' }
-export const engineOf = (car) => car?.def?.pedal ? 'pedal' : KINDS[car?.def?.kind] || KINDS[car?.def?.class] || (PROFILES[car?.def?.class] ? car.def.class : 'sedan')
+const EXTRA = {
+  compact: { intake: 0.16 }, sedan: { intake: 0.12 }, suv: { intake: 0.16, whine: 0.02 }, van: { intake: 0.12, whine: 0.05 }, muscle: { intake: 0.34 }, sport: { intake: 0.3, whine: 0.02 }, hyper: { intake: 0.36, whine: 0.05 }, cruiser: { intake: 0.12, whine: 0.03 },
+  diesel: { whine: 0.09, turbo: 0.45 }, bus: { whine: 0.12, turbo: 0.35 }, bigrig: { whine: 0.08, turbo: 0.8 }, bike: { intake: 0.3, whine: 0.06 }, twin: { intake: 0.14 }, vtwin: { intake: 0.16 }, single: { intake: 0.16 }, scooter: { intake: 0.1, whine: 0.05 },
+}
+for (const k in EXTRA) Object.assign(PROFILES[k], EXTRA[k])
+// single vehicles that do not sound like the rest of their class
+const OWN = { marrow: 'vtwin', classic: 'twin', quad: 'single', scooter: 'scooter', semi: 'bigrig', ramhorn: 'bigrig', heron: 'bigrig', firetruck: 'bigrig', ambulance: 'van', swat: 'van', towtruck: 'van', postjeep: 'compact', police: 'muscle' }
+const CLASSES = { classic: 'cruiser', service: 'sedan' }
+const KINDS = { race: 'hyper', plane: 'plane', bike: 'bike', motorcycle: 'bike', scooter: 'scooter', truck: 'diesel', bus: 'bus', lorry: 'diesel', boat: 'outboard', jetski: 'outboard' }
+export const engineOf = (car) => car?.def?.pedal ? 'pedal' : (car?.def?.id && Object.hasOwn(OWN, car.def.id) ? OWN[car.def.id] : null) || CLASSES[car?.def?.class] || KINDS[car?.def?.kind] || KINDS[car?.def?.class] || (PROFILES[car?.def?.class] ? car.def.class : 'sedan')
 export const isHeli = (car) => car?.def?.kind === 'heli' || car?.def?.class === 'heli'
 
 const loops = new Map()
@@ -59,7 +77,7 @@ function engineLoop(cls, load) {
   for (let i = 0; i < n; i++) { d[i] -= mean; sq += d[i] * d[i] }
   const s = 0.26 / Math.sqrt(sq / n)
   for (let i = 0; i < n; i++) d[i] *= s
-  const b = keep(makeBuffer(d))
+  const b = keep(makeBuffer(d, RATE))
   loops.set(key, b)
   return b
 }
@@ -107,6 +125,13 @@ export class EngineVoice {
     this.lp = filter(ctx, 'lowpass', 1200, 0.8, this.b1)
     this.load = gain(ctx, 0); this.coast = gain(ctx, 1)
     this.gl = new Glide(this.load.gain, 0); this.gc = new Glide(this.coast.gain, 1); this.cut = new Glide(this.lp.frequency, 1200)
+    this.off = 0; this.spool = 0; this.then = 0
+    if (!full) return
+    // air going in, gear teeth, blower
+    const layer = (to) => { const g = gain(ctx, 0, to); return [g, new Glide(g.gain, 0)] }, osc = (type, to) => { const o = ctx.createOscillator(); o.type = type; o.connect(to); o.start(); return new Glide(o.frequency, 200) }
+    let g; [g, this.gAir] = layer(this.out); this.air = filter(ctx, 'bandpass', 420, 1.1, g); this.fAir = new Glide(this.air.frequency, 420); source(ctx, noises().pink, this.air, 1.4);
+    [g, this.gTeeth] = layer(this.out); this.fTeeth = osc('triangle', g);
+    [g, this.gBlow] = layer(this.out); this.fBlow = osc('sine', g)
   }
   set(cls) {
     if (!PROFILES[cls]) cls = 'sedan'
@@ -122,13 +147,27 @@ export class EngineVoice {
     if (this.full) this.src.push(source(c, engineLoop(cls, false), this.coast))
     this.rate = this.src.map((s) => new Glide(s.playbackRate, p.idle / REF))
   }
-  update(rpm, load, vol, now, doppler = 1) {
+  // sick 0..1: a failing engine drops beats, hunts and loses its edge. speed and back (reverse gear) are for the gear teeth
+  update(rpm, load, vol, now, doppler = 1, { sick = 0, speed = 0, back = false } = {}) {
     if (!this.p) return
-    const p = this.p, x = clamp((rpm - p.idle) / (p.red - p.idle), 0, 1)
+    const p = this.p, x = clamp((rpm - p.idle) / (p.red - p.idle), 0, 1), dt = clamp(now - this.then, 0, 0.1)
+    this.then = now
+    let quick = 0.06
+    if (sick > 0.02) {
+      if (now > this.off + 0.06 && Math.random() < dt * sick * (2.4 + x * 4)) this.off = now + 0.04 + Math.random() * 0.06
+      if (now < this.off) { vol *= 0.22; load *= 0.2; quick = 0.012 }
+      rpm *= 1 + (Math.sin(now * 5.1) * 0.6 + Math.sin(now * 8.7)) * 0.022 * sick
+    }
+    if (this.full) {
+      this.spool += (load * (0.25 + x * 0.75) - this.spool) * Math.min(1, dt * (load > this.spool ? 1.6 : 3.2))
+      this.gAir.to((p.intake || 0) * load * (0.3 + x * 0.7) * 1.6, now, 0.05); this.fAir.to(260 + x * 1500, now, 0.06)
+      const v = Math.abs(speed); this.gTeeth.to(v > 0.5 ? (back ? 0.13 : p.whine || 0) * Math.min(1, v / 7) * (0.45 + load * 0.55) : 0, now, 0.08); this.fTeeth.to(Math.min(5200, back ? 190 + v * 130 : (rpm / 60) * 13 + v * 6), now, 0.05)
+      this.gBlow.to((p.turbo || 0) * this.spool * this.spool * 0.1, now, 0.08); this.fBlow.to(2300 + this.spool * 5200, now, 0.08)
+    }
     for (const r of this.rate) r.to((rpm / REF) * doppler, now, 0.03)
     this.gl.to(this.full ? 0.18 + load * 0.82 : 1, now, 0.05); this.gc.to(1 - load * 0.75, now, 0.05)
     this.cut.to(lerp(p.lp[0], p.lp[1], Math.min(1, x * 0.62 + load * 0.38)), now, 0.05)
-    this.level.to(vol * p.level * (0.55 + x * 0.3 + load * 0.35), now, 0.06)
+    this.level.to(vol * p.level * (0.55 + x * 0.3 + load * 0.35), now, quick)
   }
   kill() { for (const s of this.src || []) { try { s.stop() } catch (e) { /* not started */ } s.disconnect() } this.src = null }
   dispose() { this.kill(); this.out.disconnect() }
@@ -157,6 +196,8 @@ function squeal() {
   return (_squeal = keep(makeBuffer(d, SLOW)))
 }
 
+// what a tyre makes of the ground, by SURF number: [rumble, tread level, tread Hz, loose level, loose Hz]
+const GROUND = [[1.05, 0.06, 720, 0, 820], [1, 0.045, 900, 0, 820], [1.15, 0.085, 600, 0, 820], [0.75, 0, 700, 0.1, 2300], [0.5, 0, 700, 0.2, 1500], [1.25, 0, 700, 0.15, 780], [0.3, 0, 700, 0.3, 950], [0.9, 0.04, 1050, 0, 820]]
 // tyre squeal on hard ground, gravel hiss off it, plus wind and road rumble with speed
 export class RoadNoise {
   constructor(ctx, out) {
@@ -167,7 +208,9 @@ export class RoadNoise {
     this.sq = source(ctx, squeal(), gain(ctx, 0.8, band)); this.rate = new Glide(this.sq.playbackRate, 1)
     const nb = filter(ctx, 'bandpass', 1900, 0.8, gain(ctx, 0.55, this.screech)); this.n1 = source(ctx, N.white, nb, 0.3)
     const gr = this.grav = gain(ctx, 0, out); this.gGravel = new Glide(gr.gain, 0)
-    this.n2 = source(ctx, N.pink, filter(ctx, 'bandpass', 820, 0.5, gr), 1.1)
+    this.gb = filter(ctx, 'bandpass', 820, 0.5, gr); this.fGravel = new Glide(this.gb.frequency, 820); this.n2 = source(ctx, N.pink, this.gb, 1.1)
+    // the pattern of the tread, a hum that climbs with speed
+    const tr = gain(ctx, 0, out); this.gTread = new Glide(tr.gain, 0); this.tb = filter(ctx, 'bandpass', 800, 1.6, tr); this.fTread = new Glide(this.tb.frequency, 800); this.n6 = source(ctx, N.pink, this.tb, 0.5)
     this.wind = gain(ctx, 0, out); this.gWind = new Glide(this.wind.gain, 0)
     this.wf = filter(ctx, 'bandpass', 500, 0.45, this.wind); this.fWind = new Glide(this.wf.frequency, 500)
     this.n3 = source(ctx, N.pink, this.wf, 2)
@@ -178,7 +221,7 @@ export class RoadNoise {
     this.sf = filter(ctx, 'bandpass', 3600, 0.5, this.wash); this.fWash = new Glide(this.sf.frequency, 3600)
     this.n5 = source(ctx, N.white, this.sf, 2.6)
   }
-  update(speed, slip, grounded, handbrake, soft, now, { wet = 0, hull = false, open = false, air = false } = {}) {
+  update(speed, slip, grounded, handbrake, soft, now, { wet = 0, hull = false, open = false, air = false, tyre = null, heavy = false } = {}) {
     const v = Math.abs(speed), s = clamp(v / 58, 0, 1.1)
     const run = Math.min(1, v / 26)
     this.gWash.to(air ? 0 : hull ? Math.pow(run, 1.3) * 0.26 : grounded && !soft ? wet * Math.pow(run, 1.2) * 0.12 : 0, now, 0.12); this.fWash.to(hull ? 700 + run * 900 : 2600 + run * 1700, now, 0.2)
@@ -187,14 +230,18 @@ export class RoadNoise {
     slip *= 1 - wet * 0.35
     let bite = grounded ? clamp((slip - 3.6) / 7, 0, 1) : 0
     if (grounded && handbrake && v > 5) bite = Math.max(bite, clamp((v - 5) / 14, 0.15, 0.6))
-    this.gScreech.to(soft ? 0 : Math.pow(bite, 0.8) * 0.17, now, bite ? 0.035 : 0.09)
-    this.rate.to(lerp(0.86, 1.14, clamp(slip / 16 + v / 120, 0, 1)), now, 0.08)
-    this.gGravel.to(grounded && soft ? clamp(v / 18, 0, 1) * 0.13 + bite * 0.24 : 0, now, 0.07)
+    const G = GROUND[tyre?.surf] || GROUND[soft ? 5 : 1], off = tyre ? tyre.soft : soft ? 1 : 0
+    // each wheel says for itself how far it is past its best; locked or spinning ones howl lower than sliding ones
+    if (tyre) { bite = grounded ? tyre.bite * (1 - wet * 0.4) : 0; slip = tyre.rub }
+    this.gScreech.to(Math.pow(bite, 0.8) * 0.18 * (tyre ? 1 : 1 - off), now, bite ? 0.035 : 0.09)
+    this.rate.to(lerp(0.86, 1.14, clamp(slip / 16 + v / 120, 0, 1)) * (tyre ? 1 - tyre.low * 0.18 : 1) * (heavy ? 0.74 : 1), now, 0.08)
+    this.gGravel.to(grounded && off > 0.05 ? off * (clamp(v / 16, 0, 1) * G[3] + clamp(slip / 9, 0, 1) * G[3] * 1.3) : 0, now, 0.07); this.fGravel.to(G[4] * (0.8 + run * 0.4), now, 0.1)
+    this.gTread.to(grounded ? G[1] * Math.pow(run, 1.4) * (1 - wet * 0.4) * (heavy ? 1.5 : 1) : 0, now, 0.1); this.fTread.to(G[2] * (0.5 + run * 0.7) * (heavy ? 0.62 : 1), now, 0.1)
     this.gWind.to(s * s * (open ? 0.34 : 0.2), now, 0.12); this.fWind.to(lerp(340, 1250, Math.min(1, s)), now, 0.15)
-    this.gRumble.to(grounded ? Math.min(1, v / 30) * 0.2 : 0, now, 0.06)
+    this.gRumble.to(grounded ? Math.min(1, v / 30) * 0.2 * G[0] : 0, now, 0.06)
   }
-  silence(now) { for (const g of [this.gScreech, this.gGravel, this.gWind, this.gRumble, this.gWash]) g.to(0, now, 0.08) }
-  dispose() { for (const s of [this.sq, this.n1, this.n2, this.n3, this.n4, this.n5]) { try { s.stop() } catch (e) { /* already stopped */ } } }
+  silence(now) { for (const g of [this.gScreech, this.gGravel, this.gWind, this.gRumble, this.gWash, this.gTread]) g.to(0, now, 0.08) }
+  dispose() { for (const s of [this.sq, this.n1, this.n2, this.n3, this.n4, this.n5, this.n6]) { try { s.stop() } catch (e) { /* already stopped */ } } }
 }
 
 // pitch over one cycle of each service's siren, u from 0 to 1: a wail, a fast yelp, two tones, and a motor that winds up and down

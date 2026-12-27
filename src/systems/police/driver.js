@@ -2,13 +2,14 @@
 // Used by police cars, vans, trucks, ambulances and fire engines. `v.ai` points here, so traffic treats the car as one
 // of its own kind: the fields under "what traffic looks at" are read by src/systems/traffic/Agent.js.
 import * as THREE from 'three'
-import { steerLock } from '../../game/Vehicles.js'
+import { steerFor, steerLock } from '../../physics/car.js'
+import { specOf } from '../../physics/specs.js'
 import { MASK } from '../../world/Nav.js'
 
 const NEAR = 105, FAR = 135
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
-const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _o = {}
+const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _o = {}, _p = {}
 const LINES = [0, 2.7, -2.7, 5.2, -5.2]   // metres left of the way a car on rails may take round others
 let routeAt = -1   // one route search per frame for everybody
 
@@ -123,7 +124,7 @@ export class RoadDriver {
         if (line && d > 8 && d < 30 && !g.nav.isOpen(px, pz, MASK.land, 0.9)) gap = Math.min(gap, d - nose), who = who || v
       }
       const score = gap - Math.abs(line) * 1.5 - Math.abs(line - this.rxT) * 1.2
-      if (score > best) { best = score; this.rxT = line; this.who = who === v ? null : who; this.lead = who ? Math.sqrt(Math.max(0, along) ** 2 + 13 * Math.max(0, gap - 2.5)) : 1e9 }
+      if (score > best) { best = score; this.rxT = line; this.who = who === v ? null : who; this.lead = who ? Math.sqrt(Math.max(0, along) ** 2 + (v.def.heavy ? 8 : 11) * Math.max(0, gap - 3.5)) : 1e9 }
     }
   }
 
@@ -180,7 +181,7 @@ export class RoadDriver {
       const here = d < (this.far ? NEAR : FAR) && g.world.ready(v.pos.x, v.pos.z, 20)
       if (here === this.far) {
         this.far = !here
-        if (here) { this.shift = this.rx; v.rail = false; v.onWorld = true; v.vel.set(Math.sin(v.yaw) * v.speed, 0, Math.cos(v.yaw) * v.speed); v.grounded = true }
+        if (here) { this.shift = this.ease = this.rx; v.rail = false; v.onWorld = true; v.vel.set(Math.sin(v.yaw) * v.speed, 0, Math.cos(v.yaw) * v.speed); v.grounded = true }
         else { v.rail = true; this.pts = null; this.planT = 0 }
       }
       // a bump from another car takes any car off its rails
@@ -234,10 +235,10 @@ export class RoadDriver {
     let tx, tz, want
     if (this.mode === 'route') {
       this._project()
-      const left = this.end - this.s, look = clamp(5 + sp * 0.5, 6, 18)
+      const left = this.end - this.s, quick = clamp((sp - 9) / 8, 0, 1), bike = v.kind === 'bike' && !v.def.quad, look = bike ? clamp(3.5 + sp * 0.6, 4.5, 26) : clamp(5 + sp * 0.5, 6, 18) * quick + (3 + Math.max(0, sp) * 0.42 + v.def.wheelBase * 0.25) * (1 - quick)
       const a = this._at(Math.min(this.end, this.s + look), _o)
       tx = a.x; tz = a.z
-      want = Math.min(this._bendSpeed(8 * v.def.grip * (1 - 0.3 * (this.game.weather?.wetness ?? 0)) + 1.5), Math.sqrt(Math.max(0, left - 1) * 11))
+      want = Math.min(this._bendSpeed(specOf(v.def).mu * (bike ? 5 : 7) * (1 - 0.3 * (this.game.weather?.wetness ?? 0))), Math.sqrt(Math.max(0, left - 1) * 11))
       if (left < 5 || (left < 12 && this.stopped)) { this.arrived = true; want = 0 }
       if (this.off > 25) this.planT = 0
     } else {
@@ -246,8 +247,21 @@ export class RoadDriver {
       want = Math.min(this.top * 1.15, a.speed)
       if (a.brake && Math.hypot(tx - v.pos.x, tz - v.pos.z) < Math.max(4, sp * 0.7)) { c.handbrake = true; c.steer = 0.8; return c }
     }
-    if ((this.lookT -= dt) <= 0) { this.lookT = 0.12; this._dodge(tx, tz) }
-    if (this.shift) { const d = Math.hypot(tx - v.pos.x, tz - v.pos.z) || 1; const nx = (tz - v.pos.z) / d, nz = -(tx - v.pos.x) / d; tx += nx * this.shift; tz += nz * this.shift }
+    if ((this.lookT -= dt) <= 0) {
+      this.lookT = 0.12
+      if (this.mode === 'route') {
+        // along the road itself, bends and oncoming cars included; people in the way are only braked for
+        const a = this._at(this.s, _p)
+        this.rx = (v.pos.x - a.x) * Math.cos(a.yaw) - (v.pos.z - a.z) * Math.sin(a.yaw); this.seeT = 0
+        this._others(0)
+        this.shift = this.rxT; this.slow = this.lead < 1e8 ? Math.max(1.5, this.lead) : 0
+        this._people(tx, tz)
+      } else this._dodge(tx, tz)
+    }
+    // over to the other line as fast as a car can change lanes, not at once
+    const room = (1.8 + Math.max(0, sp) * 0.16) * dt
+    this.ease = (this.ease || 0) + clamp(this.shift - (this.ease || 0), -room, room)
+    if (this.ease && this.mode === 'route') { const a = this._at(Math.min(this.end, this.s + 6 + sp * 0.5), _p); tx += Math.cos(a.yaw) * this.ease; tz -= Math.sin(a.yaw) * this.ease } else if (this.ease) { const d = Math.hypot(tx - v.pos.x, tz - v.pos.z) || 1; const nx = (tz - v.pos.z) / d, nz = -(tx - v.pos.x) / d; tx += nx * this.ease; tz += nz * this.ease }
     if (this.slow) want = Math.min(want, this.slow)
     const err = wrap(Math.atan2(tx - v.pos.x, tz - v.pos.z) - v.yaw)
     if (this.revT > 0) {
@@ -256,10 +270,18 @@ export class RoadDriver {
       c.steer = this.revS
       return c
     }
+    // beside us and nearer than we can turn: a little back with the wheel the other way, not round it for ever
+    if (this.mode === 'direct' && Math.abs(err) > 0.85 && Math.abs(sp) < 6 && Math.hypot(tx - v.pos.x, tz - v.pos.z) < 2.2 * v.def.wheelBase / Math.tan(steerLock(v.def, 3)) + 1) { this.revT = 1.3; this.revS = err > 0 ? -1 : 1; return c }
     if (Math.abs(err) > 2 && Math.abs(sp) < 7) { this.revT = 1.1; this.revS = clamp(-err * 2, -1, 1); return c }
     if (Math.abs(err) > 0.9) want = Math.min(want, 7.5)
-    c.steer = clamp(err / steerLock(v.def, sp) * 1.15, -1, 1)
-    c.throttle = clamp((want - sp) * 0.45, -1, 1)
+    // the arc that takes the rear axle to that point
+    const wb = v.def.wheelBase, rx = tx - v.pos.x + Math.sin(v.yaw) * wb / 2, rz = tz - v.pos.z + Math.cos(v.yaw) * wb / 2, bend = wrap(Math.atan2(rx, rz) - v.yaw)
+    if (v.kind === 'bike' && !v.def.quad) c.steer = steerFor(v.def, sp, 2 * Math.sin(clamp(bend, -1.4, 1.4)) / Math.max(2, Math.hypot(rx, rz)))
+    else {
+      const lock = steerLock(v.def, sp), fast = clamp((sp - 9) / 8, 0, 1)      // at speed the tyres need more than the arc says
+      c.steer = clamp((Math.atan2(2 * wb * Math.sin(clamp(bend, -1.4, 1.4)), Math.hypot(rx, rz)) * 1.05 * (1 - fast) + err * 1.15 * fast) / lock, -1, 1)
+    }
+    c.throttle = want < sp ? clamp((want - sp) * 0.8 + 0.3, -1, 0) : clamp((want - sp) * 0.45, 0, 1)
     if (sp > want + 9) c.throttle = -1
     // going nowhere: back off and try another line
     if (want > 3 && Math.abs(sp) < 0.8) this.jam += dt; else if (Math.abs(sp) > 4) { this.jam = 0; this.jams = Math.max(0, this.jams - dt * 0.15) }
@@ -267,10 +289,21 @@ export class RoadDriver {
     return c
   }
 
+  _people(tx, tz) {
+    const v = this.v, l = Math.hypot(tx - v.pos.x, tz - v.pos.z) || 1, fx = (tx - v.pos.x) / l, fz = (tz - v.pos.z) / l, reach = 5 + Math.max(0, v.speed)
+    for (const n of this.game.npcs.list) {
+      if (n.vehicle || !n.alive) continue
+      const dx = n.pos.x - v.pos.x, dz = n.pos.z - v.pos.z, f = dx * fx + dz * fz
+      if (f < 0 || f > reach || Math.abs(n.pos.y - v.pos.y) > 3 || Math.abs(dx * fz - dz * fx) > v.def.width / 2 + 0.5) continue
+      const can = Math.max(4, Math.sqrt(13 * Math.max(0, f - v.halfLen - 1)))
+      if (!this.slow || can < this.slow) this.slow = can
+    }
+  }
+
   // steer round what stands in the way
   _dodge(tx, tz) {
     const v = this.v, g = this.game, l = Math.hypot(tx - v.pos.x, tz - v.pos.z) || 1, fx = (tx - v.pos.x) / l, fz = (tz - v.pos.z) / l
-    const reach = 7 + Math.max(0, v.speed) * 0.95, half = v.def.width / 2
+    const reach = 9 + Math.max(0, v.speed) * 1.5, half = v.def.width / 2
     this.slow = 0
     const things = this._things || (this._things = [])
     things.length = 0
@@ -280,25 +313,32 @@ export class RoadDriver {
       if (f < -1 || f > reach + 4 || Math.abs(o.pos.y - v.pos.y) > 3) continue
       if (o.vel.x * fx + o.vel.z * fz > v.speed + 1) continue
       const a = o.yaw - Math.atan2(fx, fz), w = Math.abs(Math.sin(a)) * o.halfLen + Math.abs(Math.cos(a)) * o.def.width / 2
-      things.push(dx * fz - dz * fx, w + half + 0.35, f)
+      things.push(dx * fz - dz * fx, w + half + 0.35, f, o.vel.x * fx + o.vel.z * fz, o.halfLen)
     }
     for (const n of g.npcs.list) {
       if (n.vehicle || !n.alive) continue
       const dx = n.pos.x - v.pos.x, dz = n.pos.z - v.pos.z, f = dx * fx + dz * fz
       if (f < 0 || f > reach || Math.abs(n.pos.y - v.pos.y) > 3) continue
-      things.push(dx * fz - dz * fx, half + 0.6, f)
+      things.push(dx * fz - dz * fx, half + 0.6, f, 0, 0.4)
     }
     if (!things.length) { this.shift = 0; return }
-    const y = this.mode === 'direct' ? 4.6 : 6.2
+    const y = v.speed > 16 ? 3.4 : this.mode === 'direct' ? 4.6 : 6.2
     let best = 0, bc = 1e9
     for (const o of [0, 2.6, -2.6, y, -y]) {
       let cost = Math.abs(o) * 0.6 + Math.abs(o - this.shift) * 0.35
-      for (let i = 0; i < things.length; i += 3) if (Math.abs(things[i] - o) < things[i + 1]) cost += 40 / (4 + Math.max(0, things[i + 2])) + 4
+      for (let i = 0; i < things.length; i += 5) if (Math.abs(things[i] - o) < things[i + 1]) cost += (40 / (4 + Math.max(0, things[i + 2])) + 4) * (things[i + 3] > v.speed * 0.8 ? 0.4 : 1)
       if (o && !g.nav.isOpen(tx + fz * o, tz - fx * o, MASK.land, 0.9)) cost += 8
       if (cost < bc) { bc = cost; best = o }
     }
     this.shift = best
-    if (bc > 9) this.slow = Math.max(4, v.speed * 0.6)
+    // whatever stands or crawls in the line we are on, or in the one we want, is braked for in time
+    let most = 1e9
+    for (let i = 0; i < things.length; i += 5) {
+      if (Math.abs(things[i] - best) >= things[i + 1] && Math.abs(things[i] - (this.ease || 0)) >= things[i + 1]) continue
+      const gap = things[i + 2] - v.halfLen - things[i + 4] - 1.5 - (Math.abs(things[i] - best) >= things[i + 1] ? -v.speed * 0.35 : 0)
+      most = Math.min(most, Math.max(0, things[i + 3]) + Math.sqrt(2 * 6.5 * Math.max(0, gap)))
+    }
+    if (most < 1e8) this.slow = Math.max(this.mode === 'direct' ? 5 : 1.5, most)
   }
 
   // traffic ahead pulls over for the siren

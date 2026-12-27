@@ -11,8 +11,9 @@ const R = Math.random, _p = new THREE.Vector3()
 // where the temperature is heading
 export function aim(v, wx) {
   const thr = Math.min(1, v.throttle / Math.max(0.4, strength(v))), rev = Math.min(1, Math.abs(v.speed) / v.def.topSpeed), air = Math.min(1, Math.abs(v.speed) / 25)
-  const worn = clamp(1 - v.hp / 1000), front = v.dmg.z[0]
-  return 0.42 + thr * (0.2 + 0.14 * rev * rev) + v.burn * 0.46 + (v.pulls || 0) * 0.14 * thr + front * (0.12 + 0.3 * thr) + worn * (0.06 + 0.12 * thr) + (wx?.heat || 0) * 0.22
+  // a torn radiator does little by itself; the water that has run out does
+  const worn = clamp(1 - v.hp / 1000), dry = 1 - v.dmg.coolant, front = v.dmg.inj.radiator
+  return 0.42 + thr * (0.2 + 0.14 * rev * rev) + v.burn * 0.46 + (v.pulls || 0) * 0.14 * thr + front * (0.04 + 0.1 * thr) + dry * (0.34 + 0.4 * thr) + worn * (0.04 + 0.08 * thr) + (wx?.heat || 0) * 0.22
     - air * 0.08 - (wx?.rain || 0) * 0.07 - (v.body.isOpen?.('bonnet') ? 0.2 : 0)
     + (thr > 0.8 ? (v.temp > WEAK ? 0.42 : v.temp > HOT ? 0.16 : 0) : 0) // water that steams away no longer cools
 }
@@ -27,9 +28,10 @@ export function heat(v, dt) {
     const to = aim(v, g.weather)
     v.temp += (to - v.temp) * Math.min(1, dt / (to > v.temp ? 16 : 13))
   }
-  if (v.boiled) { if (v.temp < AGAIN) { v.boiled = false; if (v.driver === g.player) g.ui.hud.notify(t('veh.cooled'), 'ok') } } else if (v.temp >= 1 && !v.wrecked) {
+  if (v.boiled) { if (v.temp < AGAIN && !v.dmg.dead) { v.boiled = false; if (v.driver === g.player) g.ui.hud.notify(t('veh.cooled'), 'ok') } } else if (v.temp >= 1 && !v.wrecked) {
     v.boiled = true; v.temp = 1
-    v.hp = Math.max(60, v.hp - 45)   // a boiled engine is never quite the same
+    v.hp = Math.max(60, v.hp - 45)
+    v.dmg.boiled()
     if (v.driver === g.player) g.ui.hud.notify(t('veh.boil'), 'warn')
     g.audio?.play('steam', { pos: v.pos, volume: 0.9 })
     g.events.emit('engineBoiled', { vehicle: v, by: v.driver })

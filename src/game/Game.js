@@ -22,6 +22,9 @@ import { Wanted } from './Wanted.js'
 import { WEAPONS, rayCapsule, rayBox } from './Weapons.js'
 import { createMission, MISSIONS, MODES } from './Missions.js'
 import { hashSeed } from '../chars/looks.js'
+import { struck, harm, girth, PERSON } from '../physics/people.js'
+import { contacts } from '../physics/contacts.js'
+import { ofSurface } from '../physics/materials.js'
 import { BASES, fetchAsset } from '../core/assets.js'
 import { CAR_SCALE, CHAR_SCALE } from './Scale.js'
 import { characterLook } from '../chars/presets.js'
@@ -33,7 +36,7 @@ import { addStrings, say, t as tr } from '../ui/i18n.js'
 addStrings('en', { 'hud.wantedLost': 'Wanted level lost' })
 addStrings('nl', { 'hud.wantedLost': 'Je wordt niet meer gezocht' })
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3()
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion()
 const _hit = {}
 const _trace = { dist: 0, actor: null, zone: null, vehicle: null, world: false, normal: new THREE.Vector3(), surf: 0 }
 const MENU_SPOTS = [[690, 1010, 60], [-230, 190, 70], [-250, -1250, 120], [620, -600, 60]]
@@ -470,7 +473,6 @@ export class Game {
   onVehicleImpact(v, point, normal, impact) {
     this.events.emit('vehicleImpact', { vehicle: v, point, normal, impact })
     this.fx.spark(point, normal)
-    this.audio?.play('crash', { pos: point, volume: Math.min(1, impact / 14) })
     if (v.driver === this.player) this.cam.shake = Math.max(this.cam.shake, Math.min(0.5, impact * 0.025))
     if (this.isHost) this.npcs.makeNoise(point.x, point.z, v.driver)
   }
@@ -541,11 +543,21 @@ export class Game {
   }
 
   // host: an NPC goes limp under an impulse and gets up again if it survived
-  knockDown(npc, impulse) {
+  // impulse: change of speed in m/s; point: where the blow landed, if known
+  knockDown(npc, impulse, point) {
     const vis = npc.vis
     if (!vis.ragdoll || vis.ragdollActive) return
-    if (npc.alive) { vis.ragdoll({ impulse }); npc.downT = this.time + 2.2 + Math.random() * 1.5 }
+    if (npc.alive) { vis.ragdoll({ impulse, point }); npc.downT = this.time + 2.2 + Math.random() * 1.5 }
     this.sysSend('core', { k: 'down', id: npc.id, i: [impulse.x, impulse.y, impulse.z].map(n => +n.toFixed(1)) })
+  }
+
+  // how hard and which way a vehicle hits somebody standing at local place l; the way goes to _d in the world
+  _blow(v, t, l) {
+    _q.copy(v.quat).invert()
+    _c.copy(v.vel).applyQuaternion(_q); _b.copy(t === this.player ? this.local.body.vel : t.vel).applyQuaternion(_q)
+    const r = struck(v.def.mass || 1400, girth(v) / 2, v.halfLen, l.x, l.z, _c.x, _c.z, _b.x, _b.z)
+    _d.set(r.x, 0, r.z).applyQuaternion(v.quat).setY(0).normalize()
+    return r
   }
 
   // cars run people over; the car's simulator decides
@@ -562,22 +574,27 @@ export class Game {
         const mine = v.owner === me || (v.owner === null && this.isHost), sp = v.vel.length()
         _a.set(t.pos.x, t.pos.y + 0.6, t.pos.z)
         const l = v.contains(_a, 0.32)
-        if (!l) continue
-        if (mine && sp > 3.5 && (t !== this.player || v.driver !== this.player) && !(t.hitByCarT > this.time)) {
+        if (!l || Math.abs(l.x) > girth(v) / 2 + 0.32) continue
+        // whoever simulates the car takes the health, the host lets residents fall whoever drives
+        const blow = (mine || this.isHost && !t.isPlayer) && sp > 1 && (t !== this.player || v.driver !== this.player) && !(t.hitByCarT > this.time) ? this._blow(v, t, l) : null
+        if (blow?.degree) {
           t.hitByCarT = this.time + 0.8
-          _d.copy(v.vel).normalize()
-          // a car knocks people down; only a fast one kills. Players are tougher than pedestrians.
-          const dmg = t.isPlayer ? Math.min(70, (sp - 3) * 3.2) : Math.min(140, sp * 6)
-          if (this.canHurt(v.driver || t, t) || !v.driver) this.hurt(t, dmg, { by: v.driver, dir: _d, zone: 'torso', weapon: 'car' })
-          _c.copy(v.vel).multiplyScalar(0.75); _c.y = 2 + sp * 0.12
-          if (t === this.player) { if (t.alive && sp > 6 && !this.local.mover?.scripted) this.local.mover?.ragdoll?.(_c) }
-          else if (!t.isPlayer && this.isHost && sp > 5) this.knockDown(t, _c)
-          this.audio?.play('thud', { pos: t.pos })
+          // by the change of speed: a shove, a fall, thrown; only a fast one kills. Players are tougher than pedestrians.
+          const dmg = harm(blow.dv, t.isPlayer)
+          if (mine && dmg > 0 && (this.canHurt(v.driver || t, t) || !v.driver)) this.hurt(t, dmg, { by: v.driver, dir: _d, zone: 'torso', weapon: 'car' })
+          // the vehicle itself takes the legs away and carries them off (Ragdoll._car); this only starts the fall
+          if (blow.degree > 1) {
+            _c.copy(_d).multiplyScalar(Math.min(2, blow.dv * 0.12)); _c.y = 0.2
+            if (t === this.player) { if (t.alive && !this.local.mover?.scripted) this.local.mover?.ragdoll?.(_c) }
+            else if (!t.isPlayer && this.isHost) { _c.add(t.vel); this.knockDown(t, _c) }
+          } else if (t === this.player) this.local.mover?.stagger?.(_d, 0.45)
+          else if (!t.isPlayer && t.alive) t.vis.stagger?.(_c.copy(_d).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -t.yaw))
+          this.events.emit('personHit', { actor: t, vehicle: v, speed: blow.dv }) // nv-audio: heard by who and how fast
         }
-        if (t === this.player || (this.isHost && !t.isPlayer)) {
+        if ((t === this.player || (this.isHost && !t.isPlayer)) && !t.vis.ragdollActive) {
           // push out sideways
           const side = l.x >= 0 ? 1 : -1
-          const out = (v.def.width / 2 + 0.34 - Math.abs(l.x)) * side
+          const out = (girth(v) / 2 + 0.34 - Math.abs(l.x)) * side
           _b.set(out, 0, 0).applyQuaternion(v.quat)
           const tgt = t === this.player ? this.local.body.pos : t.pos
           tgt.x += _b.x; tgt.z += _b.z
@@ -672,15 +689,27 @@ export class Game {
     if (!ui.bigMap?.covers) this.renderer.render(this.scene, this.camera, dt) // ui: nothing to see behind the full map
   }
 
+  // a falling body meets the ground: told like every other contact, a few times a fall. The player's own is in Mover._ragdoll.
+  _thud(n) {
+    const r = n.vis.rag, v = r.thud
+    r.thud = 0
+    if (v < 1.2 || n._thudT > this.time || n.pos.distanceToSquared(this.camera.position) > 2500) return
+    n._thudT = this.time + 0.35
+    const x = r.X[0], y = r.X[1], z = r.X[2], g = this.world.ground(x, z, y + 0.4, 3, _hit)
+    const b = (n._mass ??= { id: 900000 + (this._bodies = (this._bodies || 0) + 1), actor: n, mat: 'flesh', im: 1 / PERSON, hx: 0.25, hy: 0.9, hz: 0.2 })
+    contacts.emit({ kind: 'hit', a: b, matB: ofSurface(g?.surf), pos: { x, y: g ? g.y : y, z }, speed: v, slide: Math.hypot(r.V[0], r.V[2]), impulse: PERSON * 0.55 * v })
+  }
+
   // knocked-down NPCs: follow the ragdoll, then stand up where it came to rest
   _downed() {
     for (const n of this.npcs.list) {
+      if (n.vis.rag?.active && n.vis.rag.thud > 0) this._thud(n)
       if (!n.downT) continue
       const vis = n.vis
       if (vis.ragdollActive) {
         vis.ragdollRoot?.(_a)
         if (this.isHost) { n.pos.x = _a.x; n.pos.z = _a.z; n.vel.set(0, 0, 0) }
-        if (n.alive && this.time > n.downT && vis.ragdollSettled) { n.downT = this.time + (vis.getUp?.() || 1); n.gettingUp = true }
+        if (n.alive && this.time > n.downT && !vis.rag?.offCar?.() && vis.ragdollSettled) { n.downT = this.time + (vis.getUp?.() || 1); n.gettingUp = true }
       } else if (n.gettingUp) { if (this.time > n.downT) { n.gettingUp = false; n.downT = 0 } } else n.downT = 0
     }
   }

@@ -38,7 +38,7 @@ export class Job {
   update(dt) {
     const v = this.v, who = this.who
     this.t += dt
-    if (v.wrecked || v.sunk) { this.S.finish(this, 'wrecked'); return }
+    if (v.lost) { this.S.finish(this, 'wrecked'); return }
     if (!who.alive) { this.S.finish(this, 'left'); return }
     if (who.vehicle !== v || who.seat !== 0) {
       // riders who fell off get a moment to get back on

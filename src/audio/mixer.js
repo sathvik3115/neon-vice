@@ -1,13 +1,24 @@
 // Buses and master chain. Used unchanged by the live context and the offline checks.
-import { gain, filter, convolver, impulse, ceilingCurve, Glide, keep } from './dsp.js'
+import { gain, filter, convolver, impulse, ceilingCurve, Glide, keep, kept } from './dsp.js'
 
-let _street = null
-export const street = () => (_street ||= keep(impulse(1.5, { decay: 2.4, pre: 0.02, lp: 0.42, seed: 11, slaps: [[0.07, 0.8], [0.13, 0.55], [0.21, 0.35]] })))
+// echoes are made at the rate of the sound card: a browser refuses them at any other
+const echoes = new Map()
+const echo = (key, secs, o, rate) => { const k = key + rate; let b = echoes.get(k); if (!b) { b = keep(impulse(secs, { ...o, rate })); echoes.set(k, b) } return b }
+export const street = (rate = 48000) => echo('street', 1.5, { decay: 2.4, pre: 0.02, lp: 0.42, seed: 11, slaps: [[0.07, 0.8], [0.13, 0.55], [0.21, 0.35]] }, rate)
 
 const OPEN = 20000
-let _closet = null, _atrium = null
-export const closet = () => (_closet ||= keep(impulse(0.42, { decay: 2.6, lp: 0.55, pre: 0.003, seed: 61, slaps: [[0.009, 0.9], [0.017, 0.6]] })))
-export const atrium = () => (_atrium ||= keep(impulse(2.2, { decay: 2.2, lp: 0.4, pre: 0.024, seed: 67, slaps: [[0.04, 0.6], [0.071, 0.45]] })))
+// every room its own: length from its size, brightness from its floor, first answers from how far the walls are.
+// Rooms that would come out nearly the same share one, and only the last few are kept.
+const HARD = { tile: 1.25, wood: 1, carpet: 0.62 }
+export function roomEcho(e, rate = 48000) {
+  const reach = Math.min(70, e.reach === Infinity ? 30 : e.reach), hard = HARD[e.floor] ?? 1.1
+  const secs = Math.round(Math.min(2.6, e.secs || (0.26 + reach * 0.024 + e.large * 1.9) * hard) * 10) / 10, wall = Math.max(2.5, reach * 0.3) / 343, lp = Math.round(Math.min(0.62, 0.3 + (hard - 0.6) * 0.42) * 20) / 20
+  const key = `room${secs}|${lp}|${Math.round(wall * 200)}|`
+  const b = echo(key, secs, { decay: 2.3, pre: wall * 0.5, lp, seed: 61 + Math.round(reach), slaps: [[wall, 0.9], [wall * 1.8, 0.6], [wall * 2.7, 0.4]] }, rate)
+  const mine = [...echoes.keys()].filter((k) => k.startsWith('room'))
+  if (mine.length > 5) { const old = mine.find((k) => k !== key + rate); kept.bytes -= echoes.get(old).length * 8; echoes.delete(old) }
+  return b
+}
 
 // Chrome adds make-up gain to DynamicsCompressor; undo it so quiet signals pass at unity
 function makeup(threshold, ratio, knee) {
@@ -49,12 +60,13 @@ export function createMixer(ctx) {
   const duck = gain(ctx, 1, talkMusic)
   const world = gain(ctx, 0, talkWorld), cabin = gain(ctx, 0, near)
   const send = filter(ctx, 'highpass', 160, 0.7)
-  send.connect(convolver(ctx, street(), gain(ctx, 0.9, outside)))
-  const rooms = gain(ctx, 1), small = gain(ctx, 0), large = gain(ctx, 0)
-  rooms.connect(small); rooms.connect(large)
-  small.connect(filter(ctx, 'highpass', 140, 0.6, convolver(ctx, closet(), near)))
-  large.connect(filter(ctx, 'highpass', 140, 0.6, convolver(ctx, atrium(), near)))
-  const envs = { small: new Glide(small.gain, 0), large: new Glide(large.gain, 0), out: new Glide(outside.gain, 1), wall: new Glide(wall.frequency, OPEN), under: new Glide(under.frequency, OPEN), underMusic: new Glide(underMusic.frequency, OPEN) }
+  // open beach to narrow street: how much comes back
+  const canyon = gain(ctx, 0.9, outside), gCanyon = new Glide(canyon.gain, 0.9)
+  send.connect(convolver(ctx, street(ctx.sampleRate), canyon))
+  // two places for an echo, so that one can fade while the next takes over
+  const rooms = gain(ctx, 1), slots = [0, 1].map(() => { const g = gain(ctx, 0, near), c = ctx.createConvolver(), i = gain(ctx, 0, filter(ctx, 'highpass', 140, 0.6, c)); c.normalize = false; c.connect(g); rooms.connect(i); return { c, out: new Glide(g.gain, 0), into: new Glide(i.gain, 0), buf: null } })
+  let slot = 0
+  const envs = { out: new Glide(outside.gain, 1), wall: new Glide(wall.frequency, OPEN), under: new Glide(under.frequency, OPEN), underMusic: new Glide(underMusic.frequency, OPEN) }
   const m = new Glide(master.gain, 1), s = new Glide(sfx.gain, 1), u = new Glide(ui.gain, 1), mu = new Glide(music.gain, 1)
   let duckEnd = 0, duckDepth = 0, talking = false, comms = false
   const lean = (on) => { const t = ctx.currentTime, tc = on ? 0.12 : 0.5; gm.to(talking ? 0.36 : comms ? 0.55 : 1, t, tc); gw.to(talking ? 0.62 : 1, t, tc) }
@@ -64,8 +76,16 @@ export function createMixer(ctx) {
     // cross-fade to a place described in places.js
     place(e, tc = 0.35) {
       const t = ctx.currentTime
-      envs.small.to(e.small, t, tc); envs.large.to(e.large, t, tc); envs.out.to(e.out, t, tc); envs.wall.to(e.wall || OPEN, t, tc); envs.under.to(e.under || OPEN, t, tc * 0.4); envs.underMusic.to(e.under || OPEN, t, tc * 0.4)
+      const wet = e.small + e.large
+      if (wet > 0) {
+        const buf = roomEcho(e, ctx.sampleRate)
+        if (slots[slot].buf !== buf) { const free = slots[1 - slot]; slots[slot].into.to(0, t, 0.05); slots[slot].out.to(0, t, tc); slot = 1 - slot; if (free.buf !== buf) { free.c.buffer = buf; free.buf = buf } }
+        slots[slot].into.to(1, t, 0.02); slots[slot].out.to(wet, t, tc)
+      } else for (const s of slots) { s.into.to(0, t, 0.05); s.out.to(0, t, tc) }
+      envs.out.to(e.out, t, tc); envs.wall.to(e.wall || OPEN, t, tc); envs.under.to(e.under || OPEN, t, tc * 0.4); envs.underMusic.to(e.under || OPEN, t, tc * 0.4)
     },
+    // 0 a beach, 1 a gap between towers
+    walls(k) { gCanyon.to(0.4 + k * 1.3, ctx.currentTime, 0.9) },
     setVolumes(v) {
       const t = ctx.currentTime, k = (x) => Math.pow(Math.min(1, Math.max(0, x)), 1.6)
       if (Number.isFinite(v.master)) m.to(k(v.master), t, 0.03)

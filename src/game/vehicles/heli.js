@@ -1,5 +1,6 @@
 // Helicopters: up and down, tilt, turn, and they level and stop themselves when the controls are let go.
 import * as THREE from 'three'
+import { contacts } from '../../physics/contacts.js'
 import { SURF } from '../../world/World.js'
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
@@ -62,16 +63,13 @@ export function simulate(v, dt, ctl) {
   }
   const nx = Math.sin(v.yaw), nz = Math.cos(v.yaw)
   v.vel.x = nx * vf + nz * vl; v.vel.z = nz * vf - nx * vl
-  v.pos.x += v.vel.x * dt; v.pos.z += v.vel.z * dt; v.pos.y += v.vel.y * dt
   if (!v.landed && v.pos.y <= y0 + 0.03) {
     const fall = -v.vel.y, run2 = Math.hypot(v.vel.x, v.vel.z)
     if (v.overSea) { if (v.pos.y < -0.9) { v.sunk = true; g.onVehicleSunk(v) } else v.vel.multiplyScalar(Math.exp(-3 * dt)) } else {
       v.pos.y = y0
       if (fall > 5.5 || run2 > 9) {
-        const hit = Math.max(fall - 4, (run2 - 7) * 0.7)
-        v.damage(hit * 42)
-        v.dmg.impact(_p.copy(v.pos).setY(v.pos.y + 0.6).addScaledVector(v.vel, 0.05), hit + 3)
-        v._impact(v.pos, UP, hit + 4)
+        const hit = Math.max(fall - 4, (run2 - 7) * 0.7) + 2
+        contacts.emit({ kind: 'hit', a: v.rb, matB: 'concrete', pos: v.pos, normal: UP, speed: Math.max(fall, run2), impulse: hit * v.def.mass, dvA: hit })
       }
       if (fall > 15) v.explode()
       v.vel.y = 0
@@ -83,7 +81,7 @@ export function simulate(v, dt, ctl) {
   v.speed = vf
   v.slip = 0
   v.grounded = v.landed
-  if (v.onWorld) { v._walls(); if (v.rotor > 0.4) strike(v, dt) }
+  if (v.onWorld) { if (v.rotor > 0.4) strike(v, dt) }
   if (v.sunk) v.rotor = 0
 }
 
@@ -102,7 +100,7 @@ function strike(v, dt) {
     v.damage(26)
     v.yawRate += (Math.random() - 0.5) * 1.2
     v.game.fx.spark(_n.copy(_p).addScaledVector(_d, r * 0.95), UP)
-    if (v.game.time - (v._strT ?? -9) > 0.25) { v._strT = v.game.time; v.game.audio?.play('metal', { pos: v.pos, weight: 'heavy' }) }
+    if (v.game.time - (v._strT ?? -9) > 0.25) { v._strT = v.game.time; contacts.emit({ kind: 'hit', a: v.rb, matA: 'metal', matB: 'concrete', pos: _p, normal: UP, speed: 9, impulse: 90, dvA: 0 }) }
     return
   }
 }

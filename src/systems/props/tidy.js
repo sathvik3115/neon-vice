@@ -46,7 +46,7 @@ export class Tidy {
     }
   }
 
-  _home(id) { for (const e of this.props.chunks.values()) { const it = e.items.get(id); if (it) return { kind: it.type, x: it.x, y: it.y, z: it.z }; const d = e.defs.get(id); if (d) return d.of ? null : d } return null }
+  _home(id) { const f = this.props.fixtures?.home(id); if (f) return f; for (const e of this.props.chunks.values()) { const it = e.items.get(id); if (it) return { kind: it.type, x: it.x, y: it.y, z: it.z }; const d = e.defs.get(id); if (d) return d.of ? null : d } return null }
 
   // what is still lying about slides back upright, then the original takes over
   glide(id) {
