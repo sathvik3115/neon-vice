@@ -22,7 +22,9 @@ import { Wanted } from './Wanted.js'
 import { WEAPONS, rayCapsule, rayBox } from './Weapons.js'
 import { createMission, MISSIONS, MODES } from './Missions.js'
 import { hashSeed } from '../chars/looks.js'
-import { struck, harm } from '../physics/people.js'
+import { struck, harm, PERSON } from '../physics/people.js'
+import { contacts } from '../physics/contacts.js'
+import { ofSurface } from '../physics/materials.js'
 import { BASES, fetchAsset } from '../core/assets.js'
 import { CAR_SCALE, CHAR_SCALE } from './Scale.js'
 import { characterLook } from '../chars/presets.js'
@@ -573,18 +575,18 @@ export class Game {
         _a.set(t.pos.x, t.pos.y + 0.6, t.pos.z)
         const l = v.contains(_a, 0.32)
         if (!l) continue
-        const blow = mine && sp > 1 && (t !== this.player || v.driver !== this.player) && !(t.hitByCarT > this.time) ? this._blow(v, t, l) : null
+        // whoever simulates the car takes the health, the host lets residents fall whoever drives
+        const blow = (mine || this.isHost && !t.isPlayer) && sp > 1 && (t !== this.player || v.driver !== this.player) && !(t.hitByCarT > this.time) ? this._blow(v, t, l) : null
         if (blow?.degree) {
           t.hitByCarT = this.time + 0.8
           // by the change of speed: a shove, a fall, thrown; only a fast one kills. Players are tougher than pedestrians.
           const dmg = harm(blow.dv, t.isPlayer)
-          if (dmg > 0 && (this.canHurt(v.driver || t, t) || !v.driver)) this.hurt(t, dmg, { by: v.driver, dir: _d, zone: 'torso', weapon: 'car' })
-          // the vehicle itself carries them off (Ragdoll._car), this only starts the fall at the legs
-          _b.copy(t.pos).addScaledVector(_d, -0.2); _b.y += 0.5
+          if (mine && dmg > 0 && (this.canHurt(v.driver || t, t) || !v.driver)) this.hurt(t, dmg, { by: v.driver, dir: _d, zone: 'torso', weapon: 'car' })
+          // the vehicle itself takes the legs away and carries them off (Ragdoll._car); this only starts the fall
           if (blow.degree > 1) {
-            _c.copy(_d).multiplyScalar(Math.min(4, blow.dv * 0.3)); _c.y = 0.4
-            if (t === this.player) { if (t.alive && !this.local.mover?.scripted) this.local.mover?.ragdoll?.(_c, 0, _b) }
-            else if (!t.isPlayer && this.isHost) { _c.add(t.vel); this.knockDown(t, _c, _b) }
+            _c.copy(_d).multiplyScalar(Math.min(2, blow.dv * 0.12)); _c.y = 0.2
+            if (t === this.player) { if (t.alive && !this.local.mover?.scripted) this.local.mover?.ragdoll?.(_c) }
+            else if (!t.isPlayer && this.isHost) { _c.add(t.vel); this.knockDown(t, _c) }
           } else if (t === this.player) this.local.mover?.stagger?.(_d, 0.45)
           else if (!t.isPlayer && t.alive) t.vis.stagger?.(_c.copy(_d).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -t.yaw))
           this.events.emit('personHit', { actor: t, vehicle: v, speed: blow.dv }) // nv-audio: heard by who and how fast
@@ -687,9 +689,21 @@ export class Game {
     if (!ui.bigMap?.covers) this.renderer.render(this.scene, this.camera, dt) // ui: nothing to see behind the full map
   }
 
+  // a falling body meets the ground: told like every other contact, a few times a fall. The player's own is in Mover._ragdoll.
+  _thud(n) {
+    const r = n.vis.rag, v = r.thud
+    r.thud = 0
+    if (v < 1.2 || n._thudT > this.time || n.pos.distanceToSquared(this.camera.position) > 2500) return
+    n._thudT = this.time + 0.35
+    const x = r.X[0], y = r.X[1], z = r.X[2], g = this.world.ground(x, z, y + 0.4, 3, _hit)
+    const b = (n._mass ??= { id: 900000 + (this._bodies = (this._bodies || 0) + 1), actor: n, mat: 'flesh', im: 1 / PERSON, hx: 0.25, hy: 0.9, hz: 0.2 })
+    contacts.emit({ kind: 'hit', a: b, matB: ofSurface(g?.surf), pos: { x, y: g ? g.y : y, z }, speed: v, slide: Math.hypot(r.V[0], r.V[2]), impulse: PERSON * 0.55 * v })
+  }
+
   // knocked-down NPCs: follow the ragdoll, then stand up where it came to rest
   _downed() {
     for (const n of this.npcs.list) {
+      if (n.vis.rag?.active && n.vis.rag.thud > 0) this._thud(n)
       if (!n.downT) continue
       const vis = n.vis
       if (vis.ragdollActive) {
