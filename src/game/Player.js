@@ -138,8 +138,10 @@ export class LocalPlayer {
     if (died || !a.alive || a.vehicle || this.entry.active) return
     if (cause === 'fall' || cause === 'drown' || cause === 'fire' || WEAPONS[cause]?.melee) return
     if (cause === 'car') {
-      _v.copy(by?.vehicle ? by.vehicle.vel : this.body.vel).clampLength(0, 14)
-      if (amount > 45) { _v.multiplyScalar(0.8); _v.y = 3.2; this.mover.ragdoll(_v) } else this.mover.stagger(_v.normalize(), 0.5)
+      // harm() starts at a change of speed of 3 m/s, which nobody stays upright through; the vehicle does the rest
+      _v.copy(by?.vehicle ? by.vehicle.vel : this.body.vel).setY(0)
+      const v = Math.min(_v.length(), 3 + amount / 3.2)
+      _v.setLength(Math.max(0.6, v * 0.3)).setY(0.4); this.mover.ragdoll(_v)
     } else if (cause !== 'explosion' && amount >= 24) {
       if (by?.pos) _v.subVectors(a.pos, by.pos).setY(0).normalize(); else _v.set(-Math.sin(a.yaw), 0, -Math.cos(a.yaw))
       this.mover.stagger(_v, 0.4)
