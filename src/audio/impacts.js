@@ -17,7 +17,7 @@ export const has = (fam, act) => { const l = ACTIONS[fam]; if (!l) return null; 
 // loudness at the source, 0 to about 1.2, from the energy lost in joules
 export const loudOf = (E) => (E <= 0 ? 0 : E < 100 ? 0.07 * Math.pow(E, 0.35) : Math.min(1.25, 0.351 * Math.pow(E / 100, 0.16)))
 // from the change of speed of a car, m/s
-export const crashOf = (dv) => (dv < 0.9 ? 'tap' : dv < 3 ? 'bump' : dv < 7.5 ? 'hit' : dv < 13 ? 'crash' : 'wreck')
+export const crashOf = (dv) => (dv < 1.2 ? 'tap' : dv < 4 ? 'bump' : dv < 8.8 ? 'hit' : dv < 15.5 ? 'crash' : 'wreck')
 
 // material and shape to family: long thin metal is a pipe, metal that weighs little for its size is a sheet round air
 const seen = new WeakMap()
@@ -78,6 +78,8 @@ function crash(e, fa, fb, add, out) {
   const flip = fa !== 'car', car = (flip ? e.b : e.a)?.car, other = flip ? e.a : e.b, fo = flip ? fa : fb, dv = Math.max(flip ? e.dvB : e.dvA, 0)
   const two = car?.kind === 'bike' || car?.def?.kind === 'bike', boat = car?.kind === 'boat' || car?.def?.kind === 'boat'
   // a light thing hardly moves a car, but is heard on its panels all the same
+  // leaning on something is no knock
+  if (e.kind === 'touch' && dv < 0.35 && !other?.actor) return out
   const act = crashOf(dv), k = heavy(car), loud = Math.max({ tap: 0.12 + dv * 0.12, bump: 0.3 + dv * 0.09, hit: 0.42 + dv * 0.05, crash: 0.6 + dv * 0.035, wreck: 1.15 }[act], Math.min(0.5, loudOf(e.energy) * 0.8))
   const q = car?.quat, up = q ? 1 - 2 * (q.x * q.x + q.z * q.z) : 1, floor = !other && Math.abs(e.normal.y) > 0.65
   const say = (name, l, p, cut, delay = 0) => out.push([name, l, clamp(p, 0.45, 2.1), cut, delay])
@@ -107,7 +109,9 @@ export function heldFor(e) {
   return [`${fam}/${act}`, clamp(0.045 * Math.pow(Math.max(0, watt), 0.28), 0, 0.95), clamp((0.68 + 0.48 * Math.min(1.7, v / 5)) * Math.sqrt(pitchOf(act, size, e.pos)), 0.4, 2)]
 }
 
-const PAIR = 0.11, BODY = 0.045, RATE = { low: 9, medium: 13, high: 16 }, BURST = 7, FRAME = 4, HELD = 6, QUIET = 0.12
+const PAIR = 0.11, BODY = 0.045, RATE = { low: 9, medium: 13, high: 16 }, BURST = 7, FRAME = 4, HELD = 6
+// a rub fades once nothing is told for FADE seconds and lets go of its voice after GONE: jolting along a wall is one sound
+const FADE = 0.07, GONE = 0.4
 export class Impacts {
   // play(name, options): game.audio.play. ears(): { x, y, z }. quality(): name of the graphics preset
   constructor({ play, ears, quality = () => 'high' }) {
@@ -129,10 +133,11 @@ export class Impacts {
     for (const v of list) if (v[1] > top) top = v[1]
     // the same pair, and the same body, only again after a moment or when it is clearly harder
     const give = e.kind === 'break' || e.kind === 'shatter' || e.kind === 'crumple' ? 'b' : 'h', key = e.id + give, was = this.pairs.get(key)
-    if (was && this.t - was.t < PAIR && top < was.top * 1.6) { this.stats.dropped++; return }
+    // things that lie against each other and tremble grow quiet: the wait gets longer with every knock that is no harder
+    if (was) { if (this.t - was.t > 1.2) was.n = 0; if (this.t - was.t < PAIR * (1 + was.n * 0.8) && top < was.top * 1.6) { this.stats.dropped++; return } was.n = top > was.top * 1.3 ? 0 : Math.min(12, was.n + 1) }
     const body = e.a && e.a.id + give, w2 = body && this.bodies.get(body)
     if (w2 && this.t - w2.t < BODY && top < w2.top * 1.6) { this.stats.dropped++; return }
-    if (was) { was.t = this.t; was.top = top } else this.pairs.set(key, { t: this.t, top })
+    if (was) { was.t = this.t; was.top = top } else this.pairs.set(key, { t: this.t, top, n: 0 })
     if (body) { if (w2) { w2.t = this.t; w2.top = top } else this.bodies.set(body, { t: this.t, top }) }
     for (const [name, loud, pitch, cut, delay] of list) {
       const s = SOUNDS[name], near = loud * (s.ref / (s.ref + Math.max(0, d - s.ref) * 1.15))
@@ -177,13 +182,15 @@ export class Impacts {
       Q.length = 0
     }
     for (const [id, o] of this.held) {
-      if (this.t - o.seen > QUIET) { o.s?.stop?.(); this.held.delete(id); continue }
-      const k = Math.min(1, dt * 14)
+      const gap = this.t - o.seen
+      if (gap > GONE) { o.s?.stop?.(); this.held.delete(id); continue }
+      if (gap > FADE) o.want = 0
+      const k = Math.min(1, dt * (gap > FADE ? 22 : 14))
       o.loud += (o.want - o.loud) * k; o.pitch += (o.wantP - o.pitch) * k
-      const volume = clamp(o.loud / SOUNDS[o.name].level, 0.02, 1)
+      const volume = clamp(o.loud / SOUNDS[o.name].level, 0.001, 1)
       if (o.s) o.s.set?.({ volume, pitch: o.pitch }); else { o.s = this.play(o.name, { loop: true, key: 'rub:' + id, pos: o.pos, volume, pitch: o.pitch }); this.log?.push([this.t, o.name, volume, o.pitch]) }
     }
-    if ((this.tidy = (this.tidy || 0) + dt) > 4) { this.tidy = 0; for (const m of [this.pairs, this.bodies]) for (const [k, v] of m) if (this.t - v.t > 1) m.delete(k) }
+    if ((this.tidy = (this.tidy || 0) + dt) > 4) { this.tidy = 0; for (const m of [this.pairs, this.bodies]) for (const [k, v] of m) if (this.t - v.t > 2) m.delete(k) }
   }
 
   _say(q) {

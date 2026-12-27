@@ -1,6 +1,5 @@
 // Vehicles beyond a healthy engine: failing ones, alarms, locks, lids and pumps, and what the services carry with them.
 import { serviceOf } from '../../audio/engine.js'
-import { looseOf } from '../../audio/carlife.js'
 
 const R = Math.random, clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const SMOKE = 400, HOT = 260, LOOPS = ['tyreFlap', 'engineKnock', 'scrape']
@@ -28,9 +27,7 @@ export class Cars {
     if (volume < 0.03) { if (s.held[name]) { s.held[name].stop?.(); s.held[name] = null } return }
     if (s.held[name]) s.held[name].set({ volume, pitch }); else s.held[name] = this.S.play(name, { loop: true, pos: s.v.pos, key: 'car:' + s.v.id + name, volume, pitch })
   }
-  // flat tyres and hanging parts, by the old book-keeping or the new (physics/injury.js)
-  _state(v) { return v.injury ? { flat: v.injury.tyre?.some((t) => t > 0.8) || v.injury.off?.some(Boolean), loose: looseOf(v) > 0.45 } : v.dmg || {} }
-  _bad(v) { const D = this._state(v); return !v.wrecked && !v.sunk && (D.flat || D.loose || v.hp < SMOKE) && (Math.abs(v.speed) > 1 || (v.driver && v.hp < SMOKE)) }
+  _bad(v) { const D = v.dmg || {}; return !v.wrecked && !v.sunk && (D.flat || D.loose || v.hp < SMOKE) && (Math.abs(v.speed) > 1 || (v.driver && v.hp < SMOKE)) }
 
   // every third of a second: who is broken, whose alarm sounds, which services are near
   _look() {
@@ -58,7 +55,7 @@ export class Cars {
     for (const s of this.slots) {
       const v = s.v
       if (!v) continue
-      const sp = Math.abs(v.speed || 0), d = this._state(v), wheels = v.kind !== 'boat' && v.kind !== 'heli' && v.grounded !== false, run = v.engineOn ? v.engineOn({ throttle: 0 }) > 0 : !v.wrecked, gas = v === g.player.vehicle ? Math.abs(g.carControl?.throttle || 0) : 0.4
+      const sp = Math.abs(v.speed || 0), d = v.dmg || {}, wheels = v.kind !== 'boat' && v.kind !== 'heli' && v.grounded !== false, run = v.engineOn ? v.engineOn({ throttle: 0 }) > 0 : !v.wrecked, gas = v === g.player.vehicle ? Math.abs(g.carControl?.throttle || 0) : 0.4
       s.grind = Math.max(0, s.grind - dt)
       this._hold(s, 'tyreFlap', wheels && d.flat && sp > 1 ? clamp(sp / 13, 0.15, 1) : 0, clamp(sp / 11, 0.3, 2.4))
       this._hold(s, 'engineKnock', run && v.hp < HOT && v.kind !== 'heli' ? 0.45 + gas * 0.5 : 0, 0.7 + gas * 0.5 + sp / 70)

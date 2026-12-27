@@ -1,4 +1,4 @@
-// Sound of contacts, without a browser: node tools/physics/sound.mjs [part,part]   parts: takes tell pairs cars flood held memory pictures
+// Sound of contacts, without a browser: node tools/physics/sound.mjs [part,part]   parts: takes tell pairs cars flood held lab memory pictures
 // Writes tools/preview/out/physics-sound.txt, pictures physics-sound-*.png, and the section "Sound" of docs/PHYSICS-RESULTS.md.
 // Nobody has listened to any of this: it measures that sounds differ, follow force and speed, and do not flood.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
@@ -93,7 +93,7 @@ if (want('cars')) {
   const car = { kind: 'car', def: { mass: 1780, kind: 'car' }, quat: { x: 0, y: 0, z: 0, w: 1 } }, A = { id: 9, car, mass: 1780, im: 1 / 1780 }
   const into = (dv, matB, o = {}) => event({ a: A, matA: 'sheet', matB, normal: { x: 0, y: 0, z: 1 }, speed: dv, impulse: 1780 * dv, energy: 0.5 * 1780 * dv * dv, dvA: dv, sizeA: 5, ...o })
   const mains = [], louds = []
-  for (const dv of [0.5, 2, 5, 9, 16]) { const l = voicesFor(into(dv, 'concrete')); mains.push(l[0][0]); louds.push(l[0][1]); lines.push(`      wall at ${String(dv).padStart(4)} m/s  ${l.map((v) => `${v[0]} ${(20 * Math.log10(v[1])).toFixed(0)} dB`).join(', ')}`) }
+  for (const dv of [0.5, 2, 6, 11, 18]) { const l = voicesFor(into(dv, 'concrete')); mains.push(l[0][0]); louds.push(l[0][1]); lines.push(`      wall at ${String(dv).padStart(4)} m/s  ${l.map((v) => `${v[0]} ${(20 * Math.log10(v[1])).toFixed(0)} dB`).join(', ')}`) }
   that('five steps of a crash, louder each time', new Set(mains).size === 5 && louds.every((x, i) => !i || x >= louds[i - 1]), mains.join(' > '))
   const at = {}; for (const [m, o] of [['concrete', {}], ['wood', { b: body('wood', 3, 400), sizeB: 3 }], ['metal', { b: { ...body('metal', 0.1, 60), hy: 3 }, sizeB: 6 }], ['plants', {}], ['glass', {}], ['water', {}], ['sheet', { b: { id: 10, mass: 7400, car: { def: { mass: 7400 } } }, dvB: 1.5 }], ['flesh', { b: { id: 11, mass: 80, actor: {} }, dvA: 0.4, energy: 800, speed: 9 }]]) at[m] = voicesFor(into(6, m, o)).map((v) => v[0]).join(' ')
   for (const m in at) lines.push(`      at 6 m/s into ${m.padEnd(9)} ${at[m]}`)
@@ -124,7 +124,7 @@ if (want('flood')) {
   }
   const { im, log } = rig(), a = body('wood', 0.6, 12)
   for (let f = 0; f < 60; f++) { im.hear(event({ ...drop('wood', 12, 0.66, 3), a, id: 77 })); im.update(1 / 60) }
-  const times = [...new Set(log.map((e) => e.t.toFixed(3)))]; that('the same pair takes a breath', times.length <= 10 && times.length >= 5, `${times.length} blows heard of 60 in a second`)
+  const times = [...new Set(log.map((e) => e.t.toFixed(3)))]; that('the same pair takes a breath', times.length <= 8 && times.length >= 3, `${times.length} blows heard of 60 in a second`)
   const r2 = rig(); r2.im.hear(event({ ...drop('wood', 12, 0.66, 2), a, id: 78 })); r2.im.update(1 / 60); r2.im.hear(event({ ...drop('wood', 12, 0.66, 9), a, id: 78 })); r2.im.update(1 / 60); that('a much harder one is let through at once', new Set(r2.log.map((e) => e.t)).size === 2)
 }
 
@@ -134,10 +134,30 @@ if (want('held')) {
     const h = [1, 3, 8].map((v) => heldFor(event({ kind: 'scrape', held: true, a: body(m, 0.6, mass), matA: m, matB: g, slide: v, impulse: (mass * 9.81) / 60, sizeA: 0.6 })))
     that(`${m} over ${g} follows the speed`, h.every(Boolean) && h[0][1] < h[1][1] && h[1][1] < h[2][1] && h[0][2] < h[2][2], `${h[0][0]}  ${h.map((x) => `${(20 * Math.log10(x[1])).toFixed(0)} dB x${x[2].toFixed(2)}`).join(', ')} at 1, 3, 8 m/s`)
   }
-  const { im, log, live } = rig(), a = body('wood', 0.6, 12); let during = 0
-  for (let f = 0; f < 90; f++) { if (f < 45) im.hear(event({ kind: 'scrape', held: true, a, matA: 'wood', matB: 'concrete', slide: 4 - f / 15, impulse: 2, sizeA: 0.6, id: 3 })); im.update(1 / 60); if (f === 30) during = live.size }
-  const end = log.find((e) => e.stop); that('it starts once and stops when nothing rubs', during === 1 && !live.size && log.filter((e) => e.loop).length === 1 && end.t < 45 / 60 + 0.16, `stopped ${(end.t - 44 / 60).toFixed(2)} s after the last contact`)
+  const { im, log, live } = rig(), a = body('wood', 0.6, 12); let during = 0, loudest = 1, after = 1
+  for (let f = 0; f < 90; f++) { if (f < 45) im.hear(event({ kind: 'scrape', held: true, a, matA: 'wood', matB: 'concrete', slide: 4 - f / 15, impulse: 2, sizeA: 0.6, id: 3 })); im.update(1 / 60); if (f === 30) during = live.size; if (f === 44) loudest = im.held.get(3).loud; if (f === 56) after = (im.held.get(3)?.loud || 0) / loudest }
+  const end = log.find((e) => e.stop); that('it starts once and stops when nothing rubs', during === 1 && !live.size && log.filter((e) => e.loop).length === 1 && after < 0.1, `down to ${(after * 100).toFixed(0)} % 0.2 s after the last contact, voice free after ${(end.t - 44 / 60).toFixed(2)} s`)
   const r = rig(); for (let f = 0; f < 30; f++) { for (let i = 0; i < 20; i++) r.im.hear(event({ kind: 'scrape', held: true, a: { ...a, id: 200 + i }, matA: 'wood', matB: 'concrete', slide: 2 + i * 0.2, impulse: 2, sizeA: 0.6, id: 200 + i })); r.im.update(1 / 60) } that('twenty at once keep to six', r.live.size === 6, `${r.live.size} held`)
+}
+
+if (want('lab')) {
+  head('The real solver (lab.mjs) with this listener: what is heard')
+  const { Lab } = await import('./lab.mjs'), listen = (L, at = { x: 3, y: 1.6, z: -8 }) => { const r = rig(); r.im.ears = () => at; L.contacts.on(r.im.hear); return { ...r, run: (secs) => L.run(secs, () => r.im.update(1 / 60)), said: () => { const m = {}; for (const e of r.log) if (!e.set && !e.stop) m[e.name] = (m[e.name] || 0) + 1; return m } } }
+  const show = (o) => Object.entries(o).map(([k, v]) => (v > 1 ? `${k} x${v}` : k)).join(', '), mains = []
+  for (const [id, kmh] of [['regent', 5], ['regent', 12], ['regent', 25], ['regent', 40], ['regent', 90], ['firetruck', 40], ['razor', 40]]) {
+    const L = new Lab(); L.floor(-60, -60, 60, 60); L.box(0, 0, 20, 60, 6, 2); const c = L.car(id, 0, 0, 0); L.run(0.4); const start = 19 - c.def.length / 2 - 0.6 - kmh / 36; c.put(0, 0, start, 0); const r = listen(L); r.run(0.1); r.log.length = 0; const v = kmh / 3.6; c.join?.(v); c.body.vz = v
+    r.run(2.5); const said = r.said(), first = r.log.find((e) => /^car\//.test(e.name))?.name; mains.push(first); lines.push(`      ${id} into a wall at ${kmh} km/h: ${show(said)}`)
+  }
+  that('a wall at 5, 12, 25, 40 and 90 km/h sounds different each time', new Set(mains.slice(0, 5)).size >= 4, mains.slice(0, 5).join(' > ')); that('a crash is not a machine gun', !lines.slice(-9).some((l) => /car\/(hit|crash|wreck) x[3-9]/.test(l)))
+  { const L = new Lab(); L.floor(-60, -60, 60, 60); const A = L.car('regent', 0, 0, -8), B = L.car('gravelback', 0, 0, 8, Math.PI), r = listen(L); L.run(0.3); A.body.vz = 12; B.body.vz = -8; r.run(3); lines.push(`      head on with a lorry: ${show(r.said())}`); that('two cars, two voices', Object.keys(r.said()).filter((k) => k.startsWith('car/')).length >= 2) }
+  const got = {}
+  for (const [m, h, mass, o] of [['wood', [0.33, 0.33, 0.33], 12], ['sheet', [0.29, 0.44, 0.29], 26], ['metal', [0.05, 1.25, 0.05], 13], ['metal', [0.15, 0.15, 0.15], 60], ['glass', [0.05, 0.15, 0.05], 0.6], ['plastic', [0.2, 0.36, 0.2], 2.2], ['rubber', [0.32, 0.12, 0.32], 9], ['card', [0.29, 0.21, 0.23], 2.5], ['cloth', [0.27, 0.27, 0.25], 5], ['concrete', [0.4, 0.2, 0.2], 60], ['stone', [0.15, 0.12, 0.15], 9]]) {
+    const L = new Lab(); L.floor(-60, -60, 60, 60, 0, 1); const r = listen(L, { x: 1, y: 1.6, z: 3 }), b = L.thing({ h, mass, mat: m }, 0, 2.2, 0, 0.4); b.wx = 1.5; b.wz = 1; b.vx = 1.5; r.run(3.5); const said = r.said(), k = `${m} ${mass} kg`; got[k] = r.log.find((e) => !e.set && !e.stop)?.name; lines.push(`      ${k.padEnd(15)} dropped 2 m on tar: ${show(said)}`)
+    const blows = r.log.filter((e) => !e.loop && !e.set && !e.stop && !e.name.startsWith('asphalt')).length; if (blows > 14) fails.push(k + ' chatters'), lines.push(`FAIL  ${k} chatters: ${blows} blows`)
+  }
+  that('every dropped thing starts with its own stuff', new Set(Object.values(got)).size >= 9, Object.values(got).join(', '))
+  { const L = new Lab(); L.floor(-60, -60, 60, 60, 0, 1); const r = listen(L, { x: 1, y: 1.6, z: 3 }), b = L.thing({ h: [0.33, 0.33, 0.33], mass: 12, mat: 'wood' }, 0, 0.34, -3, 0); L.run(0.3); r.log.length = 0; b.asleep = false; b.vz = 7; r.run(3); const held = r.log.filter((e) => e.loop).map((e) => e.name); lines.push(`      crate pushed along tar at 7 m/s: ${show(r.said())}`); that('a sliding crate scrapes and comes to rest in silence', held.includes('wood/scrape') && r.live.size === 0, `${held.length} start${held.length === 1 ? '' : 's'}`) }
+  facts.push(`In the lab with the real solver a saloon into a wall at 5, 12, 25, 40 and 90 km/h starts with ${mains.slice(0, 5).join(', ')}.`)
 }
 
 if (want('memory')) {

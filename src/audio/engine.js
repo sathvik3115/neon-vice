@@ -152,7 +152,7 @@ export class EngineVoice {
     this.then = now
     let quick = 0.06
     if (sick > 0.02) {
-      if (now > this.off && Math.random() < dt * sick * (5 + x * 7)) this.off = now + 0.045 + Math.random() * 0.1 * (0.5 + sick)
+      if (now > this.off + 0.06 && Math.random() < dt * sick * (2.4 + x * 4)) this.off = now + 0.04 + Math.random() * 0.06
       if (now < this.off) { vol *= 0.22; load *= 0.2; quick = 0.012 }
       rpm *= 1 + (Math.sin(now * 5.1) * 0.6 + Math.sin(now * 8.7)) * 0.022 * sick
     }

@@ -470,7 +470,6 @@ export class Game {
   onVehicleImpact(v, point, normal, impact) {
     this.events.emit('vehicleImpact', { vehicle: v, point, normal, impact })
     this.fx.spark(point, normal)
-    this.audio?.play('crash', { pos: point, volume: Math.min(1, impact / 14) })
     if (v.driver === this.player) this.cam.shake = Math.max(this.cam.shake, Math.min(0.5, impact * 0.025))
     if (this.isHost) this.npcs.makeNoise(point.x, point.z, v.driver)
   }

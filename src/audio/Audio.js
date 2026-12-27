@@ -9,7 +9,7 @@ import { WeatherBed } from './weather.js'
 import { Club, PLACES } from './places.js'
 import { Score } from './score.js'
 import { Comms } from './comms.js'
-import { BIKES, HEAVY, CarLife, sickOf, tyresOf } from './carlife.js'
+import { BIKES, HEAVY, CarLife, revsOf, sickOf, tyresOf } from './carlife.js'
 import { Vector3 } from 'three'
 import { clamp, gain, filter, panner, Glide, kept } from './dsp.js'
 
@@ -33,6 +33,8 @@ export function spatial(L, p, ref, max, hf, o = {}) {
   return o
 }
 
+// what must not come late once somebody is at the wheel
+const READY = ['car/bump', 'car/hit', 'car/crash', 'concrete/heavy', 'car/stop', 'car/spring', 'car/scrape']
 const IDLE = { set() {}, stop() {}, playing: false }
 const LOUDEST = (a, b) => b.rank - a.rank
 const HERE = { gain: 1, pan: 0, lp: 19000, d: 0 }
@@ -56,6 +58,7 @@ export class AudioSystem {
     if (!this.bank && typeof OfflineAudioContext !== 'undefined') {
       this.bank = bank()
       this._limits(quality)
+      this.bank.want('car/tap') // starts the worker that draws them (render.js)
       // a small machine makes its engines and sirens when they are first heard
       const jobs = [() => street(this.ctx?.sampleRate), ...MUSIC, ...(this.bank.limit.lean ? CARS.slice(0, 2) : CARS), crickets]
       const step = () => { const j = jobs.shift(); if (!j) { warm = true; return } try { j() } catch (e) { /* built on demand instead */ } setTimeout(step, 40) }
@@ -545,6 +548,7 @@ export class AudioSystem {
     if (car !== w.car) {
       w.car = car; w.spool = 0; w.beep = w.tick = 0; w.braked = false; w.chatter = 3 + Math.random() * 6
       if (car) {
+        if (!isHeli(car)) for (const n of READY) this.bank?.want(n)
         w.engine.set(engineOf(car)); w.box.set(PROFILES[w.engine.cls]); w.lastSpeed = car.speed || 0; w.throttle = 0
         w.heli.spool = heli && Math.abs(car.speed || 0) > 4 ? 1 : 0.15
         if (!car.wrecked && !car.hotwire && !(car.fuel <= 0) && !heli && Math.abs(car.speed || 0) < 2) this.play('ignition', { pitch: { bike: 1.35, truck: 0.72, bus: 0.72, boat: 0.9 }[kind] || (w.engine.cls === 'cruiser' ? 0.86 : 1) })
@@ -568,8 +572,8 @@ export class AudioSystem {
     const boat = w.engine.cls === 'outboard', was = w.box.load || 0, handbrake = mine && !!ctl.handbrake
     let rpm = w.box.update(dt, speed, car.def?.topSpeed || 50, w.throttle, grounded || boat, !boat && handbrake && Math.abs(speed) < 6)
     // the physics knows the revs and the load; the box above only guesses them
-    const own = Number.isFinite(car.rpm) && car.rpm > 0 && !!car.wheels?.length, cls = w.engine.cls, upshift = own && car.gear > w.gear && w.gear > 0
-    if (own) { rpm = Math.min(car.rpm, w.box.p.red * 1.06); w.box.load = clamp(Number.isFinite(car.load) ? car.load : car.shift > 0 ? 0.06 : Math.abs(w.throttle), 0, 1) }
+    const real = revsOf(car, w.box.p), own = real > 0, cls = w.engine.cls, upshift = own && car.gear > w.gear && w.gear > 0
+    if (own) { rpm = real; w.box.load = clamp(Number.isFinite(car.load) ? car.load : car.shift > 0 ? 0.06 : Math.abs(w.throttle), 0, 1) }
     w.gear = car.gear
     const hot = cls === 'sport' || cls === 'hyper' || cls === 'muscle' || cls === 'bike' || cls === 'vtwin'
     if (hot && rpm > w.box.p.red * 0.6 && (((own ? upshift : w.box.shifted === 1) && was > 0.7) || (was > 0.55 && pedal < 0.1 && Math.random() < dt * 14))) this.play('pop', { volume: 0.4 + Math.random() * 0.6 })
@@ -634,7 +638,7 @@ export class AudioSystem {
       if (s.fresh) { s.engine.set(cls); s.box ||= new Gearbox(p); s.box.set(p); s.sp = sp }
       const acc = clamp((sp - s.sp) / dt / 5, 0, 1); s.sp = sp
       s.th = (s.th || 0) + (acc * 0.8 + 0.15 - (s.th || 0)) * Math.min(1, dt * 4)
-      const guess = s.box.update(dt, v.speed || 0, v.def?.topSpeed || 48, s.th, true, false), rpm = v.rpm > 0 && v.wheels?.length ? Math.min(v.rpm, p.red * 1.05) : guess, o = this._move(s, dt, 5, 75, 34), wall = this._behind(v.pos, o.d)
+      const guess = s.box.update(dt, v.speed || 0, v.def?.topSpeed || 48, s.th, true, false), rpm = revsOf(v, p) || guess, o = this._move(s, dt, 5, 75, 34), wall = this._behind(v.pos, o.d)
       if (wall) { o.gain *= 1 - wall * 0.4; o.lp = Math.min(o.lp, 20000 * Math.pow(0.03, wall)) }
       // other people's tyres are heard as well
       const slide = tyresOf(v, sp); s.cry = Math.max(0, (s.cry || 0) - dt)

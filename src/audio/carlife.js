@@ -9,14 +9,21 @@ const SQUEAKY = new Set(['cruiser', 'van', 'diesel', 'bus', 'bigrig'])
 
 // 0 whole to 1 gone, whoever keeps the books: parts of physics/injury.js, or the old condition
 export function sickOf(car) {
-  const e = car?.injury?.engine ?? car?.parts?.engine
+  const e = car?.dmg?.inj?.engine
   if (Number.isFinite(e)) return clamp(e, 0, 1)
   return Number.isFinite(car?.hp) ? clamp((420 - car.hp) / 400, 0, 0.9) : 0
 }
 export function looseOf(car) {
-  const i = car?.injury
-  if (i?.zone) { let s = 0; for (const z of i.zone) s += z; return clamp(s / 2.2, 0, 1) }
+  const i = car?.dmg?.inj
+  if (i?.zone) { let s = car.dmg.loose ? 0.8 : 0; for (const z of i.zone) s += z; return clamp(s / 2.2, 0, 1) }
   return car?.dmg?.loose ? 0.8 : Number.isFinite(car?.hp) ? clamp((800 - car.hp) / 800, 0, 0.7) : 0
+}
+
+// the revs of the physics on the scale of the engine heard: its own idle and red line
+export function revsOf(car, p) {
+  if (!(car.rpm > 0) || !car.wheels?.length) return 0
+  const s = car.motion?.car?.spec
+  return s ? p.idle + clamp((car.rpm - s.idle) / (s.red - s.idle), -0.3, 1.06) * (p.red - p.idle) : Math.min(car.rpm, p.red * 1.06)
 }
 
 // how the tyres do: bite 0..1 (rubber letting go), rub in m/s, low when locked or spinning rather than sliding sideways,
