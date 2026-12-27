@@ -10,10 +10,12 @@ import Soundscape from '../../src/systems/soundscape.js'
 import { MOODS } from '../../src/audio/score.js'
 import { Bank, LIMITS } from '../../src/audio/bank.js'
 import { createMixer } from '../../src/audio/mixer.js'
+import { contacts } from '../../src/physics/contacts.js'
+import { features, apart, fft } from '../physics/listen.mjs'
 // the checks compare every take, so nothing is thinned out or dropped here
 bank().keep = true
 
-const TOP = { compact: 47, sedan: 45, suv: 42, van: 39, muscle: 53, sport: 56, hyper: 62, bike: 58, diesel: 31, outboard: 27, truck: 31, bus: 27, boat: 27, heli: 48 }
+const TOP = { compact: 47, sedan: 45, suv: 42, van: 39, muscle: 53, sport: 56, hyper: 62, bike: 58, diesel: 31, outboard: 27, truck: 31, bus: 27, boat: 27, heli: 48, cruiser: 40, bigrig: 32, vtwin: 47, twin: 43, single: 27, scooter: 27 }
 const KINDS = ['bike', 'truck', 'bus', 'boat', 'heli']
 
 // a stand-in for the Game object, holding only what the audio module reads
@@ -182,7 +184,7 @@ function pitchOf(buf) {
   return all.sort((a, b) => a - b)[all.length >> 1] || 0
 }
 
-const GROUPS = ['shots', 'more1', 'more2', 'more3', 'new1', 'new2', 'new3', 'voices', 'weather', 'places', 'held', 'music', 'distance', 'radio', 'engines', 'vehicles', 'world', 'service', 'rooms', 'scape', 'scape2', 'memory', 'mix', 'safety']
+const GROUPS = ['shots', 'more1', 'more2', 'more3', 'new1', 'new2', 'new3', 'voices', 'weather', 'places', 'held', 'music', 'distance', 'radio', 'engines', 'vehicles', 'world', 'service', 'rooms', 'scape', 'scape2', 'memory', 'mix', 'safety', 'touch', 'drive']
 // runs the named groups; check.mjs gives each its own page so they render side by side
 async function check(groups = GROUPS, onBuffer = async () => {}) {
   const want = (g) => groups.includes(g)
@@ -396,6 +398,60 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
   }))
   let sk = null
   await row('tyre screech', await scene(3, (sys, g, t, dt) => { if (!sk) { sk = g.car('sport', { speed: 20 }); sk.driver = g.player; g.player.vehicle = sk } sk.slip = t > 0.5 && t < 2 ? 10 : 0; sys.update(dt, g) }, { radio: OFF }))
+  }
+
+  if (want('drive')) {
+    head('Cars by what the physics says')
+    const wheel = (o = {}) => ({ load: 4300, travel: 0, contact: true, slipLong: 0, slipLat: 0, surf: 1, ...o })
+    const ride = (o, secs = 2.4, each) => { let car = null, box = {}; return scene(secs, (sys, g, t, dt) => { if (!car) { car = g.car(o.cls || 'sedan', { speed: o.speed ?? 12, rpm: o.rpm ?? 2500, load: o.load ?? 0.8, gear: 2, hp: o.hp ?? 1000, wheels: [0, 1, 2, 3].map(() => wheel(o.wheel)) }); car.def.mass = o.mass || 1780; if (o.id) car.def.id = o.id; if (o.off) car.engineOn = () => 0; g.player.vehicle = car } g.carControl.throttle = o.load ?? 0.8; g.weather.wetness = o.wet || 0; each?.(car, t, sys, g); sys.update(dt, g); box.sys = sys }, { radio: OFF, need: ['car/spring', 'car/stop', 'car/chirp', 'car/clunk', 'car/stones', 'car/valve', 'car/rattle', 'car/lever', 'car/squeak'] }) }
+    const kinds = Object.keys(PROFILES), F = {}
+    await Promise.all(kinds.map(async (k) => { const p = PROFILES[k], x = cut(await ride({ cls: k, rpm: p.idle + (p.red - p.idle) * 0.45, speed: 0.6, load: 1 }), 1.2, 2.3); F[k] = features(x.getChannelData(0), R); await onBuffer('steady ' + k, x) }))
+    const close = kinds.flatMap((a, i) => kinds.slice(0, i).map((b) => [apart(F[a], F[b]), a, b])).sort((a, b) => a[0] - b[0])
+    that('no two kinds of engine are alike at the same share of their revs', close[0][0] > 0.55, `closest: ${close.slice(0, 3).map(([d, a, b]) => `${a} and ${b} ${d.toFixed(2)}`).join(', ')}`)
+    // which revs explain the lines in the spectrum best: strong on every multiple of half a turn, nothing in between
+    const beat = async (rpm) => { const x = cut(await ride({ cls: 'muscle', rpm, speed: 0.6 }), 1, 2.4).getChannelData(0), N = 65536, re = new Float64Array(N), im = new Float64Array(N); for (let i = 0; i < x.length && i < N; i++) re[i] = x[i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / x.length)); fft(re, im); const P = (hz) => { const k = Math.round((hz * N) / R); let m = 0; for (let j = k - 1; j <= k + 1; j++) m = Math.max(m, Math.hypot(re[j], im[j])); return m }; let best = [-1, 0]; for (let r = 1200; r < 6000; r += 10) { let on = 0, off = 0; for (let k = 3; k < 30; k++) { on += P((k * r) / 120); off += P(((k + 0.5) * r) / 120) } if (on - off > best[0]) best = [on - off, r] } return best[1] }
+    const [a, b] = [await beat(2000), await beat(4000)]; that('the engine follows the revs of the physics', Math.abs(a / 2000 - 1) < 0.03 && Math.abs(b / 4000 - 1) < 0.03, `heard ${a} and ${b} at 2000 and 4000`)
+    const dips = (x) => { const d = x.getChannelData(0), w = 960, e = []; for (let i = 0; i + w < d.length; i += w) { let s = 0; for (let j = 1; j < w; j++) s += (d[i + j] - d[i + j - 1]) ** 2; e.push(Math.sqrt(s / w)) } const m = [...e].sort((p, r) => p - r)[e.length >> 1]; return e.filter((v) => v < m * 0.6).length }
+    let drops = 0; const well = dips(cut(await ride({ rpm: 3000, speed: 0.6 }, 6), 1, 6)), ill = dips(cut(await ride({ rpm: 3000, speed: 0.6, hp: 60 }, 6, (car, t, sys) => { const o = sys.world?.engine.off; if (o && o !== sys.seen) { sys.seen = o; drops++ } }), 1, 6)); that('a failing engine misses beats', ill > well + 4, `${ill} gaps against ${well} in five seconds, ${drops} set`)
+    const hi = async (o) => split(cut(await ride({ speed: 18, load: 0.1, rpm: 2200, ...o }), 1.2, 2.3), 900).hi
+    const [roll, slide, lawn, lock, damp, cobble] = await Promise.all([{}, { wheel: { slipLat: 7 } }, { wheel: { slipLat: 7, surf: 3 } }, { wheel: { slipLong: -1 } }, { wheel: { slipLat: 7 }, wet: 1 }, { wheel: { surf: 4 } }].map(hi))
+    that('tyres cry when they slide and when they lock', slide > roll + 4 && lock > roll + 4, `${f(roll)} dB rolling, ${f(slide)} sliding, ${f(lock)} locked`)
+    const tonal = async (surf) => -features(cut(await ride({ speed: 18, load: 0, rpm: 900, off: 1, wheel: { slipLat: 7, surf } }), 1.2, 2.3).getChannelData(0), R).flat, [tar, turf] = [await tonal(1), await tonal(3)]
+    that('on grass they swish instead of crying, on sand they are heard', tar > turf + 0.3 && cobble > roll + 1, `tonality ${tar.toFixed(1)} on tar, ${turf.toFixed(1)} on grass; ${f(cobble)} dB rolling on sand`)
+    that('rain does not drown them', damp > roll + 3, `${f(damp)} dB sliding in the wet`)
+    const said = async (o, each, secs = 2.4) => { const n = []; await ride(o, secs, (car, t, sys, g) => { if (!sys.spy) { sys.spy = 1; const real = sys.play.bind(sys); sys.play = (k, p) => { n.push(k); return real(k, p) } } each(car, t, g) }); return n }
+    const bump = await said({}, (car, t) => { const on = t > 1 && t < 1.05; for (const w of car.wheels) { w.travel = on ? 0.09 : 0; w.load = on ? 21000 : 4300 } }), kerb = await said({}, (car, t) => { for (const w of car.wheels) w.travel = t > 1 && t < 1.08 ? 0.05 : 0 })
+    that('springs, and what they stop against', bump.includes('car/stop') && kerb.includes('car/spring') && !kerb.includes('car/stop'), `${bump.join(' ')} | ${kerb.join(' ')}`)
+    const jump = await said({ speed: 16 }, (car, t) => { for (const w of car.wheels) { w.contact = t < 0.8 || t > 1.5; w.load = w.contact ? 4300 : 0 } }); that('landing: rubber catches up', jump.includes('car/chirp'), jump.join(' '))
+    const gears = await said({ cls: 'truck', mass: 7400 }, (car, t) => { car.gear = t < 1.2 ? 2 : 3; car.load = t < 1.6 ? 1 : 0; g0(car) }), stop = await said({ speed: 0 }, (car, t, g) => { car.speed = 0; g.carControl.handbrake = t > 1 }); that('a lorry changes gear and lets off its turbo; a handbrake clicks', gears.includes('car/clunk') && gears.includes('car/valve') && stop.includes('car/lever'), `${gears.join(' ')} | ${stop.join(' ')}`)
+    const dirt = await said({ speed: 20, wheel: { surf: 5 } }, () => {}, 4); that('stones on a dirt road', dirt.filter((n) => n === 'car/stones').length > 2, `${dirt.filter((n) => n === 'car/stones').length} in four seconds`)
+    function g0(car) { car.rpm = 2000 }
+  }
+
+  if (want('touch')) {
+    head('Contacts, from the event to the ear')
+    const order = []
+    await single(0.3, (sys) => { for (let i = 0; i < 80; i++) { sys.last.clear(); sys.play('wood/hit', { volume: 0.5 }); order.push(sys.variant.get('wood/hit')) } }, ['wood/hit']); that('a take never comes twice in a row', order.every((v, i) => !i || v !== order[i - 1]) && new Set(order).size >= 4, `${new Set(order).size} takes in 80 blows`)
+    const at = { x: 3, y: 1, z: 0 }, one = (o, need = ['sheet/hit'], set = () => {}) => single(1, (sys) => { set(sys); sys.play(need[0], { pos: at, volume: 1, ...o }) }, need)
+    const tone = (x) => features(x.getChannelData(0).slice(R * LEAD), R).centre
+    const open = tone(await one({})), dull = tone(await one({ cut: 700 })); that('something soft on the other side takes the edge off', dull < open * 0.7, `centre ${dull.toFixed(0)} against ${open.toFixed(0)} Hz`)
+    const wall = { x: 18, y: 1, z: -14 }, behind = (hit) => single(1, (sys) => { sys.rays = 5; sys.game = { world: { raycast: () => (hit ? { distance: 6 } : null) } }; sys.play('car/crash', { pos: wall }) }, ['car/crash'])
+    const x1 = await behind(false), x2 = await behind(true); that('a crash behind a building is muffled', tone(x2) < tone(x1) * 0.75 && stats(x2).rms < stats(x1).rms - 2, `centre ${tone(x2).toFixed(0)} against ${tone(x1).toFixed(0)} Hz, ${f(stats(x2).rms)} against ${f(stats(x1).rms)} dB`)
+    const tail = async (env) => { const c = new OfflineAudioContext(1, R * 3, R), m = createMixer(c); m.place(PLACES[env], 0.001); const b = new AudioBuffer({ length: 480, sampleRate: R, numberOfChannels: 1 }), y = b.getChannelData(0); for (let i = 0; i < 480; i++) y[i] = Math.sin(i * 1.7) * Math.sin(i * 0.31); const n = c.createBufferSource(); n.buffer = b; n.connect(m.rooms); n.start(0.2); const d = (await c.startRendering()).getChannelData(0), w = 480, e = []; for (let i = 0; i + w < d.length; i += w) { let s = 0; for (let j = 0; j < w; j++) s += d[i + j] ** 2; e.push(s) } let sum = e.reduce((p, q) => p + q, 0), left = sum, k = 0; while (left > sum * 1e-3) left -= e[k++]; return k * w / R - 0.2 }
+    const T = {}; for (const k of ['cafe', 'clothes', 'gym', 'bank', 'mall']) T[k] = await tail(k); that('rooms have echoes of their own', T.clothes < T.gym && T.cafe < T.bank && T.bank <= T.mall + 0.05 && new Set(Object.values(T).map((x) => x.toFixed(2))).size >= 4, Object.entries(T).map(([k, v]) => `${k} ${v.toFixed(2)} s`).join(', '))
+    let ok = true; try { const c = new OfflineAudioContext(2, 4410, 44100), m = createMixer(c); m.place(PLACES.bank); m.place(PLACES.cafe) } catch (e) { ok = e.message } that('a sound card of 44.1 kHz is no trouble', ok === true, ok === true ? '' : ok)
+    const ids = {}; await single(0.3, (sys) => { for (const m of ['metal', 'glass', 'wood', 'plants', 'gravel', 'sand']) { sys.voices.length = 0; sys.play('step', { mat: m }); ids[m] = sys.voices.map((v) => v.id).join('+') } sys.voices.length = 0; sys.litter = () => true; sys.last.clear(); sys.play('step', { surf: 2, pos: at }); ids.shards = sys.voices.map((v) => v.id).join('+') }, ['foot/metal', 'foot/glass', 'foot/leaves', 'foot/gravel', 'step:wood']); that('steps by material, and on broken glass', new Set(Object.values(ids)).size === 7 && ids.shards.includes('foot/glass') && ids.shards.includes('step:pave'), Object.entries(ids).map((x) => x.join(' ')).join(', '))
+    const doors = {}; await scene(2, (sys, g, t, dt) => { if (t === 0) sys.setEnvironment('bank'); sys.update(dt, g); if (Math.abs(t - 0.5) < 0.012) { sys.voices.length = 0; sys.play('doorBuilding'); doors.bank = sys.voices.map((v) => v.id).join() ; sys.setEnvironment('policeStation') } if (Math.abs(t - 1) < 0.012) { sys.voices.length = 0; sys.play('doorBuilding'); doors.police = sys.voices.map((v) => v.id).join() } }, { ...QUIET, need: ['door/glass', 'door/metal'] }); that('doors by their place', doors.bank === 'door/glass' && doors.police === 'door/metal', JSON.stringify(doors))
+    // the whole way: contacts.emit, soundscape, impacts, engine
+    const g = fakeGame(), calls = []; g.time = 0; g.camera.position = { x: 0, y: 2, z: 6 }; g.events = { m: new Map(), on(n, fn) { (this.m.get(n) || this.m.set(n, []).get(n)).push(fn); return () => {} }, emit(n, e) { for (const fn of this.m.get(n) || []) fn(e) } }; g.audio = { play: (n, o) => { calls.push(n); return { set() {}, stop() { calls.push('-' + n) } } }, swap: (o, n) => { calls.push(`${o}>${n}`) }, setTalking() {}, setMood() {}, setDay() {} }; g.systems = { get: () => null }; g.interiors = null
+    const S = new Soundscape(g); S.start(); const step = (n = 1) => { for (let i = 0; i < n; i++) { g.time += 1 / 60; S.impacts.update(1 / 60) } }, take = () => calls.splice(0)
+    take(); const crate = { id: 1, im: 1 / 12, mass: 12, hx: 0.33, hy: 0.33, hz: 0.33, mat: 'wood' }; contacts.emit({ kind: 'hit', a: crate, matB: 'sand', speed: 4, impulse: 48, pos: { x: 1, y: 0, z: 2 } }); step(); const c1 = take()
+    contacts.emit({ kind: 'shatter', a: null, matA: 'glass', sizeA: 1.2, energy: 40, pos: { x: 1, y: 0, z: 2 } }); step(); const c2 = take()
+    const v = { id: 'v1', def: { mass: 1500, kind: 'car', length: 4 }, pos: { x: 2, y: 0, z: 1 }, quat: { x: 0, y: 0, z: 0, w: 1 }, speed: 9 }; g.events.emit('vehicleImpact', { vehicle: v, point: v.pos, normal: { x: 1, y: 0, z: 0 }, impact: 9 }); step(); const c3 = take()
+    step(30); contacts.emit({ kind: 'hit', a: { id: 2, im: 1 / 1500, mass: 1500, car: v, mat: 'sheet' }, matB: 'concrete', speed: 9, impulse: 13500, normal: { x: 1, y: 0, z: 0 }, pos: v.pos }); g.events.emit('vehicleImpact', { vehicle: v, point: v.pos, normal: { x: 1, y: 0, z: 0 }, impact: 9 }); step(); const c4 = take(); S.stop()
+    that('a crate in the sand', c1.includes('wood/hit') && c1.includes('sand/hit'), c1.join(' ')); that('a pane', c2.includes('glass/shatter'), c2.join(' ')); that('a car by the old event', c3.includes('car/crash') && c3.includes('crash>null'), c3.join(' ')); that('and once only when the physics told it too', c4.filter((n) => n === 'car/crash').length === 1, c4.join(' '))
+    contacts.emit({ kind: 'hit', a: crate, matB: 'sand', speed: 4, impulse: 48 }); that('silent after stop', !calls.length)
+    let peak = 0; const pile = await single(2.5, (sys) => { for (const n of ['car/wreck', 'car/crash', 'car/hit', 'glass/shatter', 'concrete/heavy', 'sheet/bits', 'plastic/bits', 'pipe/heavy']) sys.play(n, { pos: { x: 1, y: 1, z: 3 } }) }, ['car/wreck', 'car/crash', 'car/hit', 'glass/shatter', 'concrete/heavy', 'sheet/bits', 'plastic/bits', 'pipe/heavy']); peak = stats(pile).peak; that('eight crashes at once stay under the ceiling', peak < 1 && peak > 0.3, peak.toFixed(3))
   }
 
   if (want('world')) {

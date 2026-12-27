@@ -3,6 +3,8 @@
 // crowds, gangs, world events), works.js (machines, water, big buildings), year.js (special days, storms, food stands),
 // tale.js (music for the story). game.audio does the playing.
 import { addStrings, t } from '../ui/i18n.js'
+import { contacts } from '../physics/contacts.js'
+import { Impacts } from '../audio/impacts.js'
 import { Fight } from './soundscape/fight.js'
 import { Cars } from './soundscape/cars.js'
 import { City } from './soundscape/city.js'
@@ -14,6 +16,8 @@ addStrings('en', { 'audio.police': 'Police radio', 'audio.ambulance': 'Ambulance
 addStrings('nl', { 'audio.police': 'Politieradio', 'audio.ambulance': 'Ambulanceradio', 'audio.fire': 'Brandweerradio' })
 const LABELS = { get police() { return t('audio.police') }, get ambulance() { return t('audio.ambulance') }, get fire() { return t('audio.fire') } }
 
+const UP = { x: 0, y: 1, z: 0 }
+
 export default class Soundscape {
   static id = 'soundscape'
   static order = 96
@@ -23,6 +27,9 @@ export default class Soundscape {
     this.parts = [new Fight(this), new Cars(this), new City(this), new Works(this), new Year(this), new Tale(this)]
     this.offs = []; this.later = []; this.on = false; this.ms = 0
     this.onKey = (e) => this._key(e)
+    this.told = new WeakMap()
+    // whatever touches anything: audio/impacts.js
+    this.impacts = new Impacts({ play: (n, o) => this.play(n, o), ears: () => game.camera.position, quality: () => game.quality?.name })
   }
 
   start() {
@@ -30,8 +37,11 @@ export default class Soundscape {
     const g = this.game, on = (n, f) => this.offs.push(g.events.on(n, (e) => { if (!this.on) return; try { f(e || {}) } catch (err) { this._oops(n, err) } }))
     this.on = true; this.lap = 0
     g.audio?.radio?.setLabels?.(LABELS)
+    if (g.audio?.system) g.audio.system.litter = (p) => this.impacts.glassAt(p)
     addEventListener('keydown', this.onKey)
     for (const p of this.parts) p.start(on)
+    this.offs.push(contacts.on((e) => { if (e.a?.car) this.told.set(e.a.car, g.time); if (e.b?.car) this.told.set(e.b.car, g.time); this.impacts.hear(e) }))
+    on('vehicleImpact', (e) => this._bang(e))
     const mine = (e) => !e.by || e.by === g.player
     // these systems play an older sound in the same breath; it makes way
     on('jobDone', (e) => { if (mine(e)) this.swap('levelUp', 'jobLevel') })
@@ -50,7 +60,16 @@ export default class Soundscape {
     for (const f of this.offs.splice(0)) f?.()
     this.later.length = 0
     for (const p of this.parts) p.stop()
+    this.impacts.stop()
     this.game.audio?.setTalking?.(false)
+  }
+
+  // a car that hit something without the physics telling so (moved by another machine, or by the old rules)
+  _bang({ vehicle: v, point, normal, impact }) {
+    this.game.audio?.swap?.('crash', null)
+    if (!v || !point || this.game.time - (this.told.get(v) ?? -9) < 0.12) return
+    const m = v.def?.mass || 1500
+    this.impacts.hear({ kind: 'hit', a: { id: 'v' + v.id, car: v, mass: m }, b: null, matA: 'sheet', matB: 'concrete', pos: point, normal: normal || UP, speed: impact, slide: 0, impulse: m * impact, energy: 0.5 * m * impact * impact, dvA: impact, dvB: 0, sizeA: v.def?.length || 4, sizeB: 0, id: 'old' + v.id, held: false })
   }
 
   play(name, opts) { return this.game.audio?.play(name, opts) }
@@ -77,6 +96,7 @@ export default class Soundscape {
     g.audio?.setTalking?.(!!(hud?.talking ?? hud?._subT))
     const r = g.systems?.get?.('races')?.mine, n = r?.L?.gates?.length
     if (n && r.L.laps > 1) { const l = Math.floor(r.gate / n); if (l > this.lap && r.gate < n * r.L.laps) this.swap('checkpoint', 'lap'); this.lap = l } else this.lap = 0
+    this.impacts.update(dt)
     for (const p of this.parts) try { p.update(dt) } catch (e) { this._oops('update', e) }
     this.ms += (performance.now() - t0 - this.ms) * 0.02
   }

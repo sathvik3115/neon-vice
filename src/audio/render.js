@@ -1,8 +1,20 @@
 import { rng, gain, filter, makeBuffer } from './dsp.js'
+import { drawPad } from './matter.js'
+import MatterWorker from './matterWorker.js?worker&inline'
+
+// Sounds of touching (matter.js) are drawn by hand, sample by sample: a worker does it, so that no frame waits for a crash.
+let hand = null, turn = 0
+const wait = new Map()
+function draw(id, seed, rate) {
+  if (hand === null) try { hand = new MatterWorker(); hand.onmessage = ({ data: [n, x, e] }) => { const w = wait.get(n); wait.delete(n); if (x) w[0](x); else w[1](new Error(e)) }; hand.onerror = () => { hand = false; for (const [k, w] of wait) { wait.delete(k); w[1](new Error('worker')) } } } catch (e) { hand = false }
+  if (!hand) return Promise.resolve(drawPad(id, seed, rate))
+  return new Promise((ok, no) => { wait.set(++turn, [ok, no]); hand.postMessage([turn, id, seed, rate]) }).catch((e) => { if (e.message !== 'worker') throw e; return drawPad(id, seed, rate) })
+}
 
 // Renders one recipe to a buffer. `loop` recipes get their tail folded over the head; `beat` marks
 // periodic ones, whose head and tail are in phase and need a linear fold.
 export async function renderSound(d, seed, normalise = true) {
+  if (d.pad) return makeBuffer(await draw(d.pad, seed, d.rate), d.rate)
   const rate = d.rate || 32000, fold = d.loop ? d.fold ?? 0.4 : 0, dur = d.dur + fold
   const c = new OfflineAudioContext(d.stereo ? 2 : 1, Math.ceil(dur * rate), rate)
   // keep subsonic drift out of the mix, and fade the last 20 ms so nothing is cut off

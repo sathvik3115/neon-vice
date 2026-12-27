@@ -1,7 +1,7 @@
 // Neon Vice sound system. Everything is synthesised at run time: no files, no requests.
 import { SOUNDS, ROUTE, FLOORS, TAILS, bank } from './oneshots.js'
 import { BARKS, barkClip, barkSound, barkBudget } from './voices.js'
-import { createMixer, street, closet, atrium } from './mixer.js'
+import { createMixer, street } from './mixer.js'
 import { EngineVoice, Emitter, Gearbox, HeliVoice, PROFILES, RoadNoise, SirenVoice, TyreWash, engineOf, isHeli, serviceOf, WARM as CARS } from './engine.js'
 import { Ambience, crickets } from './ambience.js'
 import { AIR, Radio, STATIONS, WARM as MUSIC } from './radio.js'
@@ -9,6 +9,8 @@ import { WeatherBed } from './weather.js'
 import { Club, PLACES } from './places.js'
 import { Score } from './score.js'
 import { Comms } from './comms.js'
+import { BIKES, HEAVY, CarLife, sickOf, tyresOf } from './carlife.js'
+import { Vector3 } from 'three'
 import { clamp, gain, filter, panner, Glide, kept } from './dsp.js'
 
 const TRAFFIC = 3, SIRENS = 3
@@ -55,7 +57,7 @@ export class AudioSystem {
       this.bank = bank()
       this._limits(quality)
       // a small machine makes its engines and sirens when they are first heard
-      const jobs = [street, closet, atrium, ...MUSIC, ...(this.bank.limit.lean ? CARS.slice(0, 2) : CARS), crickets]
+      const jobs = [() => street(this.ctx?.sampleRate), ...MUSIC, ...(this.bank.limit.lean ? CARS.slice(0, 2) : CARS), crickets]
       const step = () => { const j = jobs.shift(); if (!j) { warm = true; return } try { j() } catch (e) { /* built on demand instead */ } setTimeout(step, 40) }
       if (!warmed) { warmed = true; setTimeout(step, 60) }
     }
@@ -99,11 +101,19 @@ export class AudioSystem {
     if (name === 'bark') return this._bark(o, pos, vol)
     if (name === 'thunder') return this._thunder(o, pos, vol)
     let id = Object.hasOwn(ROUTE, name) ? ROUTE[name](o) : name
-    if ((name === 'step' || name === 'shell') && !(o.surf > 0)) id = this._ground(name, id, pos)
+    if ((name === 'step' || name === 'shell') && !(o.surf > 0) && !o.mat) id = this._ground(name, id, pos)
     else if (name === 'megaphone' && pos && pos.y - this.L.y > 14) id = 'heliSpeaker'
     if (name === 'horn' && !o.kind && pos && this.me?.vehicle?.pos === pos) id = ROUTE.horn({ kind: this.me.vehicle.def?.kind })
+    // a door by its place when nobody says what it is made of, and a car's by the car
+    if (id === 'doorBuilding' && this.place.door) id = 'door/' + this.place.door
+    let bend = 1
+    if (name === 'door' && pos && o.pitch === undefined) { const v = this.me?.vehicle?.pos === pos ? this.me.vehicle : this.game?.vehicles?.list?.find?.((q) => q.pos === pos); if (v?.def?.mass) bend = clamp(Math.pow(1600 / v.def.mass, 0.24), 0.62, 1.25) }
     if (!Object.hasOwn(SOUNDS, id)) return undefined
     if (name === 'step') {
+      // what lies on the ground is heard on top of it
+      const at = pos || this.me?.pos
+      if (at && this.litter?.(at)) this._fire('foot/glass', SOUNDS['foot/glass'], pos, vol * 0.9, 1, 0)
+      else if (this.bush && (!pos || pos === this.me?.pos) && !this.place.indoors && at === this.me?.pos) this._fire('foot/leaves', SOUNDS['foot/leaves'], pos, vol * 0.7, 1, 0)
       const wet = o.wet === true ? 1 : Number.isFinite(o.wet) ? clamp(o.wet, 0, 1) : this.covered || PLACES[this.env].indoors ? 0 : this.wet
       const deep = this._deep(pos)
       if (deep > 0.3) id = 'step:wade'; else if (deep > 0.04) id = 'step:water'
@@ -112,10 +122,56 @@ export class AudioSystem {
       else if (this.shoes > 0.15 && this.place.indoors) this._fire('step:slick', SOUNDS['step:slick'], pos, vol * this.shoes, 1, 0)
     }
     if (GUNS.has(name) && pos && this.score && this.me?.pos) { const p = this.me.pos, d = Math.hypot(pos.x - p.x, pos.z - p.z); if (d > 3.5 && d < 45) this.score.danger(0.14) }
-    this._fire(id, SOUNDS[id], pos, vol, Number.isFinite(o.pitch) ? o.pitch : 1, Number.isFinite(o.delay) ? clamp(o.delay, 0, 10) : 0)
+    this._fire(id, SOUNDS[id], pos, vol, Number.isFinite(o.pitch) ? o.pitch : bend, Number.isFinite(o.delay) ? clamp(o.delay, 0, 10) : 0, id, o.cut)
     if (TAILS[id]) this._tail(id, pos, vol)
     if (name === 'busted') this._fire('cuffs', SOUNDS.cuffs, null, 0.8, 1, 0)
     return undefined
+  }
+
+  // 0 in the open, 1 with a wall between: one ray per place and moment, a few per frame, remembered for a while
+  _behind(p, d) {
+    const W = this.game?.world, L = this.L
+    if (!W?.raycast || this.place.indoors || this.under || d < 5 || d > 140) return 0
+    const key = Math.round(p.x / 3) * 73856093 ^ Math.round((p.y || 0) / 4) * 83492791 ^ Math.round(p.z / 3) * 19349663, now = this.ctx.currentTime, m = this.walls ||= new Map()
+    let w = m.get(key)
+    if (w && now - w.at < 0.5 + d * 0.01) return w.v
+    if (this.rays <= 0) return w ? w.v : 0
+    this.rays--
+    const y = (p.y || 0) + 1, dx = p.x - L.x, dy = y - L.y, dz = p.z - L.z, l = Math.hypot(dx, dy, dz) || 1
+    let v = 0
+    try { const r = this.ray ||= { o: new Vector3(), d: new Vector3(), hit: {} }; r.o.set(L.x, L.y, L.z); r.d.set(dx / l, dy / l, dz / l); v = W.raycast(r.o, r.d, l - 1.5, r.hit) ? 1 : 0 } catch (e) { v = 0 }
+    if (m.size > 160) m.clear()
+    // one ray that just catches a corner is not a wall yet
+    if (w) { w.v += (v - w.v) * 0.7; w.at = now; return w.v }
+    m.set(key, { v: v * 0.85, at: now })
+    return v * 0.85
+  }
+
+  // What stands round the listener: one ray a time, in turn to six sides, for how much the street answers; and the trees.
+  _around(dt, game) {
+    if ((this.lookT = (this.lookT ?? 0) - dt) > 0) return
+    this.lookT = 0.2
+    const L = this.L, W = game.world, far = this.far ||= [60, 60, 60, 60, 60, 60], i = this.side = ((this.side || 0) + 1) % 6
+    if (W?.raycast && !this.place.indoors) {
+      const r = this.ray ||= { o: new Vector3(), d: new Vector3(), hit: {} }
+      r.o.set(L.x, L.y, L.z); r.d.set(Math.sin(i * 1.0472), 0.04, Math.cos(i * 1.0472))
+      const h = W.raycast(r.o, r.d, 60, r.hit)
+      far[i] = h ? h.distance : 60
+      let k = 0, close = 0
+      for (const d of far) { k += (1 - d / 60) / 6; if (d < 13) close++ }
+      this.mix.walls(k)
+      const roofed = !!this.world.sky.low && close >= 2
+      if (roofed !== !!this.roofed) { this.roofT = (this.roofT || 0) + 0.2; if (this.roofT > 0.5) { this.roofed = roofed; this.roofT = 0; this._place() } } else this.roofT = 0
+    }
+    // leaves within forty metres, the near ones most
+    if (i % 3) return
+    let sum = 0, near = 99
+    for (const t of game.plants?.list || []) {
+      const P = t.P
+      if (!P) continue
+      for (let q = 0; q < t.n; q++) { const o = q * 12, dx = P[o] - L.x, dz = P[o + 2] - L.z, d = dx * dx + dz * dz; if (d > 1600) continue; const tall = P[o + 9] || 1; sum += Math.min(1.5, (P[o + 8] || 1) * 0.3) * (tall > 2.5 ? 1 : 0.35) / (1 + d / 90); if (tall < 2 && this.me?.pos) { const mx = P[o] - this.me.pos.x, mz = P[o + 2] - this.me.pos.z, m = mx * mx + mz * mz; if (m < near && Math.abs(P[o + 1] - this.me.pos.y) < 1.5) near = m } }
+    }
+    this.trees = clamp(sum / 3, 0, 1.4); this.bush = near < 0.6
   }
 
   // metres of water somebody stands in: the sea, or a flooded street
@@ -156,10 +212,12 @@ export class AudioSystem {
     return found.length > 0
   }
 
-  _fire(id, d, pos, vol, pitch, delay, gate = id) {
+  _fire(id, d, pos, vol, pitch, delay, gate = id, cut = 0) {
     const s = pos ? spatial(this.L, pos, d.ref || 7, d.max || 120, d.hf || 45, this.sp) : null
-    const loud = d.level * vol * (s ? s.gain : 1)
+    let loud = d.level * vol * (s ? s.gain : 1)
     if (loud < 0.0012) return
+    if (s) { const w = this._behind(pos, s.d); if (w) { loud *= 1 - w * 0.45; s.lp = Math.min(s.lp, 20000 * Math.pow(0.025, w)) } }
+    if (s && cut) s.lp = Math.min(s.lp, Math.max(250, cut))
     const now = this.ctx.currentTime, prev = this.last.get(gate)
     if (d.gap !== 0) {
       if (prev && (now - prev.at) * 1000 < (d.gap ?? 22) && loud < prev.loud * 1.5) return
@@ -286,6 +344,7 @@ export class AudioSystem {
     for (const l of list) {
       if (!l.pick) continue
       const d = l.d, s = l.pos ? spatial(this.L, l.pos, d.ref || 6, d.max || 60, d.hf || 40, this.sp) : HERE
+      if (l.pos) { const w = this._behind(l.pos, s.d); if (w) { s.gain *= 1 - w * 0.45; s.lp = Math.min(s.lp, 20000 * Math.pow(0.025, w)) } }
       if (!l.voice) {
         const buf = this.bank.take(l.id)[0], v = l.voice = new Emitter(this.ctx, d.ui ? this.mix.ui : s.d < this.place.reach ? this.mix.near : this.mix.outside)
         v.src = this.ctx.createBufferSource(); v.src.buffer = buf; v.src.loop = true; v.src.connect(v.input); v.src.start(now, Math.random() * buf.duration * (d.loop ? 1 : 0)); v.rate = new Glide(v.src.playbackRate, 1)
@@ -355,7 +414,7 @@ export class AudioSystem {
     if (on) { if (!(this.wetT > 0)) for (const [id, to] of [['rain:drops', 'drops'], ['rain:roof', 'roof']]) this.bank?.want(id).then((b) => { if (b?.[0] && this.wetT > 0) w.sky.addLoop(to, b[0]) }).catch(() => {}); this.wetT = 45 } else if (this.wetT > 0 && (this.wetT -= dt) <= 0) w.sky.dropLoops()
   }
   _place() {
-    const p = PLACES[this.under ? 'underwater' : this.env]
+    const p = PLACES[this.under ? 'underwater' : this.env === 'street' && this.roofed ? 'cover' : this.env]
     if (p === this.place) return
     this.place = p
     if (!this.mix) return
@@ -402,7 +461,7 @@ export class AudioSystem {
     if (this.world) return
     const c = this.ctx, out = this.mix.world, cabin = this.mix.cabin, B = this.bank
     this.world = {
-      engine: new EngineVoice(c, cabin), box: new Gearbox(PROFILES.sedan), road: new RoadNoise(c, cabin), car: null, lastSpeed: 0, throttle: 0,
+      engine: new EngineVoice(c, cabin), life: new CarLife((n, o) => this.play(n, o)), box: new Gearbox(PROFILES.sedan), road: new RoadNoise(c, cabin), car: null, lastSpeed: 0, throttle: 0,
       heli: new HeliVoice(c, cabin), chopper: new HeliVoice(c, out), sky: new WeatherBed(c, out, cabin), chatter: 6, beep: 0, tick: 0, slap: 0, beat: 0,
       amb: new Ambience(c, out, { playGull: (pos) => this.play('gull', { pos, volume: 0.5 + Math.random() * 0.5 }) }),
       traffic: Array.from({ length: TRAFFIC }, (_, i) => { const e = new Emitter(c, out); e.tyres = new TyreWash(c, e.input, i); e.engine = new EngineVoice(c, e.input, { full: false }); e.rpm = 900; return e }),
@@ -421,7 +480,7 @@ export class AudioSystem {
     const p = this.me = game.player, car = p?.vehicle || null
     this.dial.powered = !!car && car.driver === p && !car.wrecked && p.alive !== false
     this.dial.service = car && car.driver ? serviceOf(car) : null
-    this.stale = 0; this.live = true; this.game = game
+    this.stale = 0; this.live = true; this.game = game; this.rays = 5
     if (!this.running) return
     this._build()
     this.setBudget(game.quality?.name)
@@ -432,7 +491,8 @@ export class AudioSystem {
     this._traffic(dt, game, car, now)
     const swim = p?.vis?.state?.swim === 2, indoors = !!PLACES[this.env].indoors
     if (swim !== this.under) { this.under = swim; this._place() }
-    w.sky.update(dt, game, this.L, now, !!car, indoors); this.wet = w.sky.wet; this.covered = !!w.sky.cover
+    w.sky.update(dt, game, this.L, now, !!car, indoors, this.trees || 0); this.wet = w.sky.wet; this.covered = !!w.sky.cover
+    this._around(dt, game)
     w.amb.update(dt, game, this.L, now, car, w.sky.rain, w.sky.wet)
     this._water(dt, game, now)
     if (this.spots.length) this._occasional(dt)
@@ -487,11 +547,11 @@ export class AudioSystem {
       if (car) {
         w.engine.set(engineOf(car)); w.box.set(PROFILES[w.engine.cls]); w.lastSpeed = car.speed || 0; w.throttle = 0
         w.heli.spool = heli && Math.abs(car.speed || 0) > 4 ? 1 : 0.15
-        if (!car.wrecked && !car.hotwire && !(car.fuel <= 0) && !heli && Math.abs(car.speed || 0) < 2) this.play('ignition', { pitch: { bike: 1.35, truck: 0.72, bus: 0.72, boat: 0.9 }[kind] || 1 })
+        if (!car.wrecked && !car.hotwire && !(car.fuel <= 0) && !heli && Math.abs(car.speed || 0) < 2) this.play('ignition', { pitch: { bike: 1.35, truck: 0.72, bus: 0.72, boat: 0.9 }[kind] || (w.engine.cls === 'cruiser' ? 0.86 : 1) })
       }
     }
     if (!heli) w.heli.mute(now)
-    if (!car) { w.engine.level.to(0, now, 0.12); w.road.silence(now); return }
+    if (!car) { w.engine.level.to(0, now, 0.12); w.road.silence(now); w.life.car = null; return }
     const speed = Number.isFinite(car.speed) ? car.speed : 0, ctl = game.carControl || {}
     const acc = (speed - w.lastSpeed) / dt; w.lastSpeed = speed
     const mine = car.driver === p, grounded = car.grounded !== false
@@ -506,18 +566,24 @@ export class AudioSystem {
       return
     }
     const boat = w.engine.cls === 'outboard', was = w.box.load || 0, handbrake = mine && !!ctl.handbrake
-    const rpm = w.box.update(dt, speed, car.def?.topSpeed || 50, w.throttle, grounded || boat, !boat && handbrake && Math.abs(speed) < 6)
-    const hot = w.engine.cls === 'sport' || w.engine.cls === 'hyper' || w.engine.cls === 'muscle' || w.engine.cls === 'bike'
-    if (hot && rpm > w.box.p.red * 0.6 && ((w.box.shifted === 1 && was > 0.7) || (was > 0.55 && pedal < 0.1 && Math.random() < dt * 14))) this.play('pop', { volume: 0.4 + Math.random() * 0.6 })
+    let rpm = w.box.update(dt, speed, car.def?.topSpeed || 50, w.throttle, grounded || boat, !boat && handbrake && Math.abs(speed) < 6)
+    // the physics knows the revs and the load; the box above only guesses them
+    const own = Number.isFinite(car.rpm) && car.rpm > 0 && !!car.wheels?.length, cls = w.engine.cls, upshift = own && car.gear > w.gear && w.gear > 0
+    if (own) { rpm = Math.min(car.rpm, w.box.p.red * 1.06); w.box.load = clamp(Number.isFinite(car.load) ? car.load : car.shift > 0 ? 0.06 : Math.abs(w.throttle), 0, 1) }
+    w.gear = car.gear
+    const hot = cls === 'sport' || cls === 'hyper' || cls === 'muscle' || cls === 'bike' || cls === 'vtwin'
+    if (hot && rpm > w.box.p.red * 0.6 && (((own ? upshift : w.box.shifted === 1) && was > 0.7) || (was > 0.55 && pedal < 0.1 && Math.random() < dt * 14))) this.play('pop', { volume: 0.4 + Math.random() * 0.6 })
     // no fuel or no key: only the tyres are left
     const alive = car.engineOn ? car.engineOn(ctl) : car.wrecked ? 0 : 1
-    w.engine.update(rpm, w.box.load, alive > 0 ? 0.65 + 0.35 * Math.min(1, alive) : 0, now)
-    const soft = car.surf === 3 || car.surf === 4 || car.surf === 5
-    w.road.update(speed, Number.isFinite(car.slip) ? car.slip : 0, grounded, handbrake, soft, now, { wet: this.covered ? 0 : this.wet, hull: boat, open: w.engine.cls === 'bike' })
+    const wheels = !!car.wheels?.length && car.wheels[0].slipLat !== undefined
+    w.engine.update(rpm, w.box.load, alive > 0 ? 0.65 + 0.35 * Math.min(1, alive) : 0, now, 1, { sick: sickOf(car), speed, back: speed < -0.5 && !boat })
+    const soft = car.surf === 3 || car.surf === 4 || car.surf === 5, tyre = boat ? null : tyresOf(car, speed), wet = this.covered ? 0 : this.wet
+    w.road.update(speed, Number.isFinite(car.slip) ? car.slip : 0, wheels && tyre ? tyre.on > 0 : grounded, handbrake, soft, now, { wet, hull: boat, open: BIKES.has(cls), tyre: wheels && tyre ? tyre : null, heavy: HEAVY.has(cls) })
+    if (tyre && !car.wrecked) w.life.update(dt, car, { cls, p: w.engine.p, speed, pedal, load: w.box.load, x: rpm / w.box.p.red, tyre, handbrake, shifted: w.box.shifted, wet })
     if (car.wrecked) return
     // the small noises: hull slaps, air brakes, reversing beeper, indicators, police radio
     if (boat && Math.abs(speed) > 7) { w.slap -= dt * Math.abs(speed) / 12; if (w.slap <= 0) { w.slap = 0.35 + Math.random() * 1.1; this.play('slap', { volume: clamp(Math.abs(speed) / 26, 0.2, 1) * (0.5 + Math.random() * 0.5) }) } }
-    if (w.engine.cls === 'diesel' && !car.body) {
+    if (HEAVY.has(cls) && !car.body) {
       if (pedal < -0.1 && speed > 1.5) w.braked = true
       if (w.braked && (speed < 0.6 || pedal >= 0)) { w.braked = false; this.play('airBrake') }
       this._beeper(w, dt, speed < -0.4 || (pedal < -0.1 && speed < 0.4), null)
@@ -568,10 +634,14 @@ export class AudioSystem {
       if (s.fresh) { s.engine.set(cls); s.box ||= new Gearbox(p); s.box.set(p); s.sp = sp }
       const acc = clamp((sp - s.sp) / dt / 5, 0, 1); s.sp = sp
       s.th = (s.th || 0) + (acc * 0.8 + 0.15 - (s.th || 0)) * Math.min(1, dt * 4)
-      const rpm = s.box.update(dt, v.speed || 0, v.def?.topSpeed || 48, s.th, true, false), o = this._move(s, dt, 5, 75, 34)
-      s.engine.update(rpm, s.th, 1, now, s.doppler); s.tyres.update(sp, this.wet, cls === 'outboard', now)
-      s.place(o, cls === 'bike' || cls === 'diesel' || cls === 'outboard' ? 1.8 : 1.5, now); s.fresh = false
-      if (cls === 'diesel' && !v.body) { this._beeper(s, dt, (v.speed || 0) < -0.4, v.pos); if (sp > 2) s.rolled = true; else if (s.rolled && sp < 0.5) { s.rolled = false; this.play('airBrake', { pos: v.pos, volume: 0.8 }) } }
+      const guess = s.box.update(dt, v.speed || 0, v.def?.topSpeed || 48, s.th, true, false), rpm = v.rpm > 0 && v.wheels?.length ? Math.min(v.rpm, p.red * 1.05) : guess, o = this._move(s, dt, 5, 75, 34), wall = this._behind(v.pos, o.d)
+      if (wall) { o.gain *= 1 - wall * 0.4; o.lp = Math.min(o.lp, 20000 * Math.pow(0.03, wall)) }
+      // other people's tyres are heard as well
+      const slide = tyresOf(v, sp); s.cry = Math.max(0, (s.cry || 0) - dt)
+      if (slide.bite > 0.35 && s.cry <= 0) { s.cry = 0.3 + Math.random() * 0.4; this.play(slide.bite > 0.7 && sp > 9 ? 'skid' : 'car/chirp', { pos: v.pos, volume: slide.bite * 0.8, pitch: HEAVY.has(cls) ? 0.74 : 0.95 + Math.random() * 0.1 }); if (slide.bite > 0.7) s.cry += 0.7 }
+      s.engine.update(rpm, s.th, 1, now, s.doppler, { sick: sickOf(v) }); s.tyres.update(sp, this.wet, cls === 'outboard', now)
+      s.place(o, BIKES.has(cls) || HEAVY.has(cls) || cls === 'outboard' ? 1.8 : 1.5, now); s.fresh = false
+      if (HEAVY.has(cls) && !v.body) { this._beeper(s, dt, (v.speed || 0) < -0.4, v.pos); if (sp > 2) s.rolled = true; else if (s.rolled && sp < 0.5) { s.rolled = false; this.play('airBrake', { pos: v.pos, volume: 0.8 }) } }
     }
     const air = this.choppers ||= [w.chopper]
     this._nearest(list, air, (v) => v !== mine && isHeli(v) && !v.wrecked && v.driver, 420)

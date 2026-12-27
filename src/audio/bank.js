@@ -2,6 +2,7 @@
 // A sound that has not been heard for a while is dropped again, so memory stays under a budget; asking for it brings it back.
 import { renderSound } from './render.js'
 import { noises } from './dsp.js'
+import { slim } from './slim.js'
 
 const MB = 1e6
 // budget: the most the bank may hold. warm: how much of it is filled ahead of time. idle: seconds unheard before a sound may go early.
@@ -12,8 +13,7 @@ export const LIMITS = {
 }
 const HOLD = 20
 
-// on a small machine: fewer takes, a lower rate, and one channel for everything that has a place in the world
-export const slim = (d) => { const r = d.rate || 32000; return { ...d, n: Math.ceil((d.n || 1) * 0.6), rate: r > 24000 ? 24000 : r > 16000 ? 16000 : r, stereo: d.ui ? d.stereo : 0 } }
+export { slim }
 export const sizeOf = (b) => b.length * b.numberOfChannels * 4
 const seedOf = (name, v) => { let s = 17 + v * 7919; for (let i = 0; i < name.length; i++) s = (s * 31 + name.charCodeAt(i)) | 0; return s }
 const clock = () => performance.now() / 1000
