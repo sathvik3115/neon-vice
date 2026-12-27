@@ -44,8 +44,8 @@ export class Racer extends RoadDriver {
   _rails(dt) {
     const v = this.v, p = this.pts
     v.rail = true
-    const want = this.held || !p ? 0 : Math.min(this.pace * 0.9, this._bendSpeed(13), Math.max(0, (this.end - this.s) * 0.8))
-    v.speed += clamp(want - v.speed, -12 * dt, 7 * dt)
+    const want = this.held || !p ? 0 : Math.min(this.pace * 0.78, this._bendSpeed(7), Math.max(0, (this.end - this.s) * 0.8))
+    v.speed += clamp(want - v.speed, -8 * dt, 4 * dt)      // no better than those on wheels, who have traffic to pass
     if (!p || v.speed <= 0.01) { v.speed = Math.max(0, v.speed); v.vel.set(0, 0, 0); return }
     this.s = Math.min(this.end, this.s + v.speed * dt)
     while (this.i < p.length - 1 && p[this.i].s < this.s) this.i++

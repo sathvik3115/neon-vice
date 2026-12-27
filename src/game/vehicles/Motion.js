@@ -45,6 +45,7 @@ export class Motion {
   put(x, y, z, yaw) {
     const v = this.v, b = this.rb
     v.pos.set(x, y, z); v.yaw = yaw; v.quat.setFromAxisAngle(UP, yaw); v.vel.set(0, 0, 0)
+    if (Number.isFinite(x + y + z + yaw)) this.good = { x, y, z, yaw }
     if (this.car) this.car.put(x, y, z, yaw); else { b.V.fill(0); this._pose(); b.keep() }
     this._write()
   }
@@ -120,7 +121,7 @@ export class Motion {
   }
 
   // fell out of the world, or its numbers broke: back to where it last stood
-  _recover() { const g = this.good, v = this.v; console.warn('[physics] put back', v.id, v.carId); if (g) this.put(g.x, g.y + 0.3, g.z, g.yaw); else { this.put(v.home?.x ?? 0, 5, v.home?.z ?? 0, 0) } }
+  _recover() { const g = this.good, v = this.v; console.warn('[physics] put back', v.id, v.carId, v.pos.y < -40 ? 'fell' : 'numbers'); if (g) this.put(g.x, g.y + 0.3, g.z, g.yaw) }
 
   // revs and gear of a car that is not worked out here, for its sound
   guess(dt) {
