@@ -157,7 +157,7 @@ export class Skin {
     } catch (e) { console.warn('accessories of ' + this.id + ': ' + e.message) }
   }
   _undress(set) {
-    for (const e of set.gar) { e.mesh.removeFromParent(); giveBack(e.geo); e.pm.m.dispose(); e.pm.depth.dispose() }
+    for (const e of set.gar) { e.mesh.removeFromParent(); giveBack(e.geo); release(set, [e.pm.m, e.pm.depth]) }
     for (const e of set.extra) e.removeFromParent() // takes its geometry along
     set.gar = []; set.extra = []
   }
@@ -210,7 +210,7 @@ export class Skin {
 
   dispose() {
     this.gone = true; this.on = false; all.delete(this)
-    for (const t in this.sets) { const s = this.sets[t]; this._undress(s); if (s.geo) giveBack(s.geo); s.pm?.m.dispose(); s.pm?.depth.dispose(); s.light?.dispose() }
+    for (const t in this.sets) { const s = this.sets[t]; this._undress(s); if (s.geo) giveBack(s.geo); release(s, [s.pm?.m, s.pm?.depth, s.light]) }
     this.sets = {}; this.view.removeFromParent(); this.rig?.skeleton.dispose()
   }
 }
@@ -246,6 +246,11 @@ export function samples() {
   for (const m of finishes()) kept.push(detached(new THREE.SkinnedMesh(g, m), sk))
   return kept
 }
+// Materials go when nobody asks for their shaders any more. A material dropped before that throws from a timer in three.js.
+function release(set, materials) {
+  const go = () => { for (const m of materials) m?.dispose() }
+  if (set.building) set.building.then(go); else go()
+}
 // Shaders are built beside the game: for the target the scene is drawn into (another target means another shader), and for shadows.
 async function prepare([r, scene, camera, target], set) {
   const held = r.getRenderTarget(), into = target?.() || null, shade = new THREE.Group()
@@ -259,7 +264,9 @@ async function prepare([r, scene, camera, target], set) {
     r.setRenderTarget(r.shadowMap.enabled ? (shadowInto ??= new THREE.WebGLRenderTarget(4, 4)) : into)
     const b = r.shadowMap.enabled ? r.compileAsync(shade, camera, Object.create(scene, { fog: { value: null } })) : null
     r.setRenderTarget(held)
-    await Promise.race([Promise.all([a, b]), new Promise((ok) => setTimeout(ok, 4000))])
+    // the promise itself, not the four seconds: until it ends three.js keeps asking the materials whether they are ready
+    const all = Promise.all([a, b]), over = () => { if (set.building === mine) set.building = null }, mine = (set.building = all.then(over, over))
+    await Promise.race([all, new Promise((ok) => setTimeout(ok, 4000))])
   } catch (e) { r.setRenderTarget(held); console.warn('person shaders: ' + e.message) }
 }
 let shadowInto = null
