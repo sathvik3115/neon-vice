@@ -239,7 +239,7 @@ export class Damage {
     setCarDamage(v.vis, {
       front: z[0], rear: z[1], left: z[2], right: z[3], roof: z[4], fl: z[5], fr: z[6], rl: z[7], rr: z[8], burnt: this.burnt,
       glass: { windscreen: this.glass[0], rear: this.glass[1], left: this.glass[2], right: this.glass[3] },
-      lamps: { hl: !!(L & 1), hr: !!(L & 2), tl: !!(L & 4), tr: !!(L & 8) }, tyres: T.map(Boolean),
+      lamps: { hl: !!(L & 1), hr: !!(L & 2), tl: !!(L & 4), tr: !!(L & 8) }, tyres: T.map(Boolean), wheelsOff: [0, 1, 2, 3].map((i) => !!(this.offW & 1 << i)),      // those already taken off
     })
     v.rebase()
     if (carBending(v.vis)) this.waiting = true; else this._parts()

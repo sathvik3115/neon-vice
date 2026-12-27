@@ -341,7 +341,7 @@
 | ball rolls off at 5 degrees | pass | 5.03 m |
 | five crates on top of each other stand | pass | top at 2.94 m |
 | a barrel knocks the pile over, all rest again | pass | top at 2.3 m, awake 0 |
-| a heap of 24 comes to rest, none below the ground | pass | 0 awake, 0.19 ms a step |
+| a heap of 24 comes to rest, none below the ground | pass | 0 awake, 0.21 ms a step |
 | crate swims | pass | -0.04 m, splash |
 | barrel swims | pass | 0.06 m, splash |
 | ball swims | pass | 0.04 m, splash |
@@ -437,19 +437,20 @@
 
 ### Bullets, fire, garage, sending
 
-`in the game, headless, Intel card`: 10 of 10 pass.
+`in the game, headless, Intel card`: 11 of 11 pass.
 
 | Test | | Result |
 |---|---|---|
-| pistol: engine dead after about 40 hits, on fire a few later, up in smoke before 75 | pass | dead 40.0, fire 41.7, end 64.3 hits |
+| pistol: engine dead after about 40 hits, on fire a few later, up in smoke before 75 | pass | dead 40.0, fire 41.3, end 63.9 hits |
 | a rocket in a whole car: one of 1200 ends it, as before | pass | [false,true] |
-| fire burns 20 to 60 s, explodes often but not always, always warns | pass | {"boom":0.7833333333333333,"lo":20.218300080081796,"hi":59.32838127615455,"warn":true} |
+| fire burns 20 to 60 s, explodes often but not always, always warns | pass | {"boom":0.9,"lo":20.73705715564902,"hi":58.916415438827045,"warn":true} |
 | a torn radiator boils the engine after minutes | pass | 100 s, water left 0.36 |
-| what is sent arrives, and a repair as well | pass | {"same":true,"pull":[0.29981214358361896,0.3005],"whole":true,"size":68} |
-| garage: part by part to a whole car | pass | [549,[["Engine",85],["Radiator",66],["Steering",33],["Brakes",23],["Wheels and springs",47],["Bodywork and glass",91]],200,[615,751,796,820,865,1000]] |
+| what is sent arrives, and a repair as well | pass | {"same":true,"pull":[0.1575,0.1575],"whole":true,"size":68} |
+| garage: part by part to a whole car | pass | [549,[["Engine",105],["Radiator",69],["Steering",28],["Brakes",24],["Wheels and springs",48],["Bodywork and glass",91]],200,[632,770,801,825,870,1000]] |
 | a stored car keeps its damage | pass |  |
 | an engine that is finished: lost, not wrecked; a mission can get it going again | pass | [false,true,false,120,false,0.629379769408151] |
 | a roof struck five times: the panes are heard once, and a door that comes off once | pass | [[1,1,1,1,1],1] |
+| a lost wheel is gone at every level, also when the model is built anew, and back after a repair | pass | {"regent0@0":["fl",0,1,"fl","none",0],"regent1@1":["fr",0,1,"fr","none",1],"regent2@2":["rl",2,1,"rl","none",2],"gravelback2@1":["rl",0,1,"rl","none",1],"razor0@1":["f",0,1,"f","none",1]} |
 | motorcycle: a jump is ridden out, a lorry throws the rider | pass | {"drop 1.5 m":0,"drop 3 m":0,"drop 12 m":1,"into a lorry":1} |
 
 ### Two browsers
@@ -461,14 +462,14 @@
 | both play | pass |  |
 | the same number is the same post on both | pass | [true,true,true,true] |
 | post bent by the host | pass | [{"root":4685,"up":0.96,"x":679.1,"z":1007.1,"out":true,"dent":0},{"root":5856,"up":0.96,"x":679.1,"z":1007.1,"out":true,"dent":0}] |
-| post felled by the host | pass | [{"root":0,"up":0,"x":689.2,"z":956.8,"out":true,"dent":0},{"root":0,"up":0,"x":689.2,"z":956.9,"out":true,"dent":0}] |
-| post run down by the guest | pass | [{"root":0,"up":0,"x":753.1,"z":1003.3,"out":true,"dent":0},{"root":0,"up":0,"x":753.1,"z":1003.3,"out":true,"dent":0},[["fix_lamp",6018,3.38],["fix_lamp",785,0.44],["bench",260,0.15],["bench",168,0.09]]] |
-| the guest's wreck looks the same to the host | pass | [{"hp":351,"pack":"[47,0,0,0,0,0,14,0,0,29,48,0,0,14,6,8,-6,15,0,0,0,0,0,16,2,3,0,16,1,0]","owner":"829fe160-8050-4ff5-a1c8-41f7a84f3cab","off":1},{"hp":351,"pack":"[47,0,0,0,0,0,14,0,0,29,48,0,0,14,6,8,-6,15,0,0,0,0,0,16,2,3,0,16 |
+| post felled by the host | pass | [{"root":0,"up":0,"x":688.9,"z":957.5,"out":true,"dent":0},{"root":0,"up":0,"x":688.9,"z":957.5,"out":true,"dent":0}] |
+| post run down by the guest | pass | [{"root":0,"up":0,"x":753.6,"z":1003.3,"out":true,"dent":0},{"root":0,"up":0,"x":753.6,"z":1003.3,"out":true,"dent":0},[["fix_lamp",6018,3.38],["fix_lamp",785,0.44],["fix_lamp",439,0.25],["fix_lamp",465,0.26]]] |
+| the guest's wreck looks the same to the host | pass | [{"hp":350,"pack":"[47,0,0,0,0,0,14,0,0,21,50,0,0,13,8,9,0,11,0,0,0,0,0,16,2,3,0,16,0,0]","owner":"eca2ab44-7b5f-45bb-a6bc-5fc94c890e74","off":1},{"hp":350,"pack":"[47,0,0,0,0,0,14,0,0,21,50,0,0,13,8,9,0,11,0,0,0,0,0,16,2,3,0,16,0 |
 | joins again | pass |  |
 | post 1 for who joins late | pass | [{"root":4685,"up":0.96,"x":679.1,"z":1007.1,"out":true,"dent":0},{"root":5856,"up":0.96,"x":679.1,"z":1007.1,"out":true,"dent":0}] |
-| post 2 for who joins late | pass | [{"root":0,"up":0,"x":689.2,"z":956.8,"out":true,"dent":0},{"root":0,"up":0,"x":689.2,"z":956.9,"out":true,"dent":0}] |
-| post 3 for who joins late | pass | [{"root":0,"up":0,"x":753.1,"z":1003.3,"out":true,"dent":0},{"root":0,"up":0,"x":753.1,"z":1003.3,"out":true,"dent":0}] |
-| and the wreck | pass | [351,351] |
+| post 2 for who joins late | pass | [{"root":0,"up":0,"x":688.9,"z":957.5,"out":true,"dent":0},{"root":0,"up":0,"x":688.9,"z":957.5,"out":true,"dent":0}] |
+| post 3 for who joins late | pass | [{"root":0,"up":0,"x":753.6,"z":1003.3,"out":true,"dent":0},{"root":0,"up":0,"x":753.6,"z":1003.3,"out":true,"dent":0}] |
+| and the wreck | pass | [350,350] |
 | host: nothing broken | pass | [] |
 | guest: nothing broken | pass | [] |
 
