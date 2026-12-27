@@ -346,7 +346,9 @@ export function listen(game) {
     push.set(e.normal.x * sign, e.normal.y * sign, e.normal.z * sign); at.set(e.pos.x, e.pos.y, e.pos.z)
     const by = other?.car?.driver || other?.prop?.by || null, was = v.dmg.sum
     const hurt = v.dmg.impact(at, dv, push, by)
-    if (v.kind === 'bike' && v.dmg.sum > 6.5 && was <= 6.5) game.vehicles.throwRiders(v, v.dmg.sum)
+    // a landing on both wheels is what a rider's knees are for
+    const most = push.y > 0.75 && v.rb.R[4] > 0.6 ? 12 : 6.5
+    if (v.kind === 'bike' && v.dmg.sum > most && was <= most) game.vehicles.throwRiders(v, v.dmg.sum)
     return hurt
   }
   return contacts.on((e) => {

@@ -60,7 +60,9 @@ export class Injury {
 
   // one blow. out: { stage, zone, hp, lost: [names], hung: [names], burst: [wheel], offs: [wheel], leak } for whoever shows and tells it
   blow(x, y, z, nx, ny, nz, dv, tough = 1, out = {}) {
-    const s = this.spec, R = this.rng, k = dv / (s.stiff || 1) / Math.sqrt(Math.max(1, tough)), st = stage(k), at = this.where(x, y, z, nx, ny, nz)
+    const s = this.spec, R = this.rng, at = this.where(x, y, z, nx, ny, nz)
+    // from below: four stops, the springs behind them and the floor each tell their blow; together that is more than the landing
+    const k = dv * (at === 'floor' ? 0.6 : 1) / (s.stiff || 1) / Math.sqrt(Math.max(1, tough)), st = stage(k)
     out.stage = st; out.zone = at; out.hp = 0; out.parts = st > 2; out.burst = -1; out.wheel = -1; out.hard = k
     if (!st) return out
     // several knocks in the same place find it already pushed in: the second does less
