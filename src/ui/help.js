@@ -9,6 +9,7 @@ const S = {
   'controls.key.select': ['Select', 'Select'], 'controls.key.start': ['Start', 'Start'],
   'controls.menus': ['Menus and map', 'Menu\'s en kaart'], 'controls.tabs': ['Previous, next tab', 'Vorig, volgend tabblad'], 'controls.gas': ['Accelerate', 'Gas geven'], 'controls.brake': ['Brake, reverse', 'Remmen, achteruit'], 'controls.aimOnly': ['Aim', 'Richten'], 'controls.markHere': ['Marker on the map', 'Markering op de kaart'],
   'controls.plane': ['Aeroplane', 'Vliegtuig'], 'controls.planeGas': ['Throttle, less and brake', 'Gas, minder en remmen'], 'controls.noseUp': ['Nose up', 'Neus omhoog'], 'controls.noseDown': ['Nose down', 'Neus omlaag'], 'controls.bank': ['Bank left, right', 'Links, rechts hellen'],
+  'controls.flying': ['Helicopter and aeroplane', 'Helikopter en vliegtuig'], 'controls.up': ['Climb, nose up', 'Stijgen, neus omhoog'], 'controls.down': ['Descend, nose down', 'Dalen, neus omlaag'],
   'controls.flip': ['Push a car back onto its wheels', 'Auto terug op de wielen duwen'], 'controls.arms': ['Work the arm or bucket', 'Arm of bak bedienen'],
 }
 for (const [lang, i] of [['en', 0], ['nl', 1]]) addStrings(lang, Object.fromEntries(Object.entries(S).map(([k, v]) => [k, v[i]])))
@@ -25,6 +26,9 @@ export const PAD_HELP = [
     ['controls.gas', ['RT']], ['controls.brake', ['LT']], ['controls.steer', ['@ls']], ['controls.look', ['@rs']], ['controls.handbrake', ['A']], ['controls.enterExit', ['Y']],
     ['controls.driveBy', ['LB', '~and', 'RB']], ['controls.horn', ['B']], ['controls.lookBack', ['~hold', 'X']], ['controls.radio', ['@rsp']], ['controls.camera', ['@padU']],
     ['controls.siren', ['@padD']], ['controls.hotwire', ['~hold', '@padR']], ['controls.arms', ['~hold', 'A']],
+  ]],
+  ['controls.flying', [
+    ['controls.up', ['A']], ['controls.down', ['B']], ['controls.planeGas', ['RT', 'LT']], ['controls.bank', ['@ls']],
   ]],
   ['controls.menus', [
     ['controls.map', ['@select']], ['controls.pause', ['@start']], ['controls.choose', ['@pad', 'A']], ['controls.backKey', ['B']], ['controls.tabs', ['LB', 'RB']],

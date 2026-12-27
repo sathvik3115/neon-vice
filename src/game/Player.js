@@ -166,7 +166,7 @@ export class LocalPlayer {
   }
 
   _foot(dt, input) {
-    this.game.input.driving = false
+    this.game.input.driving = this.game.input.flying = false
     const g = this.game, a = this.actor, b = this.body, cam = g.cam, inv = this.inv, m = this.mover, gun = this.gun, melee = this.melee, cover = this.cover
     a.driveBy = false
     if (this.handsFull) { input.fire = input.aim = false; input.pressed.delete('reload'); cover.leave() }
@@ -285,7 +285,7 @@ export class LocalPlayer {
 
   _drive(dt, input) {
     const g = this.game, a = this.actor, car = a.vehicle
-    g.input.driving = a.seat === 0
+    g.input.driving = a.seat === 0; g.input.flying = g.input.driving && (car.kind === 'heli' || car.kind === 'plane')
     const ctl = g.carControl
     if (a.seat === 0) {
       ctl.throttle = input.moveY

@@ -24,6 +24,7 @@ export class Input {
     this.enabled = true
     this.touch = null
     this.pad = new Pad()
+    this.flying = false
     this.driving = false        // set by the player: triggers and sticks mean something else at the wheel
     this.onLockChange = null
     this._typing = () => {
@@ -91,7 +92,7 @@ export class Input {
       s.jump = s.jump || t.state.jump; s.sprint = s.sprint || t.state.sprint; s.crouch = s.crouch || t.state.crouch
       for (const p of c.pressed) s.pressed.add(p)
     }
-    const p = this.pad.read(this.driving)
+    const p = this.pad.read(this.driving, this.flying)
     s.interact = false
     if (p) {
       mx += p.x; my += p.y; s.lookDX += p.lookX; s.lookDY += p.lookY
