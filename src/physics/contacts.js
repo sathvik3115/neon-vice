@@ -26,7 +26,7 @@ const blank = () => ({ kind: 'hit', a: null, b: null, matA: 'metal', matB: 'conc
 const idOf = (a, b) => (a ? a.id : 0) * 65536 + (b ? b.id : 0)
 
 export class Contacts {
-  constructor() { this.subs = []; this.pool = Array.from({ length: POOL }, blank); this.n = 0; this.count = {}; this.total = 0; this.lost = 0; this.busy = false; for (const k of KINDS) this.count[k] = 0 }
+  constructor() { this.subs = []; this.pool = Array.from({ length: POOL }, blank); this.n = 0; this.count = {}; this.total = 0; this.lost = 0; this.busy = false; this.hold = false; for (const k of KINDS) this.count[k] = 0 }
 
   on(fn, kinds = null) {
     const s = { fn, kinds: kinds && new Set(kinds) }
@@ -78,7 +78,7 @@ export class Contacts {
 
   // deliver; a listener may emit more, those go out in the same call
   flush() {
-    if (this.busy) return
+    if (this.busy || this.hold) return      // hold: a step is being worked out, nobody may change bodies now
     this.busy = true
     for (let i = 0; i < this.n; i++) {
       const e = this.pool[i]

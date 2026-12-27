@@ -1,0 +1,138 @@
+// Numbers for driving: what a class of vehicle has in common, and what follows for each one from its mass, size and
+// wheelbase in cars.json. Engine power and air drag are worked out so that the time to 100 km/h and the top speed come
+// out as cars.json asks (accel in m/s2 when pulling away, topSpeed in m/s).
+import { GRAVITY } from './clock.js'
+
+// com height of the centre of mass; hz of the body on its springs; damp share of critical; bar anti-roll as a share of the
+// springs; drive front rear all; peak slip angle where a tyre holds best (rad); fall grip lost when sliding; help 0..1 how
+// much traction control and yaw help the driver gets; abs; roll height of the roll centre as a share of `com`
+const CLASS = {
+  compact: { com: 0.53, hz: 1.45, damp: 0.38, bar: 0.5, drive: 'front', gears: 5, red: 6300, shift: 0.24, peak: 0.13, fall: 0.16, help: 0.8, front: 0.6 },
+  sedan:   { com: 0.55, hz: 1.35, damp: 0.36, bar: 0.5, drive: 'rear', gears: 5, red: 6000, shift: 0.26, peak: 0.135, fall: 0.16, help: 0.8, front: 0.54 },
+  suv:     { com: 0.7, hz: 1.35, damp: 0.38, bar: 0.6, drive: 'all', gears: 5, red: 5400, shift: 0.3, peak: 0.145, fall: 0.16, help: 0.8, front: 0.54 },
+  van:     { com: 0.8, hz: 1.4, damp: 0.36, bar: 0.6, drive: 'rear', gears: 5, red: 4600, shift: 0.34, peak: 0.15, fall: 0.17, help: 0.75, front: 0.52 },
+  muscle:  { com: 0.5, hz: 1.5, damp: 0.36, bar: 0.6, drive: 'rear', gears: 5, red: 6200, shift: 0.22, peak: 0.13, fall: 0.2, help: 0.3, front: 0.55 },
+  sport:   { com: 0.45, hz: 1.75, damp: 0.42, bar: 0.7, drive: 'rear', gears: 6, red: 7600, shift: 0.14, peak: 0.12, fall: 0.17, help: 0.5, front: 0.46 },
+  hyper:   { com: 0.41, hz: 1.8, damp: 0.46, bar: 0.8, drive: 'all', gears: 6, red: 8400, shift: 0.08, peak: 0.115, fall: 0.18, help: 0.6, front: 0.43 },
+  classic: { com: 0.6, hz: 1.2, damp: 0.26, bar: 0.35, drive: 'rear', gears: 4, red: 4800, shift: 0.42, peak: 0.16, fall: 0.2, help: 0.55, front: 0.54, abs: false },
+  service: { com: 0.6, hz: 1.35, damp: 0.38, bar: 0.6, drive: 'rear', gears: 5, red: 5200, shift: 0.3, peak: 0.145, fall: 0.17, help: 0.8, front: 0.53 },
+  truck:   { com: 1.12, hz: 1.35, damp: 0.42, bar: 1.1, drive: 'rear', gears: 6, red: 2700, shift: 0.45, peak: 0.17, fall: 0.18, help: 0.9, front: 0.42, grip: 0.8 },
+  bus:     { com: 1.15, hz: 1.2, damp: 0.45, bar: 1.2, drive: 'rear', gears: 6, red: 2500, shift: 0.45, peak: 0.17, fall: 0.18, help: 0.95, front: 0.4, grip: 0.8 },
+  bike:    { com: 0.56, hz: 1.7, damp: 0.42, bar: 0, drive: 'rear', gears: 6, red: 10500, shift: 0.12, peak: 0.14, fall: 0.16, help: 0.8, front: 0.5, grip: 1.05 },
+}
+const DRIVE = { police: 'all', swat: 'all', ambulance: 'all' }
+const lerp = (a, b, k) => a + (b - a) * k
+
+// torque against revs, both as shares of the most
+const TORQUE = [[0, 0.5], [0.16, 0.66], [0.35, 0.9], [0.5, 1], [0.72, 0.98], [0.9, 0.88], [1, 0.76], [1.05, 0]]
+export function torqueAt(x) {
+  if (!(x > 0)) return TORQUE[0][1]
+  for (let i = 1; i < TORQUE.length; i++) if (x <= TORQUE[i][0]) { const [a, p] = TORQUE[i - 1], [b, q] = TORQUE[i]; return lerp(p, q, (x - a) / (b - a)) }
+  return 0
+}
+
+export const classOf = (d) => d.kind === 'bike' ? 'bike' : d.kind === 'bus' ? 'bus' : d.kind === 'truck' || d.heavy ? 'truck' : CLASS[d.class] ? d.class : 'sedan'
+
+const cache = new WeakMap()
+export function specOf(def) {
+  let s = cache.get(def)
+  if (!s) cache.set(def, s = make(def))
+  return s
+}
+
+function make(d) {
+  const kind = classOf(d), C = CLASS[kind], m = d.mass, w = d.wheels || {}, bike = kind === 'bike' && !w.fl
+  const s = { kind, bike, mass: m, r: d.wheelRadius || 0.4, wheelBase: d.wheelBase || 2.6, drive: DRIVE[d.id] || C.drive, help: C.help, abs: C.abs !== false, peak: C.peak, fall: C.fall, stop: d.stop || 1 }
+  const W = d.bodyWidth || d.width, H = d.height, L = d.length
+  // tall bodies carry their weight higher, but never beyond what still stands on its wheels
+  s.com = kind === 'truck' || kind === 'bus' ? Math.min(1.3, Math.max(0.95, H * 0.35)) : Math.min(H * 0.46, C.com * (kind === 'classic' && H > 1.9 ? 1.35 : 1))
+  s.roll = bike ? 0 : s.com * 0.38
+  const z0 = w.fl ? (w.fl[2] + w.rl[2]) / 2 : w.f ? (w.f[2] + w.r[2]) / 2 : 0
+  s.comZ = z0 + (C.front - 0.5) * s.wheelBase
+  s.feet = w.fl ? [w.fl, w.fr, w.rl, w.rr] : w.f ? [[0, 0, w.f[2]], [0, 0, w.r[2]]] : d.feet
+  s.n = s.feet.length
+  s.track = d.track || 0
+  s.inertia = bike ? [m * (L * L * 0.7 + 1) / 12, m * (L * L * 0.7) / 12, m * 0.11] : [m * (L * L * 0.85 + H * H) / 12, m * (L * L * 0.85 + W * W) / 12, m * (W * W + H * H) / 11]
+
+  // springs by the load of each corner
+  const om = C.hz * Math.PI * 2
+  s.sag = GRAVITY / (om * om)
+  s.droop = Math.min(0.16, s.sag * 1.15); s.bump = d.heavy ? 0.13 : bike ? 0.12 : kind === 'suv' ? 0.14 : kind === 'sport' || kind === 'hyper' ? 0.07 : 0.1
+  s.load = s.feet.map((f) => { const front = f[2] > z0, share = front ? C.front : 1 - C.front; return m * GRAVITY * share / (bike ? 1 : 2) })
+  s.k = s.load.map(l => l / s.sag); s.c = s.load.map(l => 2 * C.damp * om * l / GRAVITY); s.bar = s.k.map(k => k * C.bar)
+
+  s.mu = (0.72 + 0.5 * (d.grip || 0.75)) * (C.grip || 1)
+  s.down = kind === 'hyper' ? 0.9 : kind === 'sport' ? 0.45 : 0       // newton per (m/s)2 of downforce
+
+  // gearbox: speed at the red line in each gear, first to last in even steps
+  const n = s.gears = C.gears, v1 = d.topSpeed * (n > 5 ? 0.24 : n > 4 ? 0.28 : 0.33), last = d.topSpeed * 1.06
+  s.red = C.red * (d.class === 'bike' && m < 130 ? 0.8 : 1); s.idle = C.red < 3000 ? 550 : C.red > 9000 ? 1300 : 850; s.shift = C.shift
+  s.top = Array.from({ length: n }, (_, i) => v1 * Math.pow(last / v1, i / (n - 1)))
+  s.ratio = s.top.map(v => s.red * Math.PI / 30 * s.r / v)
+  s.back = s.ratio[0] * 0.95
+  s.driven = s.feet.map(f => s.drive === 'all' || (f[2] > z0) === (s.drive === 'front'))
+  s.nd = s.driven.filter(Boolean).length
+  s.wheelI = 0.5 * (bike ? 11 : d.heavy ? 70 : 19) * s.r * s.r
+  s.flyI = bike ? 0.006 : d.heavy ? 0.5 : 0.045
+
+  // torque and drag: a short run in one dimension, repeated until it fits
+  const a0 = d.accel || 5, vm = d.topSpeed || 40, to = Math.min(27.8, vm * 0.75)
+  let want = 0
+  for (let v = 0, dv = to / 200; v < to; v += dv) want += dv / (a0 * (1 - Math.pow(v / vm, 1.6)))
+  s.want = want; s.wantTo = to
+  // first gear may ask for more than the tyres hold (traction control sees to that), but not for silly amounts
+  s.most = Math.max(0.6, 1.2 * 0.38 * W * H); s.vmax = vm
+  let hi = s.mu * m * GRAVITY * Math.min(1, share(s) * (s.drive === 'front' ? 0.9 : 1.15)) * s.r / s.ratio[0] * (s.help < 0.4 ? 1.5 : 1.9), lo = hi * 0.05
+  for (let k = 0; k < 26; k++) { s.torque = (lo + hi) / 2; drag(s, vm); if (sprint(s, to) > want) lo = s.torque; else hi = s.torque }
+  drag(s, vm)
+  hull(s, d, W, H, L)
+  return s
+}
+
+function drag(s, vm) {
+  const g = s.gears - 1, f = s.torque * torqueAt(vm / s.top[g]) * s.ratio[g] / s.r
+  s.drag = Math.min(s.most, Math.max(0.12, (f - 0.013 * s.mass * GRAVITY) / (vm * vm)))
+}
+// share of the weight on the driven wheels
+const share = (s) => s.driven.reduce((a, on, i) => a + (on ? s.load[i] : 0), 0) / (s.mass * GRAVITY)
+// seconds from standing to `to`, with grip and gear changes
+export function sprint(s, to) {
+  const h = 1 / 60
+  let v = 0, t = 0, g = 0, cut = 0
+  const part = share(s)
+  let a = 0
+  while (v < to && t < 60) {
+    const x = Math.max(v / s.top[g], g ? 0 : 0.42)
+    let f = cut > 0 ? 0 : s.torque * torqueAt(x) * s.ratio[g] / s.r
+    const shift = a * s.com / s.wheelBase / GRAVITY * (s.drive === 'all' ? 0 : s.drive === 'front' ? -1 : 1)
+    f = Math.min(f, s.mu * s.mass * GRAVITY * Math.max(0.1, part + shift))
+    a = (f - s.drag * v * v) / s.mass - 0.013 * GRAVITY
+    v = Math.max(0, v + a * h); t += h; cut -= h
+    if (cut <= 0 && g < s.gears - 1 && v > s.top[g] * 0.95) { g++; cut = s.shift }
+  }
+  return t
+}
+
+// what touches the world: balls in the corners, bars between them (solver.js, _hull), and one box for other cars and things
+function hull(s, d, W, H, L) {
+  const box = s.kind === 'truck' || s.kind === 'bus' || s.kind === 'van' || d.service && H > 2, cy = s.com, cz = s.comZ
+  const low = s.clear = s.bike ? 0.2 : Math.max(0.16, Math.min(0.42, s.r * (d.heavy ? 0.8 : 0.52)))
+  const B = [], add = (x, y, z, r) => { B.push(x, y - cy, z - cz, r) }
+  if (s.bike) {
+    // wheels, bars and saddle: lying on its side it rests on pegs and handlebar
+    const r = 0.13, x = Math.max(0.12, W / 2 - r - 0.08)
+    for (const z of [L / 2 - 0.3, -L / 2 + 0.3]) add(0, low + r, z, r)
+    for (const q of [x, -x]) add(q, Math.min(H, 1.05) - r, L * 0.16, r)
+    for (const q of [0.2, -0.2]) add(q, 0.34, -L * 0.06, r)
+    add(0, Math.min(H, 1) - r - 0.12, -L * 0.3, r)
+    s.hull = { balls: B, bars: [0, 1] }
+  } else {
+    const r = Math.min(0.3, W * 0.16), x = W / 2 - r, z = L / 2 - r, y = low + r, rx = (box ? W / 2 : W * 0.4) - r, ry = H - r, zf = box ? L / 2 - r - 0.1 : L * 0.1, zr = box ? -L / 2 + r : -L * 0.3
+    add(x, y, z, r); add(-x, y, z, r); add(x, y, -z, r); add(-x, y, -z, r)
+    add(rx, ry, zf, r); add(-rx, ry, zf, r); add(rx, ry, zr, r); add(-rx, ry, zr, r)
+    s.hull = { balls: B, bars: [0, 1, 2, 3, 0, 2, 1, 3, 4, 6, 5, 7, 4, 5, 6, 7, 0, 4, 1, 5, 2, 6, 3, 7] }
+  }
+  s.box = [W / 2, (H - low) / 2, L / 2]
+  s.off = [0, (H + low) / 2 - cy, -cz]
+  s.edge = box || s.bike ? 0 : 0.76       // bonnet and boot are this much of half the height lower than the roof
+}
