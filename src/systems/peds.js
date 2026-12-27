@@ -548,7 +548,7 @@ export default class Peds {
       const d = this.nearest(a.pos.x, a.pos.z), p = a.ped
       const knows = p.mem && [...p.mem.values()].some(m => m.fear > g.time || m.grateful > g.time)
       const over = n > want + 2
-      if (a.gone || d > (knows ? 190 : 112) || (over && d > (a.res ? 80 : 45) && !knows && !this.seen(a.pos.x, a.pos.y, a.pos.z))) { g.npcs.remove(a); n-- }
+      if (a.gone || d > (knows ? 190 : 112) || (over && d > (a.res ? 80 : 45) && !knows && p.task?.id !== 'errand' && !this.seen(a.pos.x, a.pos.y, a.pos.z))) { g.npcs.remove(a); n-- }
     }
   }
 
