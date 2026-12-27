@@ -119,3 +119,8 @@ Molotov (bottle with label, liquid that moves, cloth wick with flame) and newspa
 | K own work | molotov, newspaper box | |
 
 How each group is built and rebuilt: headers of `tools/cars/build.mjs`, `tools/animals/`, `tools/weapons/thrown.mjs`, `tools/props/more.py`, `tools/interiors/build.mjs`.
+
+## Joined and measured (28 December 2026)
+Medium, 1920 x 1080, Intel card, old (705a05f) and new by turns, three rounds, best round each: causeway 35.8 / 36.0 fps, Downtown 58.9 / 59.0, wet Ocean Drive 46.2 / 47.3.
+Script takes 1 to 4 ms more a picture. Start on the same laptop: 17.2 s before, 20.3 s now; 9.1 MB before, 13.4 to 13.8 MB now (not compressed), so the rule "not one byte more" was not kept.
+After a release the file mirror refuses some files (403) for a few minutes; the game then takes them from Vercel. Ask it for every file of `public/` once.

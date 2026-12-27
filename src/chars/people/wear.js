@@ -60,6 +60,7 @@ function accessories(id, l) {
 
 // garments that were built (GARMENTS in tools/people/build.mjs)
 export const HAS = { '04': 'coat puffer', '09': 'coat puffer', 11: 'coat jacket shirt', 13: 'coat jacket shirt', 15: 'jacket puffer shirt', '06': 'coat midi mini', '07': 'jacket maxi midi mini shirt', '08': 'coat jacket midi mini shirt', 14: 'midi mini', 17: 'coat maxi midi mini shirt' }
+const has = (id, garment) => (HAS[id] || '').split(' ').includes(garment)
 const JACKET = { '04': 'leather', '09': 'suit', 14: 'fur', 15: 'cotton', '06': 'knit', 17: 'leather' } // whose own top is a jacket already
 const f3 = (l) => hex(l.topColor3 ?? l.topColor2 ?? 0xffffff)
 // the ten with one weight: colours and patterns on their own clothes
@@ -80,7 +81,7 @@ export function wearFrom(id, l) {
   const c = hex(l.topColor ?? 0xffffff), c2 = hex(l.topColor2 ?? 0xffffff), tint = {}, cut = {}, over = [], top = l.top
   if (l.hair !== undefined && LOOSE_HAIR.has(id) && ((l.hair >> 8) & 255) < 100) tint[2] = [hex(l.hair), 0.9] // blondes keep their own
   tint[3] = [c, 0.85]; tint[4] = [c2, 0.85]
-  if (top === 'suit') { if (id === '09') { tint[3] = suit(c) } else { tint[3] = cotton(c2, 0.8); over.push(['jacket', [c, 1], 'suit']) } }
+  if (top === 'suit') { if (!has(id, 'jacket')) { tint[3] = suit(c) } else { tint[3] = cotton(c2, 0.8); over.push(['jacket', [c, 1], 'suit']) } }
   else if (top === 'jacket' || top === 'track') { if (JACKET[id]) tint[3] = [c, 0.85, 0, 0, 0, top === 'track' ? 'cotton' : 'leather']; else { tint[3] = cotton(c2, 0.8); over.push(['jacket', [c, 1], top === 'track' ? 'cotton' : 'leather']) } }
   else if (top === 'hawaiian' && JACKET[id] && id !== '15' && id !== '17') { tint[3] = [c, 0.7, 'floral', c2, f3(l), 'cotton']; cut.sleeves = 'short' }
   else if (top === 'hawaiian') { tint[3] = cotton('#f3efe6', 0.8); cut.sleeves = 'short'; over.push(['shirt', [c, 1, 'floral', c2, f3(l)], 'cotton']) }
@@ -104,7 +105,7 @@ export function wearFrom(id, l) {
   }
   if (l.shoeColor !== undefined && l.shoe !== 'bare') tint[6] = [hex(l.shoeColor), 0.85]
   if (id === '15' && l.hat === 'beanie') tint[8] = [hex(l.hatColor), 0.8]
-  return { tint, cut, over, acc: accessories(id, l) }
+  return { tint, cut, over: over.filter((o) => has(id, o[0])), acc: accessories(id, l) }
 }
 
 const CLOTHES = ['top', 'topColor', 'topColor2', 'bottom', 'bottomColor', 'skirt'], born = new Map()
