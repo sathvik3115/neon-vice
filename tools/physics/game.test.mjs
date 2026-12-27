@@ -27,5 +27,12 @@ const N = 14
 { const r = await o.ev(() => { const v = make(); const a = v.lost; v.dmg.inj.engine = 1; v.dmg._die(0); const b = v.lost, w = v.wrecked, hp = v.hp; v.dmg.limp(); const c = v.lost, d = v.engineOn({}); __nv.game.vehicles.remove(v); return [a, b, w, hp, c, d] }); ok('an engine that is finished: lost, not wrecked; a mission can get it going again', !r[0] && r[1] && !r[2] && !r[4] && r[5] > 0.2, JSON.stringify(r)) }
 // ---- panes are heard once, a lost door as well
 { const r = await o.ev(async () => { const m = await import('/src/physics/contacts.js'), n = {}, off = m.contacts.on((e) => { n[e.kind] = (n[e.kind] || 0) + 1 }, ['shatter', 'break']), v = make(), top = v.pos.clone(), down = top.clone().set(0, -1, 0); top.y += v.def.height; const out = []; for (let i = 0; i < 5; i++) { v.dmg.sumT = -9; v.dmg.impact(top, 9, down); out.push(n.shatter || 0) } v.dmg._lose(0); v.dmg.changed(); await new Promise((r) => setTimeout(r, 2500)); off(); __nv.game.vehicles.remove(v); return [out, n.break || 0] }); ok('a roof struck five times: the panes are heard once, and a door that comes off once', r[0][0] === 1 && r[0][4] === 1 && r[1] === 1, JSON.stringify(r)) }
+// ---- riders: a jump is ridden out, a wall is not
+{ const r = await o.ev(() => { const g = __nv.game, out = {}, X = 670, Z = 940, Y = g.world.ground(X, Z, 14, 30, {}).y; for (const q of [...g.vehicles.list]) if (q.pos.distanceTo(g.player.pos) < 200) { if (q.ai) g.traffic.drop(q.ai); g.vehicles.remove(q) }
+    const real = g.vehicles.throwRiders; let thrown = 0; g.vehicles.throwRiders = () => { thrown++ }
+    for (const [name, up, v] of [['drop 1.5 m', 1.5, 12], ['drop 3 m', 3, 14], ['drop 12 m', 12, 10]]) { const b = make('razor'); b.motion.put(X, Y + up, Z, -0.2); b.vel.set(-Math.sin(0.2) * v, 0, Math.cos(0.2) * v); b.active = true; thrown = 0; fast(2.2); out[name] = thrown; g.vehicles.remove(b) }
+    { const b = make('razor'), w = g.vehicles.spawn('gravelback', X, Y + 0.05, Z, -0.2); w.settled = w.active = w.mission = true; b.motion.put(X + Math.sin(0.2) * 12, Y + 0.05, Z - Math.cos(0.2) * 12, -0.2); fast(0.3); b.vel.set(-Math.sin(0.2) * 13, 0, Math.cos(0.2) * 13); b.active = true; thrown = 0; fast(1.3); out['into a lorry'] = thrown; g.vehicles.remove(b); g.vehicles.remove(w) }
+    g.vehicles.throwRiders = real; return out })
+  ok('motorcycle: a jump is ridden out, a lorry throws the rider', !r['drop 1.5 m'] && !r['drop 3 m'] && r['into a lorry'] > 0, JSON.stringify(r)) }
 console.log('events', JSON.stringify(await o.ev(() => ev)))
 await o.done(failed())

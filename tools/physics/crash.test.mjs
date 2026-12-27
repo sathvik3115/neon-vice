@@ -42,6 +42,8 @@ const two = (a, b, va, vb, side = 0) => { const L = new Lab(); L.floor(-60, -60,
 for (const y of [1, 3, 8, 20]) { const L = new Lab(); L.floor(-60, -60, 60, 60); const c = L.car('regent', 0, y, 0), h = new Hurt(L, c); L.run(4); table.push(['regent', `fall of ${y} m`, f(h.dv), Math.round(h.hp), h.I.dead ? 'dead' : 'runs ' + f(h.I.drive.power), '', [...new Set(h.blows)].join('+') + ' springs ' + h.I.susp.map(u => f(u)).join(' ')]) }
 { const L = new Lab(); L.floor(-200, -200, 200, 200); const c = L.car('regent'), h = new Hurt(L, c); L.run(0.5); c.ctl.throttle = 1; L.run(6); c.ctl.steer = 1; L.run(4); c.ctl.throttle = -1; L.run(4); ok('plain driving, braking and steering costs nothing', h.hp === 1000 && !h.I.any, `hp ${h.hp}`) }
 console.table(table.map(([a, b, c, d, e, g, z]) => ({ car: a, what: b, 'delta-v': c, hp: d, engine: e, radiator: g, where: z })))
+const fall = (m) => table.find(t => t[1] === `fall of ${m} m`)
+ok('a jump of 1 m costs nothing, 3 m little, 8 m a lot, 20 m the car', fall(1)[3] === 1000 && fall(3)[3] > 850 && fall(8)[3] > 400 && fall(8)[3] < 850 && fall(20)[3] < 250, [1, 3, 8, 20].map(m => fall(m)[3]).join(' '))
 const at = (w) => table.find(t => t[0] === 'regent' && t[1].startsWith(w))
 ok('20 km/h: lamps and small dents', at('20 ')[3] > 880); ok('40 km/h: hurt, drives on', at('40 ')[3] > 500 && at('40 ')[3] < 900 && at('40 ')[4] !== 'dead'); ok('100 km/h: finished', at('100 ')[4] === 'dead')
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0)

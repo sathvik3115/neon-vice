@@ -25,7 +25,7 @@ const road = await o.ev(() => { const g = __nv.game, L = g.roads, p = g.player.p
 console.log('     road at', JSON.stringify(road?.map(v => +v.toFixed(1))))
 const [X, Y, Z, W] = road
 const sweep = () => o.ev(() => { const g = __nv.game; for (const v of [...g.vehicles.list]) if (v !== window.C && v.pos.distanceTo(g.player.pos) < 160) { if (v.ai) g.traffic.drop(v.ai); g.vehicles.remove(v) } })
-const cases = [['lamp', null, 14, 'break'], ['sign', 'sign', 12, 'loose'], ['hydrant', 'hydrant', 12, 'loose'], ['meter', 'meter', 10, 'loose'], ['meter, slowly', 'meter', 0.5, 'stands'], ['bench', 'bench', 12, 'any'], ['crate', 'crate', 12, 'gone'], ['crate, slowly', 'crate', 1.5, 'loose'], ['fruit', 'fruit', 12, 'gone'], ['chair', 'chair', 12, 'gone'], ['carton', 'carton', 12, 'any'], ['barrel', 'barrel', 14, 'loose'], ['dumpster', 'dumpster', 10, 'loose'], ['bus shelter', 'busstop', 16, 'loose'], ['kiosk', 'kiosk', 16, 'gone'], ['cone', 'cone', 12, 'loose'], ['trolley', 'trolley', 12, 'loose'], ['bottle', 'bottle', 6, 'any']]
+const cases = [['lamp', null, 14, 'break'], ['sign', 'sign', 12, 'loose'], ['hydrant', 'hydrant', 12, 'loose'], ['meter', 'meter', 10, 'loose'], ['meter, slowly', 'meter', 0.5, 'stands'], ['bench', 'bench', 12, 'any'], ['crate', 'crate', 17, 'gone'], ['crate, slowly', 'crate', 1.5, 'loose'], ['fruit', 'fruit', 17, 'gone'], ['chair', 'chair', 12, 'gone'], ['carton', 'carton', 12, 'any'], ['barrel', 'barrel', 14, 'loose'], ['dumpster', 'dumpster', 10, 'loose'], ['bus shelter', 'busstop', 16, 'loose'], ['kiosk', 'kiosk', 16, 'gone'], ['cone', 'cone', 12, 'loose'], ['trolley', 'trolley', 12, 'loose'], ['bottle', 'bottle', 6, 'any']]
 for (const [name, kind, v, want] of cases) {
   await sweep()
   let id

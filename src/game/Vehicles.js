@@ -294,7 +294,7 @@ export class Vehicle {
     const c = this.motion.car
     c.ctl = ctl; c.dead = this.wrecked; c.wet = this.game.weather?.wetness ?? 0; c.act = this.dmg.drive
     c.power = this.engineOn(ctl)
-    c.parked = !this.driver && !this.controller && !this.fallen
+    c.parked = !this.driver && !this.controller && !this.fallen && !this.game.systems.get('ropes')?.towedBy?.(this)      // what is towed rolls
     c.ridden = this.kind === 'bike' && !!(this.driver || this.ai) && !this.fallen
     c.fallen = !!this.fallen
     this._engine(dt)

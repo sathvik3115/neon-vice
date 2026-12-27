@@ -270,6 +270,8 @@ export class RoadDriver {
       c.steer = this.revS
       return c
     }
+    // beside us and nearer than we can turn: a little back with the wheel the other way, not round it for ever
+    if (this.mode === 'direct' && Math.abs(err) > 0.85 && Math.abs(sp) < 6 && Math.hypot(tx - v.pos.x, tz - v.pos.z) < 2.2 * v.def.wheelBase / Math.tan(steerLock(v.def, 3)) + 1) { this.revT = 1.3; this.revS = err > 0 ? -1 : 1; return c }
     if (Math.abs(err) > 2 && Math.abs(sp) < 7) { this.revT = 1.1; this.revS = clamp(-err * 2, -1, 1); return c }
     if (Math.abs(err) > 0.9) want = Math.min(want, 7.5)
     // the arc that takes the rear axle to that point
