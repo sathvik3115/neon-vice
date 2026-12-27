@@ -168,6 +168,8 @@ export class Car {
     // brakes: all four about as strong as the tyres, harder in front; the handbrake holds the rear wheels
     const stop = brake * s.mu * 1.25 * m * GRAVITY * s.r * s.stop
     const ix = I[0], ixy = I[1], ixz = I[2], iy = I[3], iyz = I[4], iz = I[5]
+    // wide rear tyres help to pull away; in a bend they are worth no more than the others
+    const rearGrip = 1 + 0.06 * s.help + (s.rear - 1 - 0.06 * s.help) * (1 - Math.min(1, Math.abs(this.steer) * 1.6 + Math.abs(this.beta) * 6))
     let burn = 0, weight = 0
     // a tyre that leans pushes to that side by itself: this is how a motorcycle turns
     const camber = s.bike && !this.fallen && fast > 4 ? clamp(Math.tan(clamp(-this.lean, -1.1, 1.1)) / s.mu / 1.32, -1, 1) * Math.min(1, (fast - 4) / 3) : 0
@@ -185,7 +187,7 @@ export class Car {
         w.c += dc * h
         const K = s.k[w.i] * act.spring[w.d], dm = s.c[w.i] * act.damp[w.d], over = w.c - s.sag - s.bump
         let N = K * w.c + dm * dc * (dc > 0 ? 0.85 : 1.15)
-        if (over > 0) N += K * 7 * over + (dc > 0 ? s.c[w.i] * dc * 1.5 : 0)
+        if (over > 0) N += K * 4 * over + (dc > 0 ? s.c[w.i] * dc * 1.5 : 0)
         w.N = N
       }
       if (nw === 4) for (let q = 0; q < 4; q += 2) {
@@ -203,7 +205,7 @@ export class Car {
         const T = w.driven ? torque / s.nd + (s.nd > 1 ? (turn - w.spin) * s.torque * (s.help < 0.4 ? 0.5 : 0.25) : 0) : 0
         let B = brake ? stop * (s.load[w.i] / (m * GRAVITY)) * (w.front ? 1.15 : 0.85) * act.brake[wd] * (w.front ? this.nose : 1) : 0
         const inertia = s.wheelI + (w.driven && G ? s.flyI * G * G / s.nd : 0)
-        const N = w.contact ? clamp(w.N, 0, s.load[w.i] * 7) : 0
+        const N = w.contact ? clamp(w.N, 0, s.load[w.i] * 4.5) : 0
         w.load = N
         if (N <= 0) {
           w.spin += T * h / inertia
@@ -223,9 +225,10 @@ export class Car {
         const vx = V0 + V4 * pz - V5 * py, vy = V1 + V5 * px - V3 * pz, vz = V2 + V3 * py - V4 * px
         const along = vx * tx + vy * ty + vz * tz, side = vx * lx + vy * ly + vz * lz
         // grip falls a little under a heavy load
-        const mu = s.mu * tyreGrip(w.surf, this.wet) * act.grip[wd] * (1.06 - 0.06 * Math.min(3, N / s.load[w.i])) * (w.front ? 1 - 0.05 * s.help : 1 + 0.06 * s.help), most = mu * N
+        const mu = s.mu * tyreGrip(w.surf, this.wet) * act.grip[wd] * (1.06 - 0.06 * Math.min(3, N / s.load[w.i])) * (w.front ? 1 - 0.05 * s.help : rearGrip), most = mu * N
         const mw = m * N / Math.max(N, weight)
-        const hb = hand && !w.front
+        // the handbrake locks the rear wheels; standing still it holds like a car left in gear
+        const hb = hand && (!w.front || Math.abs(along) < 0.8 && Math.abs(side) < 0.8)
         let Fx = 0, Fy = 0
         const calm = Math.abs(along) < 1.2 && Math.abs(side) < 0.8 && Math.abs(w.spin * r) < 2.5
         if (calm && !T) {
@@ -244,7 +247,7 @@ export class Car {
           // traction control and anti-lock brakes leave the tyre what it can use
           const room = Math.sqrt(Math.max(0.05, 1 - Math.min(1, Math.abs(a)) ** 2 * (0.7 + 0.28 * s.help)))
           let D = T
-          if (w.driven && T * (along + 0.01) >= 0 && s.help >= 0.4 && !hand) { const lim = most * r * room * (1.32 - 0.36 * s.help); if (Math.abs(D) > lim) D = Math.sign(D) * lim }
+          if (w.driven && T * (along + 0.01) >= 0 && !hand) { const lim = most * r * room * (s.help < 0.4 ? 1.14 : 1.32 - 0.36 * s.help); if (Math.abs(D) > lim) D = Math.sign(D) * lim }
           if (s.bike) D *= this.tail
           if (B && s.abs && !hb) B = Math.min(B, most * r * room * 0.97)
           if (hb) B = 1e9
@@ -350,10 +353,10 @@ export class Car {
   // pushed back onto its wheels by somebody: a heave, and the weight does the rest
   upright(h) {
     const V = this.body.V, R = this.body.R, up = R[4]
-    if ((this.push -= h) <= 0 || up > 0.93 && this.on >= 2) { this.push = 0; return }
+    if ((this.push -= h) <= 0 || up > 0.97 && this.on >= 3 && Math.abs(V[3] * R[2] + V[4] * R[5] + V[5] * R[8]) < 0.3) { this.push = 0; return }
     // roll about its own length, the short way
     const side = R[1] * R[8] - R[7] * R[2], way = Math.abs(side) < 0.05 ? this.pushWay ||= 1 : (this.pushWay = side > 0 ? 1 : -1)
-    const fl = Math.hypot(R[2], R[8]) || 1, ax = R[2] / fl, az = R[8] / fl, w = V[3] * ax + V[5] * az, want = way * (up > 0.5 ? 1.1 : 2.6), k = Math.min(1, h * 9)
+    const fl = Math.hypot(R[2], R[8]) || 1, ax = R[2] / fl, az = R[8] / fl, w = V[3] * ax + V[5] * az, want = way * (up > 0.75 ? Math.min(1.1, Math.acos(Math.min(1, up)) * 2) : up > 0.4 ? 1.3 : 2.6), k = Math.min(1, h * (up > 0.75 ? 16 : 9))
     V[3] += ax * (want - w) * k; V[5] += az * (want - w) * k; V[4] *= 1 - k * 0.3
     if (up < 0.35) V[1] += (0.9 - V[1]) * k
   }

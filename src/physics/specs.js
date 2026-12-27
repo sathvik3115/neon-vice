@@ -7,12 +7,12 @@ import { GRAVITY } from './clock.js'
 // springs; drive front rear all; peak slip angle where a tyre holds best (rad); fall grip lost when sliding; help 0..1 how
 // much traction control and yaw help the driver gets; abs; roll height of the roll centre as a share of `com`
 const CLASS = {
-  compact: { com: 0.53, hz: 1.45, damp: 0.38, bar: 0.5, drive: 'front', gears: 5, red: 6300, shift: 0.24, peak: 0.13, fall: 0.16, help: 0.8, front: 0.6 },
-  sedan:   { com: 0.55, hz: 1.35, damp: 0.36, bar: 0.5, drive: 'rear', gears: 5, red: 6000, shift: 0.26, peak: 0.135, fall: 0.16, help: 0.8, front: 0.54 },
-  suv:     { com: 0.7, hz: 1.35, damp: 0.38, bar: 0.6, drive: 'all', gears: 5, red: 5400, shift: 0.3, peak: 0.145, fall: 0.16, help: 0.8, front: 0.54 },
-  van:     { com: 0.8, hz: 1.4, damp: 0.36, bar: 0.6, drive: 'rear', gears: 5, red: 4600, shift: 0.34, peak: 0.15, fall: 0.17, help: 0.75, front: 0.52 },
-  muscle:  { com: 0.5, hz: 1.5, damp: 0.36, bar: 0.6, drive: 'rear', gears: 5, red: 6200, shift: 0.22, peak: 0.13, fall: 0.2, help: 0.3, front: 0.55 },
-  sport:   { com: 0.45, hz: 1.75, damp: 0.42, bar: 0.7, drive: 'rear', gears: 6, red: 7600, shift: 0.14, peak: 0.12, fall: 0.17, help: 0.5, front: 0.46 },
+  compact: { com: 0.53, hz: 1.45, damp: 0.42, bar: 0.5, drive: 'front', gears: 5, red: 6300, shift: 0.24, peak: 0.13, fall: 0.16, help: 0.8, front: 0.6 },
+  sedan:   { com: 0.55, hz: 1.35, damp: 0.42, bar: 0.5, drive: 'rear', gears: 5, red: 6000, shift: 0.26, peak: 0.135, fall: 0.16, help: 0.8, front: 0.54 },
+  suv:     { com: 0.7, hz: 1.35, damp: 0.42, bar: 0.6, drive: 'all', gears: 5, red: 5400, shift: 0.3, peak: 0.145, fall: 0.16, help: 0.8, front: 0.54 },
+  van:     { com: 0.8, hz: 1.4, damp: 0.42, bar: 0.6, drive: 'rear', gears: 5, red: 4600, shift: 0.34, peak: 0.15, fall: 0.17, help: 0.75, front: 0.52 },
+  muscle:  { com: 0.5, hz: 1.5, damp: 0.36, bar: 0.6, drive: 'rear', gears: 5, red: 6200, shift: 0.22, peak: 0.13, fall: 0.2, help: 0.3, front: 0.52, rear: 1.2 },
+  sport:   { com: 0.45, hz: 1.75, damp: 0.42, bar: 0.7, drive: 'rear', gears: 6, red: 7600, shift: 0.14, peak: 0.12, fall: 0.17, help: 0.5, front: 0.46, rear: 1.12 },
   hyper:   { com: 0.41, hz: 1.8, damp: 0.46, bar: 0.8, drive: 'all', gears: 6, red: 8400, shift: 0.08, peak: 0.115, fall: 0.18, help: 0.6, front: 0.43 },
   classic: { com: 0.6, hz: 1.2, damp: 0.26, bar: 0.35, drive: 'rear', gears: 4, red: 4800, shift: 0.42, peak: 0.16, fall: 0.2, help: 0.55, front: 0.54, abs: false },
   service: { com: 0.6, hz: 1.35, damp: 0.38, bar: 0.6, drive: 'rear', gears: 5, red: 5200, shift: 0.3, peak: 0.145, fall: 0.17, help: 0.8, front: 0.53 },
@@ -42,7 +42,7 @@ export function specOf(def) {
 
 function make(d) {
   const kind = classOf(d), C = CLASS[kind], m = d.mass, w = d.wheels || {}, quad = kind === 'bike' && (d.quad || d.id === 'quad'), bike = kind === 'bike' && !quad && !w.fl
-  const s = { kind, bike, quad, mass: m, r: d.wheelRadius || 0.4, wheelBase: d.wheelBase || 2.6, drive: DRIVE[d.id] || C.drive, help: C.help, abs: C.abs !== false, peak: C.peak, fall: C.fall, stop: d.stop || 1 }
+  const s = { kind, bike, quad, mass: m, r: d.wheelRadius || 0.4, wheelBase: d.wheelBase || 2.6, drive: DRIVE[d.id] || C.drive, help: C.help, rear: C.rear || 1 + 0.06 * C.help, abs: C.abs !== false, peak: C.peak, fall: C.fall, stop: d.stop || 1 }
   const W = d.bodyWidth || d.width, H = d.height, L = d.length
   // tall bodies carry their weight higher, but never beyond what still stands on its wheels
   s.com = quad ? 0.44 : kind === 'truck' || kind === 'bus' ? Math.min(1.3, Math.max(0.95, H * 0.35)) : Math.min(H * 0.46, C.com * (kind === 'classic' && H > 1.9 ? 1.35 : 1))
@@ -83,7 +83,7 @@ function make(d) {
   s.want = want; s.wantTo = to
   // first gear may ask for more than the tyres hold (traction control sees to that), but not for silly amounts
   s.most = Math.max(0.6, 1.2 * 0.38 * W * H); s.vmax = vm
-  let hi = s.mu * m * GRAVITY * Math.min(1, share(s) * (s.drive === 'front' ? 0.9 : 1.15)) * s.r / s.ratio[0] * (s.help < 0.4 ? 1.5 : 1.9), lo = hi * 0.05
+  let hi = s.mu * s.rear * m * GRAVITY * Math.min(1, share(s) * (s.drive === 'front' ? 0.9 : 1.15)) * s.r / s.ratio[0] * (s.help < 0.4 ? 1.5 : 1.9), lo = hi * 0.05
   for (let k = 0; k < 26; k++) { s.torque = (lo + hi) / 2; drag(s, vm); if (sprint(s, to) > want) lo = s.torque; else hi = s.torque }
   drag(s, vm)
   hull(s, d, W, H, L)
@@ -106,7 +106,7 @@ export function sprint(s, to) {
     const x = Math.max(v / s.top[g], g ? 0 : 0.42)
     let f = cut > 0 ? 0 : s.torque * torqueAt(x) * s.ratio[g] / s.r
     const shift = a * s.com / s.wheelBase / GRAVITY * (s.drive === 'all' ? 0 : s.drive === 'front' ? -1 : 1)
-    f = Math.min(f, s.mu * s.mass * GRAVITY * Math.max(0.1, part + shift))
+    f = Math.min(f, s.mu * (s.drive === 'front' ? 1 : s.rear) * s.mass * GRAVITY * Math.max(0.1, part + shift))
     a = (f - s.drag * v * v) / s.mass - 0.013 * GRAVITY
     v = Math.max(0, v + a * h); t += h; cut -= h
     if (cut <= 0 && g < s.gears - 1 && v > s.top[g] * 0.95) { g++; cut = s.shift }
