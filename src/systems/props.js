@@ -410,7 +410,7 @@ export default class Props {
     const b = p.body
     if (p.gone || p.held) return null
     if (!b.asleep) { b.still = 0; b.awakeT = Math.min(b.awakeT, 2); return null }
-    if (b.root > 0) { if (!force) return null; p.loose = true; uproot(b) }
+    if (b.root > 0) { if (!force) return null; p.loose = true; uproot(b); if (p.fix) this.fixtures.broke(p) }
     if (p.K.glass) { this.smash(p, 0, 0, 0); return null }
     const S = this.game.streetlife
     this._unrest(p)
@@ -946,8 +946,10 @@ export default class Props {
       for (const s of m.p) {
         const p = this._take(s, from)
         if (!p || p.held === g.player) continue
-        if (s[13] && p.body.asleep && !p.item) { this._unrest(p); this._apply(p, kept(s)); this._settle(p); this.mods.set(p.id, { t: g.time, s: kept(s) }); continue }
-        if (p.body.asleep) this.wake(p)
+        const off = p.body.root > 0 && !(s[14] & 4)      // the host tore it off its foot
+        if (off) contacts.emit({ kind: 'break', a: p.body, pos: p.body, speed: 4, impulse: p.body.root, energy: Math.min(4000, p.body.root), remote: true })
+        if (s[13] && p.body.asleep && !p.item) { if (p.fix) this.fixtures.lift(p); if (off && p.fix) this.fixtures.broke(p); this._unrest(p); this._apply(p, kept(s)); this._settle(p); this.mods.set(p.id, { t: g.time, s: kept(s) }); continue }
+        if (p.body.asleep) this.wake(p, off)
         if (p.gone || p.body.asleep) continue
         p.mine = false
         p.net = { s, t: 0, rest: !!s[13] }
