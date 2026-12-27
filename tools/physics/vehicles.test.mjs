@@ -62,6 +62,12 @@ for (const [id, v] of [['regent', 8], ['regent', 20], ['kestrel', 14], ['bayline
 }
 { const L = new Lab().floor(-40, -40, 40, 10).floor(-40, 10, 40, 60, 0.15); L.quad([-40, 0, 10], [-40, 0.15, 10], [40, 0.15, 10], [40, 0, 10], 1); const c = L.car('regent'); L.run(0.3); go(c, 6); L.run(5, () => { c.ctl.throttle = 0.2 }); test('regent: up a kerb of 15 cm at 22 km/h', pos(c).z > 18 && Math.abs(pos(c).y - 0.15) < 0.08, `ends ${f(pos(c).z, 1)} m on, ${f(pos(c).y)} m up`) }
 
+for (const id of ['regent', 'kestrel', 'stallion', 'palmetto', 'gravelback', 'marrow']) for (const [deg, high, v] of [[12, 2.2, 22], [18, 3.2, 22], [25, 3.5, 28]]) {
+  const len = high / Math.tan(deg * DEG), L = new Lab().floor(-60, -60, 60, 600); L.quad([-4, 0, 30], [-4, high, 30 + len], [4, high, 30 + len], [4, 0, 30], 1)
+  const c = L.car(id); c.ridden = true; L.run(0.3); go(c, v); c.ctl.throttle = 0.5; let air = 0, most = 0; L.run(8, () => { if (!c.on && pos(c).z > 30 + len) air += 1 / 60; most = Math.max(most, tilt(c)) })
+  test(`${id}: jump off a ramp of ${deg} degrees at ${f(v * 3.6, 0)} km/h`, air > 0.6 && upright(c) > 0.97 && c.on >= 2 && c.speed > 5, `${f(air, 1)} s in the air, tilts ${f(most, 0)} degrees, drives on at ${f(c.speed * 3.6, 0)} km/h`)
+}
+
 at('Bends')
 for (const id of [...MIX, 'police']) {
   let note = '', fine = true

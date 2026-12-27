@@ -14,7 +14,7 @@
 <!-- vehicles -->
 ## Vehicles (nv-move)
 
-`node tools/physics/vehicles.test.mjs --write`, without a browser: 135 of 135 pass.
+`node tools/physics/vehicles.test.mjs --write`, without a browser: 153 of 153 pass.
 
 ### Straight on
 
@@ -92,33 +92,51 @@
 | kestrel: six speed bumps at 50 km/h | pass | pitches 2.4 degrees, 0 m off line |
 | bayline: six speed bumps at 43 km/h | pass | pitches 0.5 degrees, 0 m off line |
 | regent: up a kerb of 15 cm at 22 km/h | pass | ends 40.6 m on, 0.15 m up |
+| regent: jump off a ramp of 12 degrees at 79 km/h | pass | 1.1 s in the air, tilts 14 degrees, drives on at 80 km/h |
+| regent: jump off a ramp of 18 degrees at 79 km/h | pass | 1.4 s in the air, tilts 21 degrees, drives on at 68 km/h |
+| regent: jump off a ramp of 25 degrees at 101 km/h | pass | 1.8 s in the air, tilts 29 degrees, drives on at 64 km/h |
+| kestrel: jump off a ramp of 12 degrees at 79 km/h | pass | 1.2 s in the air, tilts 15 degrees, drives on at 93 km/h |
+| kestrel: jump off a ramp of 18 degrees at 79 km/h | pass | 1.5 s in the air, tilts 22 degrees, drives on at 81 km/h |
+| kestrel: jump off a ramp of 25 degrees at 101 km/h | pass | 1.9 s in the air, tilts 29 degrees, drives on at 80 km/h |
+| stallion: jump off a ramp of 12 degrees at 79 km/h | pass | 1.1 s in the air, tilts 14 degrees, drives on at 84 km/h |
+| stallion: jump off a ramp of 18 degrees at 79 km/h | pass | 1.4 s in the air, tilts 21 degrees, drives on at 75 km/h |
+| stallion: jump off a ramp of 25 degrees at 101 km/h | pass | 1.8 s in the air, tilts 29 degrees, drives on at 71 km/h |
+| palmetto: jump off a ramp of 12 degrees at 79 km/h | pass | 1.1 s in the air, tilts 14 degrees, drives on at 75 km/h |
+| palmetto: jump off a ramp of 18 degrees at 79 km/h | pass | 1.4 s in the air, tilts 22 degrees, drives on at 62 km/h |
+| palmetto: jump off a ramp of 25 degrees at 101 km/h | pass | 1.7 s in the air, tilts 29 degrees, drives on at 55 km/h |
+| gravelback: jump off a ramp of 12 degrees at 79 km/h | pass | 1 s in the air, tilts 16 degrees, drives on at 63 km/h |
+| gravelback: jump off a ramp of 18 degrees at 79 km/h | pass | 1.3 s in the air, tilts 24 degrees, drives on at 50 km/h |
+| gravelback: jump off a ramp of 25 degrees at 101 km/h | pass | 1.6 s in the air, tilts 30 degrees, drives on at 43 km/h |
+| marrow: jump off a ramp of 12 degrees at 79 km/h | pass | 1.1 s in the air, tilts 25 degrees, drives on at 81 km/h |
+| marrow: jump off a ramp of 18 degrees at 79 km/h | pass | 1.5 s in the air, tilts 32 degrees, drives on at 69 km/h |
+| marrow: jump off a ramp of 25 degrees at 101 km/h | pass | 1.7 s in the air, tilts 31 degrees, drives on at 69 km/h |
 
 ### Bends
 
 | Test | | Result |
 |---|---|---|
-| pico: full lock at rising speed | pass | 29: 0.94 g, slides 12; 50: 1.01 g, slides 2; 72: 1.03 g, slides 4; 101: 1.03 g, slides 6 |
-| regent: full lock at rising speed | pass | 29: 0.68 g, slides 7; 50: 0.91 g, slides 1; 72: 0.96 g, slides 4; 101: 0.98 g, slides 6 |
-| palmetto: full lock at rising speed | pass | 29: 0.74 g, slides 9; 50: 0.89 g, slides 1; 72: 0.93 g, slides 4; 101: 0.95 g, slides 6 |
-| hauler: full lock at rising speed | pass | 29: 0.66 g, slides 10; 50: 0.84 g, slides 1; 72: 0.9 g, slides 5; 101: 0.92 g, slides 7 |
-| stallion: full lock at rising speed | pass | 29: 0.66 g, slides 7; 50: 0.92 g, slides 1; 72: 0.98 g, slides 5; 101: 1 g, slides 8 |
-| kestrel: full lock at rising speed | pass | 29: 0.77 g, slides 5; 50: 0.99 g, slides 2; 72: 1.04 g, slides 4; 101: 1.07 g, slides 6 |
+| pico: full lock at rising speed | pass | 29: 0.94 g, slides 13; 50: 1.01 g, slides 2; 72: 1.03 g, slides 4; 101: 1.03 g, slides 6 |
+| regent: full lock at rising speed | pass | 29: 0.68 g, slides 7; 50: 0.91 g, slides 1; 72: 0.96 g, slides 5; 101: 0.98 g, slides 7 |
+| palmetto: full lock at rising speed | pass | 29: 0.74 g, slides 9; 50: 0.89 g, slides 1; 72: 0.93 g, slides 5; 101: 0.95 g, slides 7 |
+| hauler: full lock at rising speed | pass | 29: 0.66 g, slides 10; 50: 0.84 g, slides 2; 72: 0.9 g, slides 5; 101: 0.92 g, slides 8 |
+| stallion: full lock at rising speed | pass | 29: 0.66 g, slides 7; 50: 0.92 g, slides 1; 72: 0.98 g, slides 5; 101: 0.86 g, slides 20 |
+| kestrel: full lock at rising speed | pass | 29: 0.77 g, slides 5; 50: 0.99 g, slides 2; 72: 1.04 g, slides 5; 101: 1.07 g, slides 7 |
 | navaja: full lock at rising speed | pass | 29: 0.75 g, slides 5; 50: 0.97 g, slides 1; 72: 1.05 g, slides 3; 101: 1.1 g, slides 5 |
-| mirage: full lock at rising speed | pass | 29: 0.68 g, slides 10; 50: 0.86 g, slides 2; 72: 0.92 g, slides 6; 101: 0.95 g, slides 9 |
+| mirage: full lock at rising speed | pass | 29: 0.68 g, slides 11; 50: 0.86 g, slides 2; 72: 0.92 g, slides 6; 101: 0.98 g, slides 10 |
 | gravelback: full lock at rising speed | pass | 29: 0.52 g, slides 6; 50: 0.66 g, slides 4; 72: 0.7 g, slides 6; 101: 0.72 g, slides 7 |
-| bayline: full lock at rising speed | pass | 29: 0.48 g, slides 10; 50: 0.6 g, slides 1; 72: 0.69 g, slides 4; 101: 0.72 g, slides 6 |
-| police: full lock at rising speed | pass | 29: 0.77 g, slides 9; 50: 0.94 g, slides 1; 72: 0.99 g, slides 3; 101: 1.01 g, slides 5 |
-| regent: handbrake turn at 65 km/h | pass | 90 degrees in 1.2 s, steady 0 |
-| regent: slalom at 94 km/h | pass | slides 8 degrees, straight again |
-| kestrel: handbrake turn at 65 km/h | pass | 105 degrees in 1.2 s, steady 0 |
-| kestrel: slalom at 94 km/h | pass | slides 9 degrees, straight again |
-| stallion: handbrake turn at 65 km/h | pass | 100 degrees in 1.2 s, steady 0 |
-| stallion: slalom at 94 km/h | pass | slides 9 degrees, straight again |
-| hauler: handbrake turn at 65 km/h | pass | 91 degrees in 1.2 s, steady 0 |
-| hauler: slalom at 94 km/h | pass | slides 8 degrees, straight again |
-| gravelback: handbrake turn at 65 km/h | pass | 62 degrees in 1.2 s, steady 0 |
-| gravelback: slalom at 94 km/h | pass | slides 6 degrees, straight again |
-| stallion: power slide out of a slow bend | pass | slides 21 degrees |
+| bayline: full lock at rising speed | pass | 29: 0.49 g, slides 11; 50: 0.6 g, slides 1; 72: 0.67 g, slides 4; 101: 0.72 g, slides 6 |
+| police: full lock at rising speed | pass | 29: 0.77 g, slides 9; 50: 0.94 g, slides 2; 72: 0.99 g, slides 3; 101: 1.01 g, slides 6 |
+| regent: handbrake turn at 65 km/h | pass | 95 degrees in 1.2 s, steady 0 |
+| regent: slalom at 94 km/h | pass | slides 9 degrees, straight again |
+| kestrel: handbrake turn at 65 km/h | pass | 109 degrees in 1.2 s, steady 0 |
+| kestrel: slalom at 94 km/h | pass | slides 11 degrees, straight again |
+| stallion: handbrake turn at 65 km/h | pass | 105 degrees in 1.2 s, steady 0 |
+| stallion: slalom at 94 km/h | pass | slides 11 degrees, straight again |
+| hauler: handbrake turn at 65 km/h | pass | 96 degrees in 1.2 s, steady 0 |
+| hauler: slalom at 94 km/h | pass | slides 9 degrees, straight again |
+| gravelback: handbrake turn at 65 km/h | pass | 70 degrees in 1.2 s, steady 0 |
+| gravelback: slalom at 94 km/h | pass | slides 7 degrees, straight again |
+| stallion: power slide out of a slow bend | pass | slides 22 degrees |
 
 ### Walls
 
@@ -174,19 +192,19 @@
 | Test | | Result |
 |---|---|---|
 | razor: sprint, top speed, brakes | pass | 4.3 s to 100, 214 km/h, front wheel up 16 degrees, stops in 224 m |
-| razor: bends | pass | 22: leans 41, 0.8 g; 50: leans 46, 0.97 g; 90: leans 46, 0.97 g |
+| razor: bends | pass | 22: leans 37, 0.74 g; 50: leans 44, 0.88 g; 90: leans 45, 0.88 g |
 | razor: fallen, slides and lies | pass | at 79 degrees after 35 m |
 | marrow: sprint, top speed, brakes | pass | 5.9 s to 100, 167 km/h, front wheel up 2 degrees, stops in 102 m |
-| marrow: bends | pass | 22: leans 38, 0.69 g; 50: leans 45, 0.91 g; 90: leans 45, 0.91 g |
+| marrow: bends | pass | 22: leans 36, 0.69 g; 50: leans 43, 0.82 g; 90: leans 43, 0.83 g |
 | marrow: fallen, slides and lies | pass | at 67 degrees after 38 m |
 | scooter: sprint, top speed, brakes | pass | 7.1 s to 73, 96 km/h, front wheel up 5 degrees, stops in 50 m |
-| scooter: bends | pass | 22: leans 37, 0.74 g; 50: leans 46, 0.93 g; 90: leans 45, 0.93 g |
+| scooter: bends | pass | 22: leans 34, 0.7 g; 50: leans 44, 0.84 g; 90: leans 43, 0.85 g |
 | scooter: fallen, slides and lies | pass | at 73 degrees after 33 m |
 | classic: sprint, top speed, brakes | pass | 6.3 s to 100, 153 km/h, front wheel up 6 degrees, stops in 119 m |
-| classic: bends | pass | 22: leans 38, 0.75 g; 50: leans 44, 0.92 g; 90: leans 44, 0.92 g |
+| classic: bends | pass | 22: leans 35, 0.71 g; 50: leans 43, 0.84 g; 90: leans 43, 0.85 g |
 | classic: fallen, slides and lies | pass | at 71 degrees after 36 m |
 | naked: sprint, top speed, brakes | pass | 4.7 s to 100, 196 km/h, front wheel up 6 degrees, stops in 182 m |
-| naked: bends | pass | 22: leans 40, 0.79 g; 50: leans 47, 0.98 g; 90: leans 47, 0.97 g |
+| naked: bends | pass | 22: leans 37, 0.74 g; 50: leans 45, 0.87 g; 90: leans 45, 0.87 g |
 | naked: fallen, slides and lies | pass | at 74 degrees after 35 m |
 | quad: sprint, top speed, brakes | pass | 6.8 s to 73, 96 km/h, front wheel up 4 degrees, stops in 35 m |
 | quad: bends | pass | 22: leans 0, 0.69 g; 50: leans 0, 0.93 g; 90: leans 0, 0.89 g |
@@ -195,14 +213,14 @@
 
 | Test | | Result |
 |---|---|---|
-| bent steering pulls to one side | pass | 21.2 m in 4 s |
+| bent steering pulls to one side | pass | 21.8 m in 4 s |
 | bad brakes take longer | pass | 55 m against 20 m |
-| without a front wheel it hangs over and drags | pass | leans 3 degrees, pulls 22.9 m |
+| without a front wheel it hangs over and drags | pass | leans 3 degrees, pulls 23.5 m |
 
 ### The clock
 
 | Test | | Result |
 |---|---|---|
 | ten seconds of driving at 30, 60 and 144 pictures a second | pass | ends 0.25 and 0 m apart |
-| nine cars driving in a heap | pass | 0.15 ms a step (with the slow triangle search of the lab) |
+| nine cars driving in a heap | pass | 0.36 ms a step (with the slow triangle search of the lab) |
 <!-- /vehicles -->

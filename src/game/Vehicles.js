@@ -748,7 +748,8 @@ export class Vehicles {
     if (other && (e.kind !== 'scrape' || g.time - v.hit.t > 1)) { v.hit.other = other; v.hit.impact = e.kind === 'hit' ? e.speed : 0.5; v.hit.t = g.time }
     if (e.kind !== 'hit' || !this.isMine(v) || o && o.mass < 40) return
     if (dv > 2.5) v._impact(_p.set(e.pos.x, e.pos.y, e.pos.z), _n.set(e.normal.x * side, e.normal.y * side, e.normal.z * side), Math.max(dv, Math.min(e.speed, dv * 1.6)))
-    if (dv > 6.5 && v.kind === 'bike' && !v.fallen) this.throwRiders(v, dv)
+    // a hard landing is something else than a wall
+    if (v.kind === 'bike' && !v.fallen && dv > (Math.abs(e.normal.y) > 0.75 && v.rb.R[4] > 0.6 ? 12 : 6.5)) this.throwRiders(v, dv)
   }
 
   // Vehicles share an amount of triangles per level: the nearest in view get the full model, then the middle one, the
