@@ -300,9 +300,10 @@ function covers(badges, tris) {
   }
   for (const b of sets) {
     const sign = Math.sign(b.c[2]), face = Math.max(b.mn[2] * sign, b.mx[2] * sign)
+    const near = (x, y, s) => { const h = look(x, y, s); return h && face - h.z * s < 0.3 ? h : null } // not through an open grille to the far end
     // skin close behind the badge everywhere: nothing to cover
     const behind = [-0.36, 0, 0.36].flatMap(i => [-0.36, 0, 0.36].map(j => look(b.c[0] + i * b.s[0], b.c[1] + j * b.s[1], sign))).filter(h => h && face - h.z * sign < 0.09)
-    if (behind.length < 9) out.push(...sheet(look, b, sign))
+    if (behind.length < 9) out.push(...sheet(near, b, sign))
   }
   return out
 }
@@ -469,17 +470,18 @@ export async function processCar(cfg, donors) {
   if (process.env.NOSE) return { cfg, H, raw: tris }
   const lenses = new Set(tris.filter(t => t.lens).map(t => t.lens))
   for (const b of lenses) tris = carveLens(tris, b)
+  const neat = cfg.auto || cfg.neat // the clean borders; the older cars ask for them one by one
   if (cfg.pickup) tris = donors.pickup(tris, { L, H })
-  if (cfg.auto) tris = tris.concat(fill(tris))
+  if (neat) tris = tris.concat(fill(tris))
   const pieces = [], flips = orient(tris.filter(t => t.role === 'body' || t.role === 'detail'), pieces)
-  tris = visibility(tris, 72, cfg.auto && !cfg.keep && pieces, cfg.auto ? (cfg.keep ? 1 : 2) : 0) || tris
+  tris = visibility(tris, 72, neat && !cfg.keep && pieces, neat ? (cfg.keep ? 1 : 2) : 0) || tris
 
   const bt = cfg.bodyTex && await loadTexture(cfg.bodyTex), dt = cfg.detailTex && await loadTexture(cfg.detailTex)
   const mine = t => t.role === 'body' && t.group === 'trim' && !t.fixed && t.ext > 0.015
-  if (bt && cfg.auto) tris = [...tris.filter(t => !mine(t)), ...colourLines(tris.filter(mine), bt, paintClasses(cfg.paintLum, cfg.second), cfg.lines)]
+  if (bt && neat) tris = [...tris.filter(t => !mine(t)), ...colourLines(tris.filter(mine), bt, paintClasses(cfg.paintLum, cfg.second), cfg.lines)]
   else if (bt && cfg.fine) { const kind = (u, v) => { const c = bt(u, v); return c[0] > 70 && c[0] - c[1] > 40 ? 2 : lum(c) > (cfg.paintLum || 95) ? 1 : 0 }, own = mine; tris = [...tris.filter(t => !mine(t)), ...divide(tris.filter(own), kind, cfg.fine)] }
   const wl = Object.values(wheels)
-  if (cfg.auto) { // arches and undersides end in a line, not triangle by triangle
+  if (neat) { // arches and undersides end in a line, not triangle by triangle
     const arches = v => { let m = -1; for (const w of wl) { const d = [w.c[1] - v.p[1], w.c[2] - v.p[2]], l = Math.hypot(...d); if (l < 0.01 || Math.abs(v.p[0]) > Math.abs(w.c[0]) + w.w * 0.65 || v.p[0] * w.c[0] < 0) continue; m = Math.max(m, Math.min((w.r * 1.35 - l) * 4, (v.n[1] * d[0] + v.n[2] * d[1]) / l - 0.5)) } return m }
     const below = v => Math.min(-v.n[1] - 0.55, (0.3 * H - v.p[1]) * 4)
     tris = [...tris.filter(t => !mine(t)), ...cutLine(cutLine(tris.filter(mine), arches, (t, on) => { t.arch = on }), below, (t, on) => { t.below = on })]
@@ -511,23 +513,32 @@ export async function processCar(cfg, donors) {
     if (cb && (t.role === 'tyre' || t.role === 'border') && Math.abs(cb.c[0]) < 0.05 && cb.s[0] > 0.25 && cb.s[0] < 0.62 && cb.s[1] > 0.07 && cb.s[1] < 0.24) t.tone = 'plate'
     for (const r of cfg.retone || []) if (ext && t.comp && r.test(t.comp, c, n, t)) { t.group = r.group || 'trim'; t.tone = r.tone; t.fixed = true }
   }
-  if (cfg.auto) { // woven or worn pictures give a piece of trim many greys: it gets the one that covers most of it
+  if (neat) { // woven or worn pictures give a piece of trim many greys: it gets the one that covers most of it
     const GREY = ['plastic', 'dark', 'grey', 'silver', 'cabin'], by = new Map()
     for (const t of tris) if (t.role === 'detail' && t.group === 'trim' && !t.fixed && t.comp && GREY.includes(t.tone)) { if (!by.has(t.comp)) by.set(t.comp, { n: {}, l: [] }); const o = by.get(t.comp); o.l.push(t); if (t.ext > 0.015) o.n[t.tone] = (o.n[t.tone] || 0) + G.len(G.areaVec(t)); else o.dim = (o.dim || 0) + G.len(G.areaVec(t)) }
     for (const { n, l, dim = 0 } of by.values()) { if (!Object.keys(n).length) continue; const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0][0], sum = Object.values(n).reduce((a, b) => a + b); if (n[best] / sum > 0.45) for (const t of l) if (t.tone !== 'cabin' || sum > dim * 0.6) t.tone = best }
   }
+  if (cfg.neat) { // bars and strips are of one colour: a lamp bar red, a bright strip bright
+    const by = new Map(), BRIGHT = ['chrome', 'silver', 'rim']
+    for (const t of tris) if (t.role === 'detail' && t.group === 'trim' && !t.fixed && t.comp && t.ext > 0.015) { if (!by.has(t.comp)) by.set(t.comp, { l: [], n: {}, a: 0 }); const o = by.get(t.comp), a = G.len(G.areaVec(t)); o.l.push(t); o.a += a; o.n[t.tone] = (o.n[t.tone] || 0) + a }
+    for (const [b, { l, n, a }] of by) {
+      const bright = BRIGHT.reduce((q, k) => q + (n[k] || 0), 0) / a
+      if ((n.red || 0) / a > 0.25 && b.s[1] < 0.1 && b.s[0] > 0.2) for (const t of l) t.tone = 'red'
+      else if (bright > 0.4 && !n.red) { const tone = BRIGHT.sort((q, k) => (n[k] || 0) - (n[q] || 0))[0]; for (const t of l) t.tone = tone }
+    }
+  }
   absorb(tris.filter(t => t.role === 'body' && t.ext > 0.015 && !t.fixed), 0.012)
-  if (cfg.auto) {
+  if (neat) {
     absorb(tris.filter(t => t.role === 'body' && !t.fixed && t.group !== 'glass'), 0.004) // single triangles in a groove that see no sky
     tris = tris.filter(t => !(t.comp && t.role !== 'glass' && t.compTris > 8 && Math.max(...t.comp.s) < 0.045 && Math.abs(t.comp.c[0]) > 0.02)) // raised lettering
     const lampsAt = [...new Set(tris.filter(t => t.lens).map(t => t.lens))]
     tris = tuck(tris, wheels, H); tris = cfg.slats ? tris.filter(t => !((t.role === 'detail' || t.role === 'border') && t.group === 'trim' && lampsAt.some(b => G.centroid(t).every((x, k) => x > b.mn[k] - 0.01 && x < b.mx[k] + 0.03)))) : clearLamps(tris)
   }
   const before = tris.length
-  const badges = tris.filter(t => isBadge(t, L, H, cfg.auto))
-  if (cfg.auto && !cfg.keep) { const set = new Set(badges); tris = tris.filter(t => !set.has(t)); tris = cfg.covers === false ? tris : tris.concat(covers(badges.filter(t => t.tone !== 'plate'), tris)) }
-  else tris = tris.filter(t => !badges.includes(t)).concat(patches(badges.filter(t => !(cfg.openGrille || (cfg.auto && t.comp.s[0] > t.comp.s[1] * 1.7)) || t.comp.c[2] < 0), cfg.auto, tris))
-  for (const e of cfg.emblem || []) if (cfg.auto && e.flush) { // a clean rectangle is cut out and closed again
+  const badges = tris.filter(t => isBadge(t, L, H, neat))
+  if (neat && !cfg.keep) { const set = new Set(badges); tris = tris.filter(t => !set.has(t)); tris = cfg.covers === false ? tris : tris.concat(covers(badges.filter(t => t.tone !== 'plate' && !(cfg.openGrille && t.comp.c[2] > 0)), tris)) }
+  else tris = tris.filter(t => !badges.includes(t)).concat(patches(badges.filter(t => !(cfg.openGrille || (neat && t.comp.s[0] > t.comp.s[1] * 1.7)) || t.comp.c[2] < 0), neat, tris))
+  for (const e of cfg.emblem || []) if (neat && e.flush) { // a clean rectangle is cut out and closed again
     const [x, y, z = 1] = e.at, [rx, ry] = e.r, b = { mn: [x - rx, y - ry, 0], mx: [x + rx, y + ry, 0], c: [x, y, 0], s: [2 * rx, 2 * ry, 0], edge: 0.012 }, look = lookIn(tris), cover = sheet(look, b, z, e.set)
     tris = G.carve(tris, { view: 'front', poly: e.round ? ring(x, y, rx) : [[x - rx, y - ry], [x + rx, y - ry], [x + rx, y + ry], [x - rx, y + ry]], z: z > 0 ? [L * 0.36, 9] : [-9, -L * 0.36], from: ['paint', 'trim'], set: { gone: true } }).filter(t => !t.gone).concat(e.round ? round(look, x, y, rx * 1.02, z, e.set) : cover)
   } else tris = emblem(tris, e, L)
@@ -540,11 +551,15 @@ export async function processCar(cfg, donors) {
   }
   if (cfg.discs?.front) tris = lampDiscs(tris, cfg.discs.front, 1, L)
   if (cfg.discs?.rear) tris = lampDiscs(tris, cfg.discs.rear, -1, L)
-  if (cfg.auto && !cfg.keep) tris = plates(tris, L, H)
+  // [half width, y0, y1, z]: dark behind an open grille that would show the street
+  for (const [w, y0, y1, z] of cfg.backs || []) { const s = Math.sign(z), p = [[-w, y0], [w, y0], [w, y1], [-w, y1]].map(([x, y]) => G.vert([x, y, z], [0, 0, s])); for (const l of [[0, 1, 2], [0, 2, 3]]) { const v = l.map(i => p[i]); tris.push({ v: s > 0 ? v : [v[0], v[2], v[1]], group: 'trim', tone: 'plastic', fixed: true, ext: 1, inn: 1 }) } }
+  if (cfg.plate) { const [y, z] = cfg.plate, p = [[-0.18, -0.055], [0.18, -0.055], [0.18, 0.055], [-0.18, 0.055]].map(([x, d]) => G.vert([x, y + d, z], [0, 0, Math.sign(z)])); for (const l of [[0, 1, 2], [0, 2, 3]]) tris.push({ v: l.map(i => p[i]), group: 'trim', tone: 'plate', fixed: true, ext: 1, inn: 1 }) }
+  if (cfg.lift) for (const t of tris) if (t.group === 'lights_rear') t.v = t.v.map(v => G.vert(v.p.map((x, k) => x + v.n[k] * cfg.lift), v.n, v.uv)) // glass clear of the skin that pokes through
+  if (neat && !cfg.keep) tris = plates(tris, L, H)
   if (cfg.stretch) tris = stretch(tris, wheels, wheelTris, cfg.stretch)
   let info = {}
   if (cfg.parts) {
-    ({ tris, info } = cutParts(tris, cfg.parts, { narrow: !!cfg.auto }))
+    ({ tris, info } = cutParts(tris, cfg.parts, { narrow: !!neat, least: cfg.least }))
     revealOpen(tris, info)
   }
   tris = tris.filter(t => t.group === 'glass' || t.group.startsWith('lights') || t.fixed || t.inn > 0.012)

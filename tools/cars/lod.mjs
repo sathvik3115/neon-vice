@@ -189,7 +189,7 @@ export function lodMeshes(cfg, tris, nodes, def) {
     const target = { ...LOD_TRIS[name], ...cfg.lodTris?.[name] }
     if (far && (cfg.far || 'hull') === 'hull') { list.push({ part: '', group: name, mesh: plain([...hull([...body, ...extra], cfg.hull), ...wheels, ...lampFaces(src)]) }); continue }
     const pool = [...body, ...extra.filter(t => !t.comp || Math.max(...t.comp.s) > (far ? cfg.prune ? 0.12 : 0.2 : 0.05) || t.ch)]
-    const all = reduce(!far && cfg.pre ? cfg.pre(pool) : pool, target, far, bike, cfg.farError, cfg.prune || undefined, cfg.midError, !far && !!cfg.auto && (cfg.light ? 'light' : true))
+    const all = reduce(!far && cfg.pre ? cfg.pre(pool) : pool, target, far, bike, cfg.farError, cfg.prune || undefined, cfg.midError, !far && !!(cfg.auto || cfg.neat) && (cfg.light ? 'light' : true))
     const shell = all.find(m => m.part === '') || (all.push({ part: '', mesh: { pos: [], nor: [], uv: [], idx: [] } }), all[all.length - 1])
     for (const t of [...wheels, ...core, ...covers]) for (const v of t.v) { shell.mesh.idx.push(shell.mesh.pos.length / 3); shell.mesh.pos.push(...v.p); shell.mesh.nor.push(...v.n); shell.mesh.uv.push(toneU(t.tone), (t.ch + 0.5) / 32) }
     for (const m of all) list.push({ part: m.part, group: name, mesh: m.mesh })

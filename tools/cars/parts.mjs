@@ -91,14 +91,14 @@ function engine(c, s, extra) {
     ...T([0.37, 0.05, -0.18], [0.16, 0.42, 0.3], 'plastic'), ...T([-0.37, 0.1, 0.12], [0.17, 0.34, 0.24], 'chrome'), ...T([0, 0.05, 0.42], [0.72, 0.6, 0.08], 'plastic')]
 }
 
-export function cutParts(tris, defs, { narrow = false } = {}) {
+export function cutParts(tris, defs, { narrow = false, least = 0.55 } = {}) {
   const info = {}
   // narrow: a box inside is nowhere wider than the skin around it
   const room = (most, y0, y1, z0, z1) => {
     if (!narrow) return most
     const bins = new Map()
     for (const t of tris) if ((t.group === 'paint' || t.group.startsWith('lights') || t.group === 'glass') && !t.fixed) { const y = t.v.map(v => v.p[1]); if (Math.min(...y) > y1 || Math.max(...y) < y0) continue; for (const v of [G.centroid(t), ...t.v.map(v => v.p)]) if (v[2] > z0 - 0.02 && v[2] < z1 && v[1] > y0 && v[1] < y1) { const k = Math.round(v[2] / 0.12) + ',' + Math.round(v[1] / 0.15); bins.set(k, Math.max(bins.get(k) || 0, Math.abs(v[0]))) } }
-    return Math.max(most * 0.55, Math.min(most, ...[...bins.values()].map(x => x - 0.035)))
+    return Math.max(most * least, Math.min(most, ...[...bins.values()].map(x => x - 0.035)))
   }
   const partOf = []
   for (const [key, def] of Object.entries(defs)) for (const side of def.kind === 'door' ? def.sides || [1, -1] : [0]) {
