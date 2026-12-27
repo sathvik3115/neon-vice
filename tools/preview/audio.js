@@ -11,7 +11,7 @@ import { MOODS } from '../../src/audio/score.js'
 import { Bank, LIMITS } from '../../src/audio/bank.js'
 import { createMixer } from '../../src/audio/mixer.js'
 import { contacts } from '../../src/physics/contacts.js'
-import { features, apart, fft } from '../physics/listen.mjs'
+import { BANDS, features, apart, fft, spectrum } from '../physics/listen.mjs'
 // the checks compare every take, so nothing is thinned out or dropped here
 bank().keep = true
 
@@ -437,7 +437,9 @@ async function check(groups = GROUPS, onBuffer = async () => {}) {
     const tone = (x) => features(x.getChannelData(0).slice(R * LEAD), R).centre
     const open = tone(await one({})), dull = tone(await one({ cut: 700 })); that('something soft on the other side takes the edge off', dull < open * 0.7, `centre ${dull.toFixed(0)} against ${open.toFixed(0)} Hz`)
     const wall = { x: 18, y: 1, z: -14 }, behind = (hit) => single(1, (sys) => { sys.rays = 5; sys.game = { world: { raycast: () => (hit ? { distance: 6 } : null) } }; const rnd = Math.random; Math.random = () => 0.5; sys.play('car/crash', { pos: wall }); Math.random = rnd }, ['car/crash']) // the same take both times
-    const x1 = await behind(false), x2 = await behind(true); that('a crash behind a building is muffled', tone(x2) < tone(x1) * 0.75 && stats(x2).rms < stats(x1).rms - 2, `centre ${tone(x2).toFixed(0)} against ${tone(x1).toFixed(0)} Hz, ${f(stats(x2).rms)} against ${f(stats(x1).rms)} dB`)
+    // a crash is mostly low, so its centre says little: compare what is left above 1500 Hz with what is left below 400
+    const parts = (x) => { const p = spectrum(x.getChannelData(0).slice(R * LEAD), R, false), sum = (a, b) => 10 * Math.log10(p.reduce((s, v, k) => (BANDS[k] >= a && BANDS[k] < b ? s + v : s), 1e-12)); return [sum(0, 400), sum(1500, 1e9)] }
+    const x1 = parts(await behind(false)), x2 = parts(await behind(true)), low = x1[0] - x2[0], high = x1[1] - x2[1]; that('a crash behind a building is muffled', high > low + 8 && low > 2, `${high.toFixed(1)} dB less above 1500 Hz, ${low.toFixed(1)} dB less below 400`)
     const tail = async (env) => { const c = new OfflineAudioContext(1, R * 3, R), m = createMixer(c); m.place(PLACES[env], 0.001); const b = new AudioBuffer({ length: 480, sampleRate: R, numberOfChannels: 1 }), y = b.getChannelData(0); for (let i = 0; i < 480; i++) y[i] = Math.sin(i * 1.7) * Math.sin(i * 0.31); const n = c.createBufferSource(); n.buffer = b; n.connect(m.rooms); n.start(0.2); const d = (await c.startRendering()).getChannelData(0), w = 480, e = []; for (let i = 0; i + w < d.length; i += w) { let s = 0; for (let j = 0; j < w; j++) s += d[i + j] ** 2; e.push(s) } let sum = e.reduce((p, q) => p + q, 0), left = sum, k = 0; while (left > sum * 1e-3) left -= e[k++]; return k * w / R - 0.2 }
     const T = {}; for (const k of ['cafe', 'clothes', 'gym', 'bank', 'mall']) T[k] = await tail(k); that('rooms have echoes of their own', T.clothes < T.gym && T.cafe < T.bank && T.bank <= T.mall + 0.05 && new Set(Object.values(T).map((x) => x.toFixed(2))).size >= 4, Object.entries(T).map(([k, v]) => `${k} ${v.toFixed(2)} s`).join(', '))
     let ok = true; try { const c = new OfflineAudioContext(2, 4410, 44100), m = createMixer(c); m.place(PLACES.bank); m.place(PLACES.cafe) } catch (e) { ok = e.message } that('a sound card of 44.1 kHz is no trouble', ok === true, ok === true ? '' : ok)
