@@ -339,7 +339,7 @@
 | ball rolls off at 5 degrees | pass | 5.03 m |
 | five crates on top of each other stand | pass | top at 2.94 m |
 | a barrel knocks the pile over, all rest again | pass | top at 2.3 m, awake 0 |
-| a heap of 24 comes to rest, none below the ground | pass | 0 awake, 0.18 ms a step |
+| a heap of 24 comes to rest, none below the ground | pass | 0 awake, 0.37 ms a step |
 | crate swims | pass | -0.04 m, splash |
 | barrel swims | pass | 0.06 m, splash |
 | ball swims | pass | 0.04 m, splash |
@@ -435,18 +435,19 @@
 
 ### Bullets, fire, garage, sending
 
-`in the game, headless, Intel card`: 8 of 8 pass.
+`in the game, headless, Intel card`: 9 of 9 pass.
 
 | Test | | Result |
 |---|---|---|
-| pistol: engine dead after about 40 hits, on fire a few later, up in smoke before 75 | pass | dead 40.0, fire 41.1, end 63.6 hits |
+| pistol: engine dead after about 40 hits, on fire a few later, up in smoke before 75 | pass | dead 40.0, fire 40.8, end 63.3 hits |
 | a rocket in a whole car: one of 1200 ends it, as before | pass | [false,true] |
-| fire burns 20 to 60 s, explodes often but not always, always warns | pass | {"boom":0.8833333333333333,"lo":20.066556616424652,"hi":59.86140839899906,"warn":true} |
+| fire burns 20 to 60 s, explodes often but not always, always warns | pass | {"boom":0.8666666666666667,"lo":20.081558641054528,"hi":59.94671211920091,"warn":true} |
 | a torn radiator boils the engine after minutes | pass | 100 s, water left 0.36 |
-| what is sent arrives, and a repair as well | pass | {"same":true,"pull":[0.1575,0.1575],"whole":true,"size":67} |
-| garage: part by part to a whole car | pass | [549,[["Engine",88],["Radiator",55],["Steering",33],["Brakes",23],["Wheels and springs",49],["Bodywork and glass",62]],200,[632,760,813,842,900,1000]] |
+| what is sent arrives, and a repair as well | pass | {"same":true,"pull":[0.31542174511800597,0.3115],"whole":true,"size":68} |
+| garage: part by part to a whole car | pass | [549,[["Engine",100],["Radiator",58],["Steering",33],["Brakes",23],["Wheels and springs",47],["Bodywork and glass",81]],200,[636,756,804,827,876,1000]] |
 | a stored car keeps its damage | pass |  |
 | an engine that is finished: lost, not wrecked; a mission can get it going again | pass | [false,true,false,120,false,0.629379769408151] |
+| a roof struck five times: the panes are heard once, and a door that comes off once | pass | [[1,1,1,1,1],1] |
 
 ### Two browsers
 

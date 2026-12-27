@@ -25,5 +25,7 @@ const N = 14
   ok('garage: part by part to a whole car', r.whole && r.page.length === r.l.length, JSON.stringify([r.hp0, r.page, r.all, r.steps])); ok('a stored car keeps its damage', r.kept, r.kept ? '' : r.was + ' ' + r.now + ' ' + r.n) }
 // ---- lost cars
 { const r = await o.ev(() => { const v = make(); const a = v.lost; v.dmg.inj.engine = 1; v.dmg._die(0); const b = v.lost, w = v.wrecked, hp = v.hp; v.dmg.limp(); const c = v.lost, d = v.engineOn({}); __nv.game.vehicles.remove(v); return [a, b, w, hp, c, d] }); ok('an engine that is finished: lost, not wrecked; a mission can get it going again', !r[0] && r[1] && !r[2] && !r[4] && r[5] > 0.2, JSON.stringify(r)) }
+// ---- panes are heard once, a lost door as well
+{ const r = await o.ev(async () => { const m = await import('/src/physics/contacts.js'), n = {}, off = m.contacts.on((e) => { n[e.kind] = (n[e.kind] || 0) + 1 }, ['shatter', 'break']), v = make(), top = v.pos.clone(), down = top.clone().set(0, -1, 0); top.y += v.def.height; const out = []; for (let i = 0; i < 5; i++) { v.dmg.sumT = -9; v.dmg.impact(top, 9, down); out.push(n.shatter || 0) } v.dmg._lose(0); v.dmg.changed(); await new Promise((r) => setTimeout(r, 2500)); off(); __nv.game.vehicles.remove(v); return [out, n.break || 0] }); ok('a roof struck five times: the panes are heard once, and a door that comes off once', r[0][0] === 1 && r[0][4] === 1 && r[1] === 1, JSON.stringify(r)) }
 console.log('events', JSON.stringify(await o.ev(() => ev)))
 await o.done(failed())

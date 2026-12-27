@@ -73,11 +73,11 @@ export class Damage {
     _p.copy(point).sub(v.pos).applyQuaternion(_q)
     if (push) _n.copy(push).applyQuaternion(_q); else this._side(_p, _n)
     // in slow pieces a crash must not count more than in one
-    const I = this.inj, o = I.blow(_p.x, _p.y, _p.z, _n.x, _n.y, _n.z, Math.max(1.51, before ? Math.sqrt(all * all - before * before) : all), v.hp / 1000, _out)
+    const I = this.inj, panes = I.glass[0] + I.glass[1] + I.glass[2] + I.glass[3], o = I.blow(_p.x, _p.y, _p.z, _n.x, _n.y, _n.z, Math.max(1.51, before ? Math.sqrt(all * all - before * before) : all), v.hp / 1000, _out)
     if (!o.stage) return 0
     if (by) v.lastHitBy = by
     v.hp = Math.max(1, v.hp - o.hp)
-    this._show(o, _p)
+    this._show(o, _p, panes)
     if (I.dead || v.hp <= 1) this._die(o.hard)
     if (!this.fire && R() < I.risk(o.hard)) this.spark = 1.5 + R() * 9
     this.changed()
@@ -93,7 +93,7 @@ export class Damage {
   }
 
   // lamps, glass, doors and lids of the side that was struck
-  _show(o, p) {
+  _show(o, p, panes) {
     const v = this.v, z = this.z, dv = o.hard, hard = dv > 9.5, at = o.zone, k = ZONES.indexOf(at), side = p.x > 0 ? 'l' : 'r'
     if (k === 0 || k === 1) {
       const base = k ? 2 : 0, now = Math.max(z[k], z[5 + base + (p.x > 0 ? 0 : 1)] * 0.8)
@@ -110,7 +110,7 @@ export class Damage {
       if (now > 0.12 && p.z > 0.2) this.inj.mirrors |= k === 2 ? 1 : 2
       if (dv > 5 && R() < 0.15 + (dv - 5) * 0.12) this._hang(door)
       if (hard && R() < (dv - 9) * 0.1) this._lose(door)
-    } else if (k === 4) for (let i = 0; i < 4; i++) if (this.glass[i]) this._shatter(this.glass[i] > 1)
+    } else if (k === 4 && this.glass[0] + this.glass[1] + this.glass[2] + this.glass[3] > panes) this._shatter(true)      // once, when they go
     // a part that already hangs loose does not take much more
     if (dv > 6) for (let i = 0; i < v.def.partNames.length; i++) if (this.loose & (1 << i) && R() < 0.12 + dv * 0.02) this._lose(i)
     if (o.burst >= 0) this._sound('tyreBurst', {})
@@ -268,6 +268,7 @@ export class Damage {
     _w.copy(m.position).sub(v.pos).setY(0).normalize()
     _v.copy(v.vel).multiplyScalar(0.85).addScaledVector(_w, 1.2 + R() * 2); _v.y = Math.max(0, v.vel.y) + 1 + R() * 1.6 + (this.burnt ? 5 : 0)
     if (this.quiet) { disposeCarPart(m); return }      // it came off long ago, somewhere else
+    if (!round) contacts.emit({ kind: 'break', a: v.motion?.rb || null, matA: 'sheet', matB: 'sheet', pos: m.position, speed: 6, impulse: mass * 6, energy: 180, dvA: 0, sizeA: 1.1 })
     this.game.vehicles.debris.add(m, _v, { mass, mat, round, car: v })
   }
 

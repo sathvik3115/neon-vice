@@ -91,7 +91,7 @@ export class Extras {
     v.active = true; v.idle = 0
     v.dmg.glass[side > 0 ? 2 : 3] = 2
     v.dmg.changed()
-    v.dmg._sound('glass', { size: 'large' })
+    v.dmg._shatter(true) // damage (nv-peds): told through contacts
     if (g.isHost) g.wanted?.crime?.(g.player, 1, { kind: 'carTheft' }); else g.sysSend('traffic', { k: 'theft' })
     g.npcs?.makeNoise?.(v.pos.x, v.pos.z, g.player)
     g.events.emit('vehicleBroken', { vehicle: v, by: g.player })
