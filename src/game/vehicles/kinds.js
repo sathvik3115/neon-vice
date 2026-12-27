@@ -14,6 +14,8 @@ export function defOf(id) {
   const w = d.wheels || {}
   d.heavy = !!HEAVY[d.kind] || d.mass > 3000 && d.kind === 'car'
   d.bodyWidth ??= d.width
+  // an aeroplane is as wide as its body for whoever walks, boards, shoots or drives past it; `span` is from wingtip to wingtip
+  if (d.kind === 'plane') { d.span = d.width; d.width = d.bodyWidth }
   d.wheelRadius ||= 0.4
   // four points the vehicle stands on, front left, front right, rear left, rear right
   if (w.fl) d.feet = [w.fl, w.fr, w.rl, w.rr]

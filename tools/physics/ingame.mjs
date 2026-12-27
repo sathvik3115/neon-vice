@@ -1,5 +1,5 @@
 // The vehicles in the real game: PORT=3163 tools/slot.sh node tools/physics/ingame.mjs [part ...] [--write]
-//   parts: same flip boat heli plane bike swing arms tow blast cost; plane, swing and arms are left out while their models are not there; `two` opens two browsers
+//   parts: same flip boat heli plane wing bike swing arms tow blast cost; plane, wing, swing and arms are left out while their models are not there; `two` opens two browsers
 import { readFileSync, writeFileSync } from 'node:fs'
 import { open, ok as say, failed } from './play.mjs'
 const parts = process.argv.slice(2).filter(a => a[0] !== '-'), on = (p) => !parts.length || parts.includes(p), rows = []
@@ -53,6 +53,21 @@ if (on('plane') && await o.ev(async () => !!(await import('/src/game/vehicles/ki
     v.yaw = best.yaw; v.yawRate = v.steer = v.roll = 0; v.pitch = 0; v.climb = -0.05; v.quat.setFromAxisAngle({ x: 0, y: 1, z: 0 }, best.yaw); v.pos.set(best.x, best.y + 5, best.z); v.vel.set(Math.sin(best.yaw) * 24, -1, Math.cos(best.yaw) * 24); window.pedals = { throttle: -1 }; fast(7.3); const e = { strip: best.n, rolled: +rolled.toFixed(), up: +up.toFixed(1), s: +s.toFixed(1), turn: +turn.toFixed(2), roll: +roll.toFixed(2), real: +real.toFixed(1), said: +said.toFixed(1), lost: Math.round(hp - whole), landed: v.landed, end: +v.speed.toFixed(1), y: +(v.pos.y - best.y).toFixed(2), hurt: Math.round(whole - v.hp) }
     const w = make('gravelback', { x: v.pos.x + Math.sin(v.yaw) * 22, y: v.pos.y, z: v.pos.z + Math.cos(v.yaw) * 22, yaw: v.yaw + 1.57 }); fast(0.5); const b = v.hp; v.vel.set(Math.sin(v.yaw) * 16, 0, Math.cos(v.yaw) * 16); window.pedals = { throttle: 1 }; fast(2.5); e.gap = +(v.pos.distanceTo(w.pos)).toFixed(1); e.crash = Math.round(b - v.hp); window.pedals = null; out(v); fast(12); e.mode = v.motion.mode; g.vehicles.remove(w); g.vehicles.remove(v); return e })
   ok('aeroplane: takes off, climbs, turns, moves as fast as it says, lands whole, is stopped by a lorry', r.up > 8 && r.s > 22 && Math.abs(r.turn) > 0.3 && Math.abs(r.real - r.said) < 0.12 * r.said && r.landed && Math.abs(r.end) < 3 && Math.abs(r.y) < 0.4 && r.hurt < 60 && r.gap > 3 && r.crash > 0 && r.mode === 'sleep', JSON.stringify(r))
+}
+if (on('wing') && await o.ev(async () => !!(await import('/src/game/vehicles/kinds.js')).defOf('kestrelair'))) {
+  const r = await o.ev(async () => { const g = __nv.game, W = g.world, me = g.player, b = g.local.body, x = -1175, z = 740; empty(true); g.local.teleport(x, 9, z, 0); for (let i = 0; i < 80 && !W.ready(x, z, 60); i++) await new Promise(r => setTimeout(r, 150)); fast(1); const y = W.ground(x, z, 40, 60, {}).y, v = make('kestrelair', { x, y, z, yaw: 0 }); fast(1.5)
+    let hits = 0; g.events.on('personHit', () => hits++); const half = v.def.width / 2, tip = (v.def.span || v.def.width) / 2, z0 = v.pos.z + (v.def.wing?.[2] ?? 0) * v._ms, e = { half: +half.toFixed(2), tip: +tip.toFixed(2) }
+    const put = (dx, dz = 0) => { g.local.teleport(v.pos.x + dx, y + 0.05, z0 + dz, 0); fast(0.1) }
+    // standing under the wing, then walking right along under it, from tail to nose
+    put(tip * 0.6); fast(1); e.pushed = +Math.hypot(b.pos.x - v.pos.x - tip * 0.6, b.pos.z - z0).toFixed(2)
+    put(tip * 0.6, -4); g.cam.yaw = Math.PI; g.cam.snap?.(); __nv.input.down.add('up'); fast(2.2); __nv.input.down.delete('up'); e.walked = [+(b.pos.x - v.pos.x - tip * 0.6).toFixed(2), +(b.pos.z - z0 + 4).toFixed(2), +(b.pos.y - y).toFixed(2)]; fast(0.5)
+    // it rolls by: the wing goes over the head, the body knocks down
+    const roll = (dx) => { hits = 0; v.pos.set(x, y, z); v.vel.set(0, 0, 0); v.active = true; put(dx, 9); let down = false; v.landed = true; for (let i = 0; i < 24; i++) { v.vel.set(0, 0, 8); v.active = true; fast(0.1); down ||= g.local.mover.state === 'ragdoll' } v.vel.set(0, 0, 0); const n = hits; fast(5); return [n, down] }
+    e.wing = roll(tip * 0.6); e.body = roll(0.2)
+    // in and out by the door, not round the wingtip
+    v.vel.set(0, 0, 0); v.pos.set(x, y, z); fast(2); g.local.teleport(v.pos.x + half + 1.6, y + 0.05, v.pos.z + 1, 0); fast(0.3); e.started = g.local.entry.start(v); let far = 0; for (let i = 0; i < 50 && me.vehicle !== v; i++) { fast(0.1); far = Math.max(far, Math.abs(b.pos.x - v.pos.x)) } e.sits = me.vehicle === v; e.round = +far.toFixed(2)
+    if (e.sits) { fast(0.5); g.local.entry.leave(); fast(3) } e.out = +Math.abs(b.pos.x - v.pos.x).toFixed(2); e.free = !me.vehicle; e.exit = +Math.abs(v.exitPoint(0, v.pos.clone()).x - v.pos.x).toFixed(2); g.vehicles.remove(v); return e })
+  ok('aeroplane and people: under the wing nobody is pushed or hit, the body does hit, in and out beside the cabin', r.pushed < 0.05 && Math.abs(r.walked[0]) < 0.3 && r.walked[1] > 5 && Math.abs(r.walked[2]) < 0.2 && !r.wing[0] && !r.wing[1] && r.body[0] > 0 && r.sits && r.free && r.round < 3 && r.out < 3 && r.exit < 3, JSON.stringify(r))
 }
 if (on('swing')) {
   const r = await o.ev(async () => { const g = __nv.game, B = await import('/src/game/vehicles/bike.js'), C = await import('/src/vehicles/CarModels.js'), p = await lay(676, 1000, 60), L = {}
