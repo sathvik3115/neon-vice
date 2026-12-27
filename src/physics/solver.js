@@ -105,9 +105,11 @@ export class Solver {
       const c = pool[i], b = c.b
       if (c.jn > 0 || c.pen > -SKIN) { c.a.touch++; if (b) b.touch++ }
       c.woke = false
-      if (b && b.asleep && !b.fixed && (c.jn * b.im > 0.35 || c.v0 < -0.5 && c.jn > 0)) { c.woke = true; env.wake?.(b, c) }
+      // (nv-peds) every point of a blow counts, not only the one that woke it: `fresh` = was asleep when this loop began
+      if (b && !b.fixed && (b.asleep || b.fresh) && c.jn > 0 && (b.fresh || c.jn * b.im > 0.35 || c.v0 < -0.5)) { c.woke = true; if (b.asleep) env.wake?.(b, c); if (!b.asleep) b.fresh = true }
     }
     for (let i = 0; i < n; i++) { const c = pool[i]; if (c.woke && c.b && !c.b.asleep) c.b.push(c.px, c.py, c.pz, -c.nx * c.jn, -c.ny * c.jn, -c.nz * c.jn); c.woke = false }
+    for (let i = 0; i < n; i++) if (pool[i].b) pool[i].b.fresh = false
     if (this.contacts) this._report(n)
     this._apart()
     for (const a of all) if (!a.fixed && !a.asleep) { if (a.echo) this._echo(a, h); else this._move(a, h) }

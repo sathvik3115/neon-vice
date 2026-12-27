@@ -21,7 +21,8 @@ export class Physics {
     this._run = (h) => this.solver.step(h)
     this.clock.add({ order: 0, step: (h) => this._step(h) })
     this._tri = { intersectsBounds: (q) => q.intersectsBox(_box), intersectsTriangle: (t, index) => this._take(t, index) }
-    this._into = (c) => { if (!c.props) { this._c = c; c.bvh.shapecast(this._tri) } }
+    // standing furniture is solid for people; cars meet the thing itself, which can give way (nv-peds)
+    this._into = (c) => { if (!c.props && !(c.standing && this._b.car)) { this._c = c; c.bvh.shapecast(this._tri) } }
   }
 
   update(dt) {
