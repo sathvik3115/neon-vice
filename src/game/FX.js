@@ -137,7 +137,7 @@ export class FX {
     if (!surf && n.y > 0.7) surf = P.floorSurf // shots of others arrive without it
     if (surf === 255 || surf === SURF.water) return this.splash(p)
     const mat = surf === 0 ? this.game.props?.nearest?.(p, 0.75)?.K.mat : null
-    if (mat === 'heavy' || mat === 'metal') return this.spark(p, n)
+    if (mat === 'sheet' || mat === 'metal') return this.spark(p, n) // damage: names of physics/materials.js
     if (mat === 'wood' || mat === 'card') {
       P.emit('chip', p, { n: 7 * few, dir: n, spread: 0.8, speed: 3.6, up: 1, size: 0.055, life: 1.6, weight: 9.8, color: mat === 'wood' ? 0xb98d55 : 0xc9a877, floor, rank: 2, shade: 0.4 })
       P.emit('dust', p, { n: 2, dir: n, spread: 0.5, speed: 1.2, size: 0.16, grow: 0.5, life: 0.7, alpha: 0.35, color: 0xc2a478, floor })

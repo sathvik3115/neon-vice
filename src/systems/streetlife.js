@@ -179,6 +179,7 @@ export default class StreetLife {
       if (!p.length) continue
       const col = c.colliders[part] = solid(new Float32Array(p), 'furniture' + c.key + part)
       col.props = part === 'loose'
+      col.standing = part === 'struct' // solid for people; cars meet the thing itself (props.js, physics/world.js)
       w.colliders.push(col)
     }
     this.onUp?.(c)

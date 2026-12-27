@@ -76,7 +76,7 @@ const M = {
 }
 export const CARTS = {}
 const LOOT = { cart_hotdog: ['can', 'can', 'bottle', 'carton'], cart_ice: ['carton', 'carton', 'can'], cart_coffee: ['can', 'can', 'bottle', 'carton'], cart_fruit: ['fruit', 'fruit', 'fruit', 'fruit'], cart_news: ['flat', 'flat', 'carton', 'flat'], cart_gift: ['ball', 'carton', 'carton'], cart_flower: ['can', 'can', 'sack'] }
-for (const k in M) CARTS[k] = { h: [0.78, 0.48, 0.4], mass: 95, mat: 'wood', fix: 2.6, tough: 8, at: [0, 0.49, 0], max: 4, bits: 14, loot: LOOT[k], make: M[k] }
+for (const k in M) CARTS[k] = { h: [0.78, 0.48, 0.4], mass: 95, mat: 'wood', root: 240, ns: 900, at: [0, 0.49, 0], max: 4, bits: 14, loot: LOOT[k], make: M[k] }
 
 // what stays ours on the pack's hot dog cart (tools/props): the parasol in the vendor's colour, and the goods
 CARTS.cart_hotdog.more = (b) => {
