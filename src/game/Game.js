@@ -571,7 +571,7 @@ export class Game {
           _c.copy(v.vel).multiplyScalar(0.75); _c.y = 2 + sp * 0.12
           if (t === this.player) { if (t.alive && sp > 6 && !this.local.mover?.scripted) this.local.mover?.ragdoll?.(_c) }
           else if (!t.isPlayer && this.isHost && sp > 5) this.knockDown(t, _c)
-          this.audio?.play('thud', { pos: t.pos })
+          this.events.emit('personHit', { actor: t, vehicle: v, speed: sp }) // nv-audio: heard by who and how fast
         }
         if (t === this.player || (this.isHost && !t.isPlayer)) {
           // push out sideways

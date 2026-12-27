@@ -103,6 +103,8 @@ if (want('cars')) {
   const roof = voicesFor(into(3, 'asphalt', { normal: { x: 0, y: 1, z: 0 }, a: { ...A, car: { ...car, quat: { x: 0, y: 0, z: 1, w: 0 } } } }))[0][0], floor = voicesFor(into(3, 'asphalt', { normal: { x: 0, y: 1, z: 0 } }))[0][0]
   that('floor and roof', roof === 'car/roof' && floor === 'car/under', `${floor}, upside down ${roof}`)
   const bike = voicesFor(into(4, 'concrete', { a: { id: 3, mass: 200, car: { kind: 'bike', def: { mass: 200, kind: 'bike' }, quat: car.quat } } }))[0][0]; that('a motorcycle is not a saloon', bike === 'car/frame', bike)
+  const struck = (kind, mass, v) => { const J = (80 * mass) / (80 + mass) * v; return voicesFor(into(J / mass, 'flesh', { a: { id: 4, mass, car: { kind, def: { mass, kind }, quat: car.quat } }, b: { id: 12, mass: 80, actor: {} }, normal: { x: 1, y: 0, z: 0 }, speed: v, impulse: J, energy: 0.5 * J * v, sizeB: 1.8 })).map((q) => [...q]) }
+  const slow = struck('car', 1780, 4), fast = struck('car', 1780, 16), two = struck('bike', 210, 12), body1 = (l) => l.find((q) => q[0].startsWith('flesh/')); that('a person who is struck is heard as a person, louder when faster, by a motorcycle too', [slow, fast, two].every(body1) && body1(fast)[1] > body1(slow)[1] && two.some((q) => q[0] === 'car/frame'), [slow, fast, two].map((l) => l.map((q) => q[0]).join(' ')).join(' | '))
   const small = voicesFor(into(9, 'concrete'))[0][2], big = voicesFor(into(9, 'concrete', { a: { ...A, car: { ...car, def: { mass: 11500 } } } }))[0][2]; that('a fire engine is deeper', big < small * 0.8, `${big.toFixed(2)} against ${small.toFixed(2)}`)
 }
 

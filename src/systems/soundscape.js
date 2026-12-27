@@ -16,7 +16,7 @@ addStrings('en', { 'audio.police': 'Police radio', 'audio.ambulance': 'Ambulance
 addStrings('nl', { 'audio.police': 'Politieradio', 'audio.ambulance': 'Ambulanceradio', 'audio.fire': 'Brandweerradio' })
 const LABELS = { get police() { return t('audio.police') }, get ambulance() { return t('audio.ambulance') }, get fire() { return t('audio.fire') } }
 
-const UP = { x: 0, y: 1, z: 0 }
+const UP = { x: 0, y: 1, z: 0 }, SIDE = { x: 1, y: 0, z: 0 }
 
 export default class Soundscape {
   static id = 'soundscape'
@@ -41,6 +41,7 @@ export default class Soundscape {
     addEventListener('keydown', this.onKey)
     for (const p of this.parts) p.start(on)
     this.offs.push(contacts.on((e) => { if (e.a?.car) this.told.set(e.a.car, g.time); if (e.b?.car) this.told.set(e.b.car, g.time); this.impacts.hear(e) }))
+    on('personHit', (e) => { if (e.actor && e.vehicle) this._struck(e) })
     on('vehicleImpact', ({ vehicle: v, point: p, normal: n, impact }) => { if (v && p) this.bangs.push([v, { x: p.x, y: p.y, z: p.z }, n && { x: n.x, y: n.y, z: n.z }, impact]) })
     const mine = (e) => !e.by || e.by === g.player
     // these systems play an older sound in the same breath; it makes way
@@ -70,6 +71,12 @@ export default class Soundscape {
     if (this.game.time - (this.told.get(v) ?? -9) < 0.12) return
     const m = v.def?.mass || 1500
     this.impacts.hear({ kind: 'hit', a: { id: 'v' + v.id, car: v, mass: m }, b: null, matA: 'sheet', matB: 'concrete', pos: point, normal: normal || UP, speed: impact, slide: 0, impulse: m * impact, energy: 0.5 * m * impact * impact, dvA: impact, dvB: 0, sizeA: v.def?.length || 4, sizeB: 0, id: 'old' + v.id, held: false })
+  }
+
+  // people are no bodies of the physics, so nobody else tells that a car struck one
+  _struck({ actor: t, vehicle: v, speed }) {
+    const m = v.def?.mass || 1500, J = (80 * m) / (80 + m) * speed
+    this.impacts.hear({ kind: 'hit', a: { id: 'v' + v.id, car: v, mass: m }, b: { id: 'p' + t.id, actor: t, mass: 80 }, matA: 'sheet', matB: 'flesh', pos: { x: t.pos.x, y: t.pos.y + 0.8, z: t.pos.z }, normal: SIDE, speed, slide: 0, impulse: J, energy: 0.5 * J * speed, dvA: J / m, dvB: J / 80, sizeA: v.def?.length || 4, sizeB: 1.8, id: 'hit' + v.id + t.id, held: false })
   }
 
   play(name, opts) { return this.game.audio?.play(name, opts) }
