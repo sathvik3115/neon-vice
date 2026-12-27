@@ -182,6 +182,9 @@ export class Mover {
       const grade = -(n.x * vel.x + n.z * vel.z) / (n.y * s)
       speed *= grade > 0 ? 1 - Math.min(0.55, grade * 0.6) : 1 + Math.min(0.08, -grade * 0.12)
     }
+    // stairs are flat steps to the normal: what counts is how fast the feet climb
+    if (b.grounded && s > 0.4) { const k = Math.min(1, dt * 4); this.rise = (this.rise || 0) * (1 - k) + clamp(pos.y - (this.lastY ?? pos.y), -0.5, 0.5) * k; this.way = (this.way || s * dt) * (1 - k) + s * dt * k; this.climb = this.rise / Math.max(0.003, this.way); if (n.y >= 0.985 && this.climb > 0.2) speed *= 1 - Math.min(0.42, this.climb * 0.55) } else this.climb = this.rise = 0
+    this.lastY = pos.y
     if (this.recover > 0) { this.recover -= dt; speed *= this.recoverK }
     if (this.staggerT > 0) speed *= 0.25
 
