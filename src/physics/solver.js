@@ -498,6 +498,12 @@ function collide(a, b, out, mu, e) {
   let best = -Infinity, axis = -1
   for (let i = 0; i < 3; i++) { const s = Math.abs(TT[i]) - H[i] - K[0] * D[i * 3] - K[1] * D[i * 3 + 1] - K[2] * D[i * 3 + 2]; if (s > m) return; if (s > best) { best = s; axis = i } }
   for (let i = 0; i < 3; i++) { const s = Math.abs(TB[i]) - K[i] - H[0] * D[i] - H[1] * D[3 + i] - H[2] * D[6 + i]; if (s > m) return; if (s > best + 0.002) { best = s; axis = 3 + i } }
+  // cars have round corners: two that overlap by a hand's breadth brush past each other instead of meeting head on
+  const cars = !!(a.car && b.car)
+  if (cars && axis % 3 === 2) {
+    const s0 = Math.abs(TT[0]) - H[0] - K[0] * D[0] - K[1] * D[1] - K[2] * D[2], s3 = Math.abs(TB[0]) - K[0] - H[0] * D[0] - H[1] * D[3] - H[2] * D[6]
+    if (Math.max(s0, s3) > -0.24) { if (Math.max(s0, s3) > 0.01) return; if (s0 >= s3) { best = s0; axis = 0 } else { best = s3; axis = 3 } }
+  }
   let eb = -Infinity, ei = -1
   if (!par) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
     const i1 = (i + 1) % 3, i2 = (i + 2) % 3, j1 = (j + 1) % 3, j2 = (j + 2) % 3

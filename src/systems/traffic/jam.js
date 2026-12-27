@@ -44,7 +44,7 @@ export class Jams {
     for (const id of T.closures.map.keys()) this.hot.push(id)
     for (let i = T.agents.length - 1; i >= 0; i--) {
       const a = T.agents[i]
-      if (!a || a.state !== 'drive' || !a.v.rail) continue
+      if (!a || a.state !== 'drive' || !a.led) continue
       // somebody who sees the queue in time stops short of it and turns round
       if (a.turnAt) { if ((a.speed < 0.3 && this._turn(a, true)) || g.time > a.turnAt) { a.turnAt = 0; a.halt = null } continue }
       if (L.get(a.lane.id) > 2 && this.turnT <= 0 && a.speed > 2 && a.gap > 11 && a.gap < 34 && a.leadV < 0.5 && !a.fixed && !a.halt && R() < 0.35 && this._can(a)) { a.halt = { lane: a.lane.id, s: a.s + a.speed * a.speed / 5 + 1.5 }; a.turnAt = g.time + 7; this.turnT = 6 + R() * 6; continue }
@@ -122,7 +122,7 @@ export class Jams {
   _way(v) {
     const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw)
     for (const a of this.t.agents) {
-      if (a.state !== 'drive' || !a.lane || a.lane.turn || a.v === v || !a.v.rail || a.standing || a.halt) continue
+      if (a.state !== 'drive' || !a.lane || a.lane.turn || a.v === v || !a.led || a.standing || a.halt) continue
       const dx = a.v.pos.x - v.pos.x, dz = a.v.pos.z - v.pos.z, f = dx * fx + dz * fz, along = Math.cos(a.v.yaw - v.yaw)
       if (!(f > 3 && f < 58) || !(Math.abs(dx * fz - dz * fx) < 9) || Math.abs(along) < 0.7) continue
       if (a.pass && !a.way) continue
