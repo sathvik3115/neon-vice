@@ -164,6 +164,7 @@ export class LocalPlayer {
   }
 
   _foot(dt, input) {
+    this.game.input.driving = false
     const g = this.game, a = this.actor, b = this.body, cam = g.cam, inv = this.inv, m = this.mover, gun = this.gun, melee = this.melee, cover = this.cover
     a.driveBy = false
     if (this.handsFull) { input.fire = input.aim = false; input.pressed.delete('reload'); cover.leave() }
@@ -282,6 +283,7 @@ export class LocalPlayer {
 
   _drive(dt, input) {
     const g = this.game, a = this.actor, car = a.vehicle
+    g.input.driving = a.seat === 0
     const ctl = g.carControl
     if (a.seat === 0) {
       ctl.throttle = input.moveY
@@ -297,7 +299,7 @@ export class LocalPlayer {
     this.body.pos.copy(car.pos)
     a.yaw = car.yaw
     const o = this._carOpts
-    o.vel.copy(car.vel); o.speed = Math.abs(car.speed); o.yaw = car.yaw; o.quat = car.quat; o.reverse = car.speed < -1
+    o.vel.copy(car.vel); o.speed = Math.abs(car.speed); o.yaw = car.rb.R[4] > 0.35 || car.speed ** 2 < 4 ? car.yaw : undefined; o.quat = car.quat; o.reverse = car.speed < -1
     o.length = car.def.length; o.height = car.def.height; o.lookBack = input.lookBack
     o.lens = g.cam.carView === 'bonnet' ? bonnetSpot(car) : null
     this.thrower.update(dt, input, false, false, false)

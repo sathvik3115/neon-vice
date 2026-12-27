@@ -20,7 +20,7 @@ export function lockOf(s, v) { const q = Math.max(4, Math.abs(v)); return Math.m
 // the same for whoever only has the definition of a vehicle: a full turn of the wheel at this speed
 export const steerLock = (def, v) => lockOf(specOf(def), v)
 // how far to steer (-1 to 1) for a bend of 1 / k metres at speed v; a motorcycle leans for it instead of turning its wheel
-const LEAN = 0.78
+const LEAN = 0.74
 export function steerFor(def, v, k) {
   const s = specOf(def)
   if (!s.bike || Math.abs(v) < 5) return clamp(Math.atan(s.wheelBase * k) / lockOf(s, v), -1, 1)
@@ -144,7 +144,7 @@ export class Car {
     let ask0 = c.steer || 0
     if (act.play) { const q = act.play * 0.22; ask0 = Math.abs(ask0) < q ? 0 : ask0 - Math.sign(ask0) * q }      // worn steering answers late
     const want = clamp(ask0 + act.pull * 0.35 * Math.min(1, fast / 9), -1, 1), light = clamp((2300 - m) / 1300, m > 3000 ? -0.5 : 0, 1)
-    this.steer += (want - this.steer) * Math.min(1, H * (Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0 ? 9 : 5 + light * 2.5))
+    this.steer += (want - this.steer) * Math.min(1, H * (Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0 ? 13 : 8 + light * 2.5))
     let angle = this.steer * lockOf(s, vf) * act.lock
     if (!s.bike && vf > 5) angle = clamp(angle + this.beta * (c.handbrake ? 0.25 : 0.45) * Math.min(1, (vf - 5) / 6), -0.61, 0.61)
     if (s.bike) angle = this._ride(H, vf, want)
@@ -337,7 +337,8 @@ export class Car {
     const ay = steer * Math.min(most, q * q * Math.tan(lockOf(s, vf)) / s.wheelBase) * low
     const to = this.ridden || Math.abs(vf) > 1.5 ? -Math.atan(ay / GRAVITY) : -0.2
     const wf = V[3] * fx + V[4] * fy + V[5] * fz, grip = this.on ? 1 : 0.35
-    this.leanTo += clamp(to - this.leanTo, -3.2 * h, 3.2 * h)
+    const quick = (Math.abs(to) < Math.abs(this.leanTo) || to * this.leanTo < 0 ? 5.5 : 3) * h
+    this.leanTo += clamp(to - this.leanTo, -quick, quick)
     const f = ((this.leanTo - this.lean) * (low ? 95 : 190) - wf * (low ? 19 : 24) - (Math.abs(this.lean) > 0.92 ? (this.lean - Math.sign(this.lean) * 0.92) * 260 : 0)) * h * grip
     V[3] += fx * f; V[4] += fy * f; V[5] += fz * f
     // two wheels in line follow each other: the nose comes round with the lean and swings back into the way it goes
@@ -347,6 +348,8 @@ export class Car {
     const pitch = Math.asin(clamp(fy, -1, 1)) - this._hill()
     if (this.on) {
       this.tail = clamp(1 - (pitch - 0.2) / 0.22, 0, 1); this.nose = clamp(1 + (pitch + 0.03) / 0.09, 0, 1)
+      // deep in a bend there is little left for the throttle and the brake
+      const k = 1 - 0.75 * Math.min(1, (this.lean / 0.85) ** 2); this.tail *= k; this.nose *= 0.35 + 0.65 * k
       const wp = V[3] * R[0] + V[4] * R[3] + V[5] * R[6], g = (Math.max(0, pitch - 0.3) * 40 + Math.min(0, pitch + 0.1) * 40 - wp * 2.5) * h
       V[3] += R[0] * g; V[4] += R[3] * g; V[5] += R[6] * g
     }
