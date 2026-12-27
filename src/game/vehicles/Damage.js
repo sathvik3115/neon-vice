@@ -110,7 +110,7 @@ export class Damage {
       if (now > 0.12 && p.z > 0.2) this.inj.mirrors |= k === 2 ? 1 : 2
       if (dv > 5 && R() < 0.15 + (dv - 5) * 0.12) this._hang(door)
       if (hard && R() < (dv - 9) * 0.1) this._lose(door)
-    } else if (k === 4) for (let i = 0; i < 4; i++) if (this.glass[i]) this._sound('glass', { size: this.glass[i] > 1 ? 'large' : 'small', volume: 0.8 })
+    } else if (k === 4) for (let i = 0; i < 4; i++) if (this.glass[i]) this._shatter(this.glass[i] > 1)
     // a part that already hangs loose does not take much more
     if (dv > 6) for (let i = 0; i < v.def.partNames.length; i++) if (this.loose & (1 << i) && R() < 0.12 + dv * 0.02) this._lose(i)
     if (o.burst >= 0) this._sound('tyreBurst', {})
@@ -121,7 +121,7 @@ export class Damage {
     const v = this.v, d = carHitDetail(v.vis, local, _det)
     if (d.tyre >= 0) { if (R() < 0.5 + power * 0.3) this.burst(d.tyre); return d }
     let news = false
-    if (d.lamp) { const b = 1 << LAMPS.indexOf(d.lamp); if (!(this.lamps & b)) { this.lamps |= b; news = true; this._sound('glass', { size: 'small', volume: 0.6 }) } }
+    if (d.lamp) { const b = 1 << LAMPS.indexOf(d.lamp); if (!(this.lamps & b)) { this.lamps |= b; news = true; this._shatter(false) } }
     if (d.glass) { const i = GLASS.indexOf(d.glass); if (this.glass[i] < 2) { this._glass(i, this.glass[i] + (R() < 0.6 * power ? 1 : this.glass[i] ? 0 : 1)); news = true } } else if (!d.lamp) {
       const part = this.inj.shot(local.x, local.y, local.z, power)
       if (part) news = true
@@ -177,9 +177,11 @@ export class Damage {
   }
 
   _part(name) { return this.v.def.partNames.indexOf(name) }
-  _glass(i, s) { if (s <= this.glass[i]) return; this.glass[i] = s; this._sound('glass', { size: s > 1 ? 'large' : 'small', volume: s > 1 ? 0.9 : 0.6 }) }
+  _glass(i, s) { if (s <= this.glass[i]) return; this.glass[i] = s; this._shatter(s > 1) }
   _hang(i) { if (i >= 0 && !(this.gone & (1 << i))) this.loose |= 1 << i }
   _lose(i) { if (i >= 0) { this.gone |= 1 << i; this.loose &= ~(1 << i) } }
+  // a pane or a lamp of this car gives way: told like every other breaking (audio/impacts.js plays it)
+  _shatter(big) { contacts.emit({ kind: 'shatter', a: this.v.motion?.rb || null, matA: 'glass', matB: 'sheet', pos: this.v.pos, speed: big ? 7 : 4, impulse: big ? 40 : 6, energy: big ? 220 : 25, dvA: 0, sizeA: big ? 1.1 : 0.25 }) }
   _sound(name, o) { this.game.audio?.play(name, { pos: this.v.pos, ...o }) }
 
   // ---- engine -------------------------------------------------------------------------
@@ -324,7 +326,7 @@ export class Damage {
     // something is whole again that was not: the model starts anew
     if (wasGone & ~this.gone || wasOff & ~this.wheelsOff || (had && this.z.reduce((s, x) => s + x, 0) < big - 0.1)) { repairCar(this.v.vis); this.holes?.clear(); this.off = this.offW = 0; this.v.rebase() }
     this.quiet = quiet
-    if (!quiet) { if (this.glass.reduce((s, x) => s + x, 0) > g) this._sound('glass', { size: 'large', volume: 0.7 }); if (this.tyres & ~y) this._sound('tyreBurst', {}) }
+    if (!quiet) { if (this.glass.reduce((s, x) => s + x, 0) > g) this._shatter(true); if (this.tyres & ~y) this._sound('tyreBurst', {}) }
     this.dirty = true
     this._tyres()
   }

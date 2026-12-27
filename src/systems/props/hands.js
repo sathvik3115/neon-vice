@@ -1,5 +1,6 @@
 // What people do to props with their hands: carry, throw, strike, push and pull, and sit down on the furniture.
 // The local player decides for themself; everybody else's hands follow the messages.
+import { contacts } from '../../physics/contacts.js'
 import { MATERIALS } from '../../physics/materials.js'
 import * as THREE from 'three'
 import { SEAT_H } from '../../game/NPCs.js'
@@ -272,7 +273,7 @@ export class Hands {
         break
       }
     }
-    if (used) { g.audio?.play(p.kind === 'plank' ? 'wood' : 'thud', { pos: a.pos, volume: 0.6 }); if (--p.uses <= 0) { p.by = a; p.byT = g.time; this.props.smash(p, fx * 2, 0.5, fz * 2) } }
+    if (used) { contacts.emit({ kind: 'hit', a: p.body, matB: best ? 'flesh' : 'sheet', pos: { x: a.pos.x + fx, y: a.pos.y + 1.1, z: a.pos.z + fz }, speed: 7, impulse: p.body.mass * 7, dvA: 0 }); if (--p.uses <= 0) { p.by = a; p.byT = g.time; this.props.smash(p, fx * 2, 0.5, fz * 2) } }
   }
 
   // ---- sitting ----------------------------------------------------------------------------------------------------------------

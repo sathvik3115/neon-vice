@@ -1,0 +1,22 @@
+// Things in the real game: wind, limits, fences by the panel, toppling, hurt by flying things, everything back in its place.
+//   PORT=3134 node tools/physics/things.game.mjs   (dev server with NO_HMR=1, through tools/slot.sh)
+import { open, ok, failed } from './play.mjs'
+const o = await open({ quality: 'medium', size: [1280, 720], pos: '676,1000' }); await o.sleep(7000)
+await o.ev(async () => { const m = await import('/src/physics/contacts.js'); window.H = {}; m.contacts.on((e) => { H[e.kind] = (H[e.kind] || 0) + 1 }) })
+// ---- wind
+{ const r = await o.ev(() => { const g = __nv.game, P = g.props, p = g.player.pos, W = g.weather.wind, put = (k, i) => P.spawn(k, p.x - 6 + i * 1.2, (g.world.ground(p.x - 6 + i * 1.2, p.z - 12, 12, 30, {})?.y ?? 4) + 0.02, p.z - 12)
+    const l = ['carton', 'box', 'can', 'crate', 'barrel'].map(put); fast(2.5); const at = l.map(q => [q.body.x, q.body.z]), up = g.weather.update.bind(g.weather)
+    const blow = (v) => { g.weather.update = (dt) => { up(dt); W.set(v, 0, 0) } }, went = () => l.map((q, i) => q.gone ? 99 : +Math.hypot(q.body.x - at[i][0], q.body.z - at[i][1]).toFixed(2))
+    blow(3); fast(8); const calm = went(); blow(17); fast(14); const storm = went(); g.weather.update = up; for (const q of l) if (!q.gone) P.remove(q); return { calm, storm } })
+  ok('a breeze moves nothing', r.calm.every(d => d < 0.1), JSON.stringify(r.calm)); ok('a storm moves cartons, not crates and barrels', r.storm[0] > 0.8 && r.storm[3] < 0.1 && r.storm[4] < 0.1, JSON.stringify(r.storm)) }
+// ---- limits
+{ const r = await o.ev(() => { const g = __nv.game, P = g.props, p = g.player.pos, y = g.world.ground(p.x, p.z - 14, 12, 30, {})?.y ?? 4; let most = 0, deb = 0; for (let i = 0; i < 90; i++) P.spawn(['crate', 'box', 'chair', 'barrel'][i % 4], p.x + (i % 9) * 0.8 - 4, y + 0.6 + Math.floor(i / 9) * 0.9, p.z - 14, {}); for (let i = 0; i < 40; i++) { fast(0.1); most = Math.max(most, P.solver.awake.length); deb = Math.max(deb, P.debris.live) } for (const q of [...P.byId.values()]) if (q.id >= 5e7 && q.kind !== 'part') P.smash(q, 0, 1, 0); fast(0.3); deb = Math.max(deb, P.debris.live); fast(3); return { most, deb, awake: P.solver.awake.length, still: P.debris.bits.moving } })
+  ok('90 things at once: never more than 40 awake, 120 pieces of debris', r.most <= 41 && r.deb <= 120, JSON.stringify(r)) }
+{ const r = await o.ev(() => { const P = __nv.game.props, n = P.debris.live, y = __nv.game.player.pos; __nv.game.local.teleport(y.x, y.y + 0.1, y.z + 75, 0); fast(24); const a = P.debris.live; __nv.game.local.teleport(y.x, y.y + 0.1, y.z - 75, 0); return [n, a] }); ok('debris is gone after 20 s out of sight', r[0] > 20 && r[1] === 0, JSON.stringify(r)) }
+// ---- a fence loses one panel
+{ const f = await o.ev(() => { const P = __nv.game.props, me = __nv.game.player.pos, l = []; for (const p of P.byId.values()) if (p.kind === 'fix_fence' && p.fix.run.e.n > 2) l.push([Math.hypot(p.body.x - me.x, p.body.z - me.z), p.id, p.body.x, p.body.y, p.body.z, p.fix.k, p.fix.run.e.n, p.home.yaw]); return l.sort((a, b) => a[0] - b[0]).find(q => q[5] === 1) || null })
+  if (!f) console.log('     no long fence near here'); else { const r = await o.ev((id) => { const P = __nv.game.props, p = P.byId.get(id), run = p.fix.run, h = p.home; P._loosen(p, p.body.root, Math.sin(h.yaw), Math.cos(h.yaw)); P.wake(p); p.body.push(p.body.x, p.body.y + 0.3, p.body.z, Math.sin(h.yaw) * p.body.mass * 3, 0, Math.cos(h.yaw) * p.body.mass * 3); fast(3); return { up: +p.body.R[4].toFixed(2), rest: run.props.filter(q => q !== p).every(q => q.body.root > 0 && q.mesh), tris: run.props.map(q => q.mesh.children.reduce((s, m) => s + m.geometry.attributes.position.count / 3, 0)) } }, f[1]); ok('fence: one panel lies, the others stand', r.up < 0.5 && r.rest, JSON.stringify([f[6], r])); await o.view([f[2] + Math.sin(f[7]) * 6 + 3, f[3] + 2.5, f[4] + Math.cos(f[7]) * 6 + 3], [f[2], f[3] - 0.3, f[4]]); await o.sleep(700); await o.shot('fx-fence') } }
+// ---- everything goes back
+{ const r = await o.ev(() => { const P = __nv.game.props, ids = [...P.byId.values()].filter(p => p.fix && (p.mesh || p.body.root === 0)).map(p => p.id); for (const id of ids) P.reset(id); return [ids.length, P.fixtures.stats()] }); ok('broken pieces of the city can be put back', r[1].out === 0, JSON.stringify(r)) }
+console.log('told', JSON.stringify(await o.ev(() => H)))
+await o.done(failed())
