@@ -7,7 +7,9 @@ import * as WM from '/src/chars/WeaponModels.js'
 import { J, NAMES, COUNT } from '/src/chars/people/skeleton.js'
 import { loadClips } from '/src/chars/people/store.js'
 
-export const LIMIT = { hold: 0.03, move: 0.05, palm: 40, wrist: 65, side: 40, twist: 105, elbow: 70, knee: 60, over: 8, tear: 2.4, tearBy: 0.06, groin: 0.12, thin: 0.45, slide: 0.22, sink: 0.035, float: 0.05, miss: 0.03, open: 0.86, hole: 0.012 }
+export const LIMIT = { hold: 0.03, move: 0.05, palm: 40, wrist: 65, side: 40, twist: 105, elbow: 70, knee: 60, over: 8, tear: 2.4, tearBy: 0.06, groin: 0.12, thin: 0.45, slide: 0.22, sink: 0.035, float: 0.05, miss: 0.03, open: 0.86, hole: 0.012,
+  // running: roll of trunk and pelvis and lean in degrees, head to either side, standing foot from the middle line (m), hands: forwards against across
+  trunk: 4, pelvis: 5, head: 0.03, track: 0.09, lean: [2, 26], sprintLean: 9, swing: 1.3, elbows: [60, 130] }
 const D = 180 / Math.PI, V = THREE.Vector3, S2 = [['Left', 1], ['Right', -1]]
 const GUNS = { pistol: ['pistol', 'revolver', 'heavy', 'sawnoff', 'service'], smg: ['smg'], shotgun: ['shotgun'], rifle: ['rifle', 'sniper', 'patrol', 'militia', 'marksman', 'carbine'] }
 export const SHAPES = Object.values(GUNS).flat(), MELEE = ['bat', 'knife', 'machete', 'sword', 'axe', 'hammer', 'spade', 'baton', 'pan']
@@ -179,16 +181,28 @@ export function holes(st, h) {
   st.r.setRenderTarget(null); if (arm) arm.visible = was; from.add(h.root); return worst
 }
 
+// one moment of somebody running, in metres and degrees
+const lay = (r, s) => { const P = (j) => new V().fromArray(r.p, j * 3).multiplyScalar(s), H = P(J.Hips), N = P(J.Neck), ax = new V(1, 0, 0).applyQuaternion(quat(r, J.Hips)), A = ['Left', 'Right'].map((x) => { const a = P(J[x + 'Arm']), e = P(J[x + 'ForeArm']), w = P(J[x + 'Hand']); return { x: w.x - N.x, z: w.z - N.z, bend: deg(e.clone().sub(a), w.clone().sub(e)) } }); return { trunk: Math.atan2(N.x - H.x, N.y - H.y) * D, lean: Math.atan2(N.z - H.z, N.y - H.y) * D, pelvis: Math.asin(Math.max(-1, Math.min(1, ax.y))) * D, head: P(J.Head).x, feet: [[J.LeftToeBase, 0], [J.RightToeBase, 1]].filter(([, i]) => r._low(i) < 0.02).map(([j]) => P(j).x - H.x), A } }
+function gait(L, fast, F) {
+  const span = (f) => { const v = L.map(f); return [Math.min(...v), Math.max(...v), v.reduce((a, b) => a + b, 0) / v.length] }, bad = (what, by) => F.set(what, { by, n: 1 }), far = (q) => Math.max(-q[0], q[1])
+  const t = far(span((q) => q.trunk)), p = far(span((q) => q.pelvis)), h = span((q) => q.head), l = span((q) => q.lean), hd = (h[1] - h[0]) / 2, tr = Math.max(0, ...L.flatMap((q) => q.feet.map(Math.abs)))
+  if (t > LIMIT.trunk) bad('trunk rolls', t); if (p > LIMIT.pelvis) bad('pelvis rolls', p); if (hd > LIMIT.head) bad('head sways', hd); if (tr > LIMIT.track) bad('feet apart', tr); if (l[2] > LIMIT.lean[1] || l[2] < LIMIT.lean[0] || (fast && l[2] < LIMIT.sprintLean)) bad('lean of the run', l[2])
+  const s = [0, 1].map((i) => { const x = span((q) => q.A[i].x), z = span((q) => q.A[i].z), e = span((q) => q.A[i].bend); return { k: (z[1] - z[0]) / (x[1] - x[0]), e: e[2], cross: i ? x[1] : -x[0] } })
+  for (const q of s) { if (q.k < LIMIT.swing) bad('hands swing across', q.k); if (q.cross > 0) bad('hand crosses the middle', q.cross); if (q.e < LIMIT.elbows[0] || q.e > LIMIT.elbows[1]) bad('elbows of the run', q.e) }
+  return { trunk: +t.toFixed(1), pelvis: +p.toFixed(1), head: +(hd * 100).toFixed(1), lean: +l[2].toFixed(0), track: +(tr * 100).toFixed(0), swing: s.map((q) => +q.k.toFixed(1)) }
+}
+const RUNNING = { jog: 0, run: 0, sprint: 1 }
+
 export function run(h, S, list, only, st) {
   const out = []
   for (const mv of list) {
     if (only && !only.test(mv.n)) continue
     if (mv.n !== 'get up') settle(h)
     const w = put(h, mv), F = new Map(); if (mv.go) { step(h, w ? 0.8 : 0.3); mv.go(h) } step(h, mv.wait ?? 1.2)
-    const T = mv.look ?? (mv.feet ? 1.4 : 0.8), N = Math.round(T * 60), every = Math.max(1, Math.round(N / 10)), hold = []; let slid = 0, down = 0, low = 9, again = 0; const prev = [null, null]
+    const T = mv.look ?? (mv.feet ? 1.4 : 0.8), N = Math.round(T * 60), every = Math.max(1, Math.round(N / 10)), hold = [], G = mv.n in RUNNING ? [] : null; let slid = 0, down = 0, low = 9, again = 0; const prev = [null, null]
     for (let i = 0; i < N; i++) {
       if (mv.again && i > 0 && i % 18 === 0) mv.again(h)
-      h.update(1 / 60)
+      h.update(1 / 60); if (G) G.push(lay(S.r, h.skin.view.scale.x))
       if (i % every === 0) hold.push(look(h, S, mv, F, w))
       if (st && h.skin.plain && i === N >> 1) { const by = holes(st, h); if (by > LIMIT.hole) F.set('hole in the clothes', { by, n: 1 }) }
       // feet: a sole on the ground must stand still while the body goes on
@@ -198,7 +212,8 @@ export function run(h, S, list, only, st) {
     if (mv.feet) { const v = Math.hypot(mv.s.speed || 0, mv.s.strafe || 0), k = down ? slid / (down / 60) / v : 1; if (down < N * 0.08) F.set('feet never stand', { by: 1, n: 1 }); else if (k > LIMIT.slide) F.set('feet slide', { by: k, n: 1 }) }
     if (!mv.air) { if (low < -LIMIT.sink) F.set('feet in the ground', { by: -low, n: 1 }); if (low > LIMIT.float) F.set('floats', { by: low, n: 1 }) }
     const max = (k) => { const v = hold.map((x) => x[k]).filter((x) => x !== undefined); return v.length ? +(Math.max(...v) * 100).toFixed(1) : undefined }
-    out.push({ n: mv.n, left: max('left'), right: max('right'), point: max('point'), faults: [...F].map(([what, q]) => ({ what, by: +q.by.toFixed(3), n: q.n, more: q.more })) })
+    const gr = G && gait(G, RUNNING[mv.n], F)
+    out.push({ n: mv.n, ...(gr && { gait: gr }), left: max('left'), right: max('right'), point: max('point'), faults: [...F].map(([what, q]) => ({ what, by: +q.by.toFixed(3), n: q.n, more: q.more })) })
     mv.then ? mv.then(h) : mv.end?.(h)
   }
   return out

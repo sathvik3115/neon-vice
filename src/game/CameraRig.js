@@ -42,7 +42,7 @@ export class CameraRig {
     this.side = 0
     this.lead = new THREE.Vector3()
     this.sway = new THREE.Vector3(); this.swayTo = new THREE.Vector3()
-    this.carSp = this.pull = this.pull1 = this.carTurn = 0
+    this.carSp = this.pull = this.pull1 = this.carTurn = this.lean = 0
     this.lastVel = new THREE.Vector3()
     this.lastTarget = new THREE.Vector3(1e9, 0, 0)
     this.followY = 0
@@ -161,7 +161,7 @@ export class CameraRig {
       const a = clamp((sp - this.carSp) / Math.max(dt, 0.004), -22, 16); this.carSp = sp
       this.pull1 += (a - this.pull1) * damp(3, dt); this.pull += (this.pull1 - this.pull) * damp(3, dt)
       this.swayTo.set(0, 0, 0)
-    } else { this.carSp = sp; this.pull = this.pull1 = 0 }
+    } else { this.carSp = sp; this.pull = this.pull1 = this.lean = 0 }
     this.swayTo.multiplyScalar(Math.exp(-dt * (car ? 1.9 : 3.2)))
     this.swayTo.clampLength(0, car ? 1.3 : 0.6)
     this.sway.lerp(this.swayTo, damp(car ? 6 : 9, dt))
@@ -220,10 +220,12 @@ export class CameraRig {
         const back = opts.reverse && !bonnet, go = clamp((opts.speed || 0) / 5, 0, 1)
         // it turns along with the car, looks a little ahead into the bend, and in a slide half towards where the car is going
         this.carTurn += ((opts.turn || 0) - this.carTurn) * damp(9, dt)
-        const ahead = bonnet || back ? 0 : clamp(this.carTurn * 0.075, -0.13, 0.13) * go + clamp(opts.slide || 0, -0.9, 0.9) * 0.45 * go
+        const ahead = bonnet || back ? 0 : clamp(this.carTurn * 0.15, -0.21, 0.21) * go + clamp(opts.slide || 0, -0.9, 0.9) * 0.45 * go
         const d = wrap(opts.yaw + Math.PI + (back ? Math.PI : 0) + ahead - this.yaw), ease1 = clamp((this.idle - (bonnet ? 0.7 : 1.1)) * 1.2, 0, 1)
         if (!back && !bonnet) this.yaw += this.carTurn * dt * ease1 * go * 0.86
         this.yaw += d * damp((bonnet ? 9 : back ? 2.4 : 4.2) * ease1, dt)
+        // and leans a little with the bend
+        this.lean += ((bonnet || back ? 0 : clamp(this.carTurn * 0.026, -0.04, 0.04) * go) - this.lean) * damp(5, dt)
         this.pitch += ((bonnet ? 0.03 : 0.13) - this.pitch) * damp(1.6, dt)
       }
       // in the car the view turns with it
@@ -407,7 +409,7 @@ export class CameraRig {
 
   _applyShake(dt) {
     const c = this.camera, s = Math.min(this.shake, 0.9) * this.shakeScale, t = this.time
-    let p = this.kickP * this.shakeScale, r = this.kickR * this.shakeScale
+    let p = this.kickP * this.shakeScale, r = this.kickR * this.shakeScale + this.lean
     if (!s) this.shake = 0
     if (s > 0.001) {
       const n = (f, o) => Math.sin(t * f + o) * 0.6 + Math.sin(t * f * 1.73 + o * 2.1) * 0.4

@@ -41,7 +41,7 @@ async function turn(id, lane, kmh, { ms = 900, after = 900 } = {}) {
 }
 if (on('turn')) for (const [kmh, want] of [[40, 1.6], [80, 1.2], [120, 0.75]]) {
   const r = R['turn' + kmh] = await turn(CAR, 'road', kmh)
-  row(`turn rate at ${kmh} km/h`, r.rate, `at least ${want}`, r.rate >= want, 'rad/s'); row(`  90 % of it after`, r.rise, 'at most 0.25', r.rise <= 0.255, 's'); row('  straight again after', r.settle, 'at most 0.35', r.settle <= 0.355, 's'); row('  swings back by', r.swing, 'below 0.1', r.swing < 0.1, 'rad/s'); row('  slides at most', r.slide, '', null, 'deg')
+  row(`turn rate at ${kmh} km/h`, r.rate, `at least ${want}`, r.rate >= want, 'rad/s'); row(`  ${kmh} km/h: 90 % of it after`, r.rise, 'at most 0.25', r.rise <= 0.255, 's'); row(`  ${kmh} km/h: straight again after`, r.settle, 'at most 0.35', r.settle <= 0.355, 's'); row(`  ${kmh} km/h: swings back by`, r.swing, 'below 0.1', r.swing < 0.1, 'rad/s'); row(`  ${kmh} km/h: slides at most`, r.slide, '', null, 'deg')
 }
 if (on('grass')) { const base = {}; for (const kmh of [40, 80]) base[kmh] = R['turn' + kmh]?.rate ?? (await turn(CAR, 'road', kmh)).rate
   for (const [lane, want] of [['grass', 0.75], ['dirt', 0.8], ['sand', 0.65], ['wet', 0.8]]) for (const kmh of [40, 80]) { const r = R[lane + kmh] = await turn(CAR, lane, kmh); r.share = f(r.rate / base[kmh]); row(`${lane} at ${kmh} km/h: share of the road`, f(r.share * 100, 0), `at least ${want * 100}`, r.share >= want - 0.004, '%') }

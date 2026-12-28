@@ -743,7 +743,7 @@ export class Vehicles {
     if (v.hold) { v.simulate(dt, air ? IDLE : HELD); v.throttle = Math.abs(g.carControl.throttle) } else if (v.driver && v.driver === g.player) { v.active = true; v.simulate(dt, air ? this._stick(g) : g.carControl) } else if (v.controller) { v.active = true; v.idle = 0; v.simulate(dt, v.controller.control(v, dt)) } else if (v.active) {
       v.simulate(dt, IDLE)
       if (air && v.vel.lengthSq() < 0.05 && v.grounded && !v.dmg.fire && !(v.rotor > 0) && !(v.pw > 0) && (v.idle += dt) > 1) { v.active = false; v.vel.set(0, 0, 0); if (v.owner === me && !g.isHost) v.release = true }
-    } else if (v.dmg.fire || v.dmg.spark > 0) v.dmg.engine(dt, 0)
+    } else if (v.dmg.fire) v.dmg.engine(dt, 0)
   }
 
   // Something touched a vehicle. Damage and sound have ears of their own; here it is told to traffic, police, crowd and camera.

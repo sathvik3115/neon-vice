@@ -1,7 +1,6 @@
 // What a vehicle shows and sounds like besides its motion: doors and lids, lamps, blinkers, siren, smoke and fire.
 import * as THREE from 'three'
 import { setCarLights, setCarPart } from '../../vehicles/CarModels.js'
-import { SMOKE, OVERHEAT } from './Damage.js'
 
 const _p = new THREE.Vector3(), _v = new THREE.Vector3()
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
@@ -87,12 +86,12 @@ export class Body {
     const v = this.v, g = this.game, fx = g.fx, d = v.dmg
     if (v.sunk) { this._fire(false); return }
     const last = d.fire > 0 && d.boom && d.fire < 6, k = d.fire > 0 ? 1 - d.fire / (d.fireAll || d.fire) : 0   // the flames grow; the last seconds leave no doubt
-    const hot = v.hp < SMOKE || d.fire > 0 || v.wrecked || d.spark > 0
+    const hot = d.smoky
     if (hot && (this.smokeT -= dt) <= 0) {
-      const bad = v.hp < OVERHEAT || v.wrecked || d.fire > 0
-      this.smokeT = v.wrecked ? 0.12 : d.fire ? (last ? 0.035 : 0.09 - 0.03 * k) : bad ? 0.13 : 0.24
+      const bad = hot > 1
+      this.smokeT = v.wrecked ? 0.12 : d.fire ? (last ? 0.035 : 0.09 - 0.03 * k) : bad ? 0.13 : 0.18 + v.hp / 2500
       d.smokePoint(_p)
-      if (!v.wrecked || v.wreckT < 26) fx.smoke(_p, bad, v.wrecked ? 1.1 : d.fire ? 0.8 + 0.5 * k : bad ? 0.75 : 0.5)
+      if (!v.wrecked || v.wreckT < 26) fx.smoke(_p, bad, v.wrecked ? 1.1 : d.fire ? 0.8 + 0.5 * k : bad ? 0.75 : 0.36, d.fire > 0 || v.wrecked)
       if (d.fire > 0 || (v.wrecked && v.wreckT < 18 && Math.random() < 0.6)) {
         for (let i = 0, n = last ? 6 : 1 + Math.round(k * 3); i < n; i++) {
           _v.set((Math.random() - 0.5) * v.def.bodyWidth * 0.55, 0, (Math.random() - 0.5) * 0.7).applyQuaternion(v.quat)

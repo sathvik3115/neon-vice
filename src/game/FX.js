@@ -163,9 +163,10 @@ export class FX {
     P.emit('dot', p, { size: 0.22, life: 0.05, color: 0xffd9a0, gain: 3, rank: 2, floor: -1000 })
   }
 
-  smoke(p, dark = false, size = 0.7) {
+  // soot has embers in it: only for what really burns
+  smoke(p, dark = false, size = 0.7, burns = dark) {
     if (this._hidden(p)) return
-    this.p.emit(dark ? 'soot' : 'smoke', p, { speed: 0.3, up: 1.7, box: 0.3, life: dark ? 2.6 : 2, size, grow: 1, weight: -0.35, color: dark ? 0x211f1d : 0xa8a6a2, alpha: dark ? 0.6 : 0.36 })
+    this.p.emit(burns ? 'soot' : 'smoke', p, { speed: 0.3, up: 1.7, box: 0.3, life: dark ? 2.6 : 2, size, grow: 1, weight: -0.35, color: dark ? 0x211f1d : 0xa8a6a2, alpha: dark ? 0.6 : 0.36 })
   }
 
   dust(p, vx, vz, col = 0xcabf9f) { if (this._hidden(p)) return; _p.set(p.x, p.y + 0.1, p.z); this.p.emit('dust', _p, { vel: _v.set(vx, 0, vz), carry: 0.2, up: 0.5, speed: 0.4, size: 0.45, grow: 1.3, life: 1, color: col, alpha: 0.35 }) }

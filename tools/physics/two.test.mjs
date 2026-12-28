@@ -28,7 +28,7 @@ await B.evaluate((id) => { const g = __nv.game, v = g.vehicles.byId.get(id); win
 await B.evaluate(() => { C.vel.set(14, 0, 0); C.active = true }); await W(4500)
 { const a = await A.evaluate(look, posts[2][1]), b = await B.evaluate(look, posts[2][1]), log = await B.evaluate(() => L.slice(0, 4)); ok('post run down by the guest', a && b && !a.root && !b.root, JSON.stringify([a, b, log])) }
 const car = (id) => { const v = __nv.game.vehicles.byId.get(id); return v ? { hp: Math.round(v.hp), pack: JSON.stringify(v.dmg.pack()), owner: v.owner, off: v.dmg.wheelsOff } : null }
-await B.evaluate(() => { const v = C, f = v.forward(v.pos.clone()), at = v.pos.clone().addScaledVector(f, v.halfLen); at.y += 0.6; v.dmg.sumT = -9; v.dmg.impact(at, 14, f.clone().negate()); v.dmg.inj.off[0] = 1; v.dmg.changed() }); await W(2500)
+await B.evaluate(() => { const v = C, f = v.forward(v.pos.clone()), at = v.pos.clone().addScaledVector(f, v.halfLen); at.y += 0.6; v.dmg.crash.reset(); v.dmg.impact(at, 14, f.clone().negate()); v.dmg.inj.off[0] = 1; v.dmg.changed() }); await W(2500)
 { const a = await A.evaluate(car, id), b = await B.evaluate(car, id); ok('the guest\'s wreck looks the same to the host', a && b && a.pack === b.pack && Math.abs(a.hp - b.hp) < 3 && a.off === 1, JSON.stringify([a, b])) }
 await A.screenshot({ path: OUT + 'two-host.png' }); await B.screenshot({ path: OUT + 'two-guest.png' })
 // somebody who comes later

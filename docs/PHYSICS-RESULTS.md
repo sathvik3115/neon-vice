@@ -1,5 +1,83 @@
 # Results of the physics tests
 
+<!-- feel -->
+## How driving feels (nv-move, 29 December 2026)
+
+Arcade before realism: this replaces the targets for tyres, brakes and roll-over in PHYSICS.md. Real key presses and real frames, `tools/physics/feel.mjs`, a sedan unless named; "before" is commit b103198.
+
+| What | Before | Now | Wanted |
+| --- | --- | --- | --- |
+| turn rate at 40 km/h | 0.72 rad/s | 2.18 rad/s | at least 1.6 |
+| 40 km/h: 90 % of it after | 0.39 s | 0.2 s | at most 0.25 |
+| 40 km/h: straight again after | 0.33 s | 0.13 s | at most 0.35 |
+| 40 km/h: swings back by | 0 rad/s | 0 rad/s | below 0.1 |
+| 40 km/h: slides at most | 3 deg | 12 deg |  |
+| turn rate at 80 km/h | 0.56 rad/s | 1.24 rad/s | at least 1.2 |
+| 80 km/h: 90 % of it after | 0.32 s | 0.15 s | at most 0.25 |
+| 80 km/h: straight again after | 0.32 s | 0.15 s | at most 0.35 |
+| 80 km/h: swings back by | 0.08 rad/s | 0 rad/s | below 0.1 |
+| 80 km/h: slides at most | 5 deg | 1 deg |  |
+| turn rate at 120 km/h | 0.47 rad/s | 0.86 rad/s | at least 0.75 |
+| 120 km/h: 90 % of it after | 0.32 s | 0.13 s | at most 0.25 |
+| 120 km/h: straight again after | 0.83 s | 0.13 s | at most 0.35 |
+| 120 km/h: swings back by | 0.17 rad/s | 0.03 rad/s | below 0.1 |
+| 120 km/h: slides at most | 7 deg | 3 deg |  |
+| grass at 40 km/h: share of the road | 64 % | 89 % | at least 75 |
+| grass at 80 km/h: share of the road | 77 % | 80 % | at least 75 |
+| dirt at 40 km/h: share of the road | 69 % | 96 % | at least 80 |
+| dirt at 80 km/h: share of the road | 80 % | 85 % | at least 80 |
+| sand at 40 km/h: share of the road | 61 % | 81 % | at least 65 |
+| sand at 80 km/h: share of the road | 82 % | 73 % | at least 65 |
+| wet at 40 km/h: share of the road | 74 % | 94 % | at least 80 |
+| wet at 80 km/h: share of the road | 84 % | 84 % | at least 80 |
+| road: speed after 3 s from standing | 56 km/h | 71 km/h |  |
+| grass: speed after 3 s from standing | 30 km/h | 70 km/h |  |
+| sand: speed after 3 s from standing | 23 km/h | 68 km/h |  |
+| climbs a grass slope of 20 degrees from standing, after 3.5 s | 15 km/h | 56 km/h | above 15 |
+| 3.5 m aside at 162 km/h, two taps of 320 ms |  | 0.68 s | below 1.2 |
+| most it went aside | 0.6 m | 7.7 m |  |
+| points off its old way afterwards | 0.2 deg | 3 deg |  |
+| handbrake turn from 65 km/h: 90 degrees after | never | 0.67 s | below 1 |
+| turned in all | 70 deg | 95 deg |  |
+| speed left 0.9 s later | 29 km/h | 23 km/h | above 20 |
+| slide held on the throttle afterwards | 0.5 s | 1.23 s |  |
+| 100 to 0 km/h | 35.5 m | 19.1 m | below 30 |
+| off its line | 0 m | 0 m | below 0.3 |
+| up a kerb of 16 cm, straight, 10 km/h: slowest | 10 km/h | 13 km/h | gets over |
+| up a kerb of 16 cm, straight, 40 km/h: slowest | 40 km/h | 42 km/h | gets over |
+| up a kerb of 16 cm, at an angle, 25 km/h: slowest | 25 km/h | 28 km/h | gets over |
+| a parked small car is pushed, 4 s of throttle from standing | 10 m | 27.9 m | above 6 |
+| 60 pictures a second: car against camera, steady at 100 km/h | 3.8 cm | 0.1 cm | below 1 |
+| 60 pictures a second: worst picture | 4.1 cm | 0.1 cm |  |
+| 60 pictures a second: pulling away through the gears | 9.1 cm | 0.2 cm | below 1 |
+| 60 pictures a second: gears back while pulling | 0 | 0  | 0 |
+| 40 pictures a second: car against camera, steady at 100 km/h | 1 cm | 0 cm | below 1 |
+| 40 pictures a second: worst picture | 1.4 cm | 0 cm |  |
+| 40 pictures a second: pulling away through the gears | 1.3 cm | 0.4 cm | below 1 |
+| 40 pictures a second: gears back while pulling | 0 | 0  | 0 |
+| uneven pictures: car against camera, steady at 100 km/h | 131.5 cm | 0.1 cm | below 1 |
+| uneven pictures: worst picture | 132.8 cm | 0.1 cm |  |
+| uneven pictures: pulling away through the gears | 72.9 cm | 1.7 cm (missed) | below 1 |
+| uneven pictures: gears back while pulling | 0 | 0  | 0 |
+| regent: full lock at 50, 90, 130 km/h leans at most | 1.6 deg | 3 deg | stays on its wheels |
+| hauler: full lock at 50, 90, 130 km/h leans at most | 1.8 deg | 2.4 deg | stays on its wheels |
+| gravelback: full lock at 50, 90, 130 km/h leans at most | 1.3 deg | 1.6 deg | stays on its wheels |
+| bayline: full lock at 50, 90, 130 km/h leans at most | 1.1 deg | 1.5 deg | stays on its wheels |
+| pico: turn rate at 40, 80, 120 km/h | 0.85 0.57 0.45 rad/s | 2.37 1.28 0.89 rad/s | after 0.2 0.13 0.13 s, straight after 0.13 0.13 0.12 s, slides 11 1 3 |
+| stallion: turn rate at 40, 80, 120 km/h | 0.73 0.59 0.52 rad/s | 2.23 1.28 0.92 rad/s | after 0.23 0.17 0.15 s, straight after 0.12 0.15 0.3 s, slides 9 5 8 |
+| kestrel: turn rate at 40, 80, 120 km/h | 0.79 0.58 0.47 rad/s | 2.41 1.27 0.88 rad/s | after 0.15 0.13 0.12 s, straight after 0.12 0.12 0.12 s, slides 9 2 3 |
+| navaja: turn rate at 40, 80, 120 km/h | 0.81 0.62 0.49 rad/s | 2.4 1.28 0.89 rad/s | after 0.15 0.12 0.12 s, straight after 0.1 0.12 0.1 s, slides 7 1 3 |
+| hauler: turn rate at 40, 80, 120 km/h | 0.68 0.52 0.44 rad/s | 1.87 1.22 0.86 rad/s | after 0.27 0.17 0.17 s, straight after 0.15 0.17 0.15 s, slides 13 1 3 |
+| mirage: turn rate at 40, 80, 120 km/h | 0.72 0.58 0.5 rad/s | 1.98 1.21 0.88 rad/s | after 0.28 0.17 0.17 s, straight after 0.17 0.17 0.17 s, slides 13 3 5 |
+| gravelback: turn rate at 40, 80, 120 km/h | 0.53 0.43 rad/s | 1.4 0.99 rad/s | after 0.25 0.22 s, straight after 0.2 0.22 s, slides 9 3 |
+| bayline: turn rate at 40, 80, 120 km/h | 0.3 0.34 rad/s | 1.01 0.93 rad/s | after 0.33 0.27 s, straight after 0.2 0.23 s, slides 12 1 |
+| razor: turn rate at 40, 80, 120 km/h | 0.54 0.25 0.18 rad/s | 2.28 1.19 0.79 rad/s | after 0.12 0.13 0.15 s, straight after 0.33 0.08 0.08 s, slides 9 5 3 |
+| marrow: turn rate at 40, 80, 120 km/h | 0.51 0.26 0.16 rad/s | 2.19 1.14 0.76 rad/s | after 0.12 0.13 0.15 s, straight after 0.32 0.08 0.08 s, slides 9 5 3 |
+| scooter: turn rate at 40, 80, 120 km/h | 0.51 0.27 rad/s | 2.33 1.23 rad/s | after 0.13 0.15 s, straight after 0.33 0.08 s, slides 9 5 |
+
+Old expectations changed in `vehicles.test.mjs`, because they only described realism: 100 to 0 km/h (was at least 30 m, now 16 to 43 m), the same in the wet (was 44 to 75 m, now 17 to 45 m), angle of a motorcycle in the tightest circle (was 20 degrees, now 26). In `ingame.mjs` the motorcycle is put back on the road before it pulls away again.
+<!-- /feel -->
+
 <!-- sound -->
 ## Sound (tools/physics/sound.mjs)
 

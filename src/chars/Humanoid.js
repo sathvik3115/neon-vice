@@ -771,7 +771,7 @@ export class Humanoid {
     if (down) hy = lerp(hy, 0.95 - L_THIGH * (1 - Math.cos(0.7 * buckle)) * 1.6, dw)
 
     // ---- spine
-    const leanF = b.lean + lerp(0.02, lerp(0.05, 0.2, smooth(2, 7, v)), mv) * (b.speed >= 0 ? 1 : -0.35)
+    const leanF = b.lean + lerp(0.02, lerp(0.06, 0.3, smooth(2, 7, v)), mv) * (b.speed >= 0 ? 1 : -0.35)
     const aimLong = b.aim * b.long, aimOne = b.aim * (1 - b.long)
     const alive = 1 - dw
     let hipP = (leanF * 0.5 + cr * 0.32 + lay.z * (dodge * 0.25 + stag * 0.22) + b.tired * 0.42 + em.hip) * alive

@@ -4,7 +4,7 @@
 // `hp` (1000 = whole) stays the one number for others: how much is left of the vehicle as a whole.
 import * as THREE from 'three'
 import { setCarDamage, repairCar, carHitDetail, carSmokePoint, detachCarPart, detachCarWheel, disposeCarPart, carParts, carBending } from '../../vehicles/CarModels.js'
-import { Injury, specFor } from '../../physics/injury.js'
+import { Crash, DARK, Injury, LIGHT, specFor } from '../../physics/injury.js'
 import { contacts } from '../../physics/contacts.js'
 import { t } from '../../ui/i18n.js'
 import { Holes } from './Holes.js'
@@ -13,10 +13,10 @@ export const ZONES = ['front', 'rear', 'left', 'right', 'roof']
 const GLASS = ['windscreen', 'rear', 'left', 'right'], LAMPS = ['hl', 'hr', 'tl', 'tr']
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v)
 const R = Math.random
-const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3(), _det = {}, _out = {}
-export const SMOKE = 400, OVERHEAT = 260
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3(), _det = {}, _out = {}, _how = {}
+export const SMOKE = LIGHT, OVERHEAT = DARK, KNOCKING = 150      // light smoke; dark smoke and less power; the engine knocks
 const LAST = 6                 // seconds of clear warning before a burning tank goes up
-const SPAN = 0.12              // one crash: what lands within this time counts as one blow
+const SHARE = 1.4              // cars of everybody but the players take this much more
 
 export class Damage {
   constructor(v) {
@@ -25,6 +25,7 @@ export class Damage {
     this.holes = null
     this.inj = new Injury(specFor(v.def))
     this.drive = this.inj.drive
+    this.crash = new Crash()
     this.clear()
     this.seq = 0; this.sent = 0
   }
@@ -32,12 +33,12 @@ export class Damage {
   clear() {
     this.inj.reset()
     this.gone = 0; this.loose = 0
-    this.fire = 0; this.fireAll = 0; this.boom = false; this.spark = 0; this.over = 0
+    this.fire = 0; this.fireAll = 0; this.boom = false; this.over = 0
     this.coolant = 1; this.dirty = false; this.burnt = false
     this.flat = 0; this.pull = 0
     this.waiting = false
     this.off = 0; this.offW = 0          // parts and wheels taken off this machine's model
-    this.sum = 0; this.done = 0; this.sumT = -9
+    this.crash.reset()
   }
 
   // ---- as others know it: five zones, bits for tyres and lamps
@@ -58,28 +59,24 @@ export class Damage {
   }
 
   // ---- what happens to it -------------------------------------------------------------
-  // a blow at a world point that changed the speed of the body by `dv` m/s along `push` (world, unit length). Pieces of one
-  // crash that follow each other within a moment are one blow: only what goes beyond the part already counted hurts.
+  // a blow at a world point that changed the speed of the body by `dv` m/s along `push` (world, unit length).
   impact(point, dv, push = null, by = null) {
-    const v = this.v, now = this.game.time
+    const v = this.v
     if (v.wrecked || !(dv > 0)) return 0
-    if (now - this.sumT > SPAN) this.sum = this.done = 0
-    this.sumT = now
-    this.sum += dv
-    const before = this.done, all = this.sum
-    if (all < 1.5 || all < before * 1.06 + 0.2) return 0
-    this.done = all
+    const C = this.crash, all = C.add(this.game.time, dv)
+    if (!all) return 0
     _q.copy(v.quat).invert()
     _p.copy(point).sub(v.pos).applyQuaternion(_q)
     if (push) _n.copy(push).applyQuaternion(_q); else this._side(_p, _n)
-    // in slow pieces a crash must not count more than in one
-    const I = this.inj, panes = I.glass[0] + I.glass[1] + I.glass[2] + I.glass[3], o = I.blow(_p.x, _p.y, _p.z, _n.x, _n.y, _n.z, Math.max(1.51, before ? Math.sqrt(all * all - before * before) : all), v.hp / 1000, _out)
+    const I = this.inj, panes = I.glass[0] + I.glass[1] + I.glass[2] + I.glass[3], npc = !!(v.driver && !v.driver.isPlayer || v.ai)
+    _how.share = npc ? SHARE : 1; _how.ram = !!by?.isPlayer && by !== v.driver && !v.driver?.isPlayer; _how.frail = v.kind === 'heli' || v.kind === 'plane'
+    const o = I.blow(_p.x, _p.y, _p.z, _n.x, _n.y, _n.z, all, v.hp / 1000, _out, C.from, _how)
     if (!o.stage) return 0
     if (by) v.lastHitBy = by
     v.hp = Math.max(1, v.hp - o.hp)
-    this._show(o, _p, panes)
-    if (I.dead || v.hp <= 1) this._die(o.hard)
-    if (!this.fire && R() < I.risk(o.hard)) this.spark = 1.5 + R() * 9
+    if (!o.small) this._show(o, _p, panes)
+    // the very end: it burns, with time to get out
+    if (v.hp <= 1 && !this.fire) { this._die(); this.ignite(16 + R() * 8) }
     this.changed()
     return o.hp
   }
@@ -94,25 +91,25 @@ export class Damage {
 
   // lamps, glass, doors and lids of the side that was struck
   _show(o, p, panes) {
-    const v = this.v, z = this.z, dv = o.hard, hard = dv > 9.5, at = o.zone, k = ZONES.indexOf(at), side = p.x > 0 ? 'l' : 'r'
+    const v = this.v, z = this.z, dv = o.hard, hard = dv > 18, at = o.zone, k = ZONES.indexOf(at), side = p.x > 0 ? 'l' : 'r'
     if (k === 0 || k === 1) {
       const base = k ? 2 : 0, now = Math.max(z[k], z[5 + base + (p.x > 0 ? 0 : 1)] * 0.8)
-      if (dv > 2.6) this.lamps |= (Math.abs(p.x) < v.def.width * 0.16 ? (dv > 6 ? 3 : 0) : p.x > 0 ? 1 : 2) << base
+      this.lamps |= (Math.abs(p.x) < v.def.width * 0.16 ? (dv > 20 ? 3 : R() < 0.5 ? 1 : 2) : p.x > 0 ? 1 : 2) << base
       if (now > 0.55) this.lamps |= 3 << base
-      this._glass(k, now > 0.62 ? 2 : now > 0.3 ? 1 : 0)
+      this._glass(k, now > 0.7 ? 2 : now > 0.28 ? 1 : 0)
       const lid = this._part(k ? 'boot' : 'bonnet')
-      if (dv > 5 && R() < 0.2 + (dv - 5) * 0.12) this._hang(lid)
-      if (hard && R() < (dv - 9) * 0.09) this._lose(lid)
-      if (dv > 13 && !k && R() < 0.5) this._hang(this._part('door_f' + side))
+      if (R() < 0.35 + (dv - 10) * 0.05) this._hang(lid)
+      if (hard && R() < (dv - 16) * 0.05) this._lose(lid)
+      if (dv > 22 && !k && R() < 0.5) this._hang(this._part('door_f' + side))
     } else if (k === 2 || k === 3) {
       const now = z[k], s = k === 2 ? 'l' : 'r', rear = this._part('door_r' + s), door = p.z < -0.35 && rear >= 0 ? rear : this._part('door_f' + s)
       this._glass(k, now > 0.5 ? 2 : now > 0.24 ? 1 : 0)
-      if (now > 0.12 && p.z > 0.2) this.inj.mirrors |= k === 2 ? 1 : 2
-      if (dv > 5 && R() < 0.15 + (dv - 5) * 0.12) this._hang(door)
-      if (hard && R() < (dv - 9) * 0.1) this._lose(door)
+      if (now > 0.25 && p.z > 0.2) this.inj.mirrors |= k === 2 ? 1 : 2
+      if (R() < 0.25 + (dv - 10) * 0.05) this._hang(door)
+      if (hard && R() < (dv - 16) * 0.05) this._lose(door)
     } else if (k === 4 && this.glass[0] + this.glass[1] + this.glass[2] + this.glass[3] > panes) this._shatter(true)      // once, when they go
     // a part that already hangs loose does not take much more
-    if (dv > 6) for (let i = 0; i < v.def.partNames.length; i++) if (this.loose & (1 << i) && R() < 0.12 + dv * 0.02) this._lose(i)
+    for (let i = 0; i < v.def.partNames.length; i++) if (this.loose & (1 << i) && R() < dv * 0.013) this._lose(i)
     if (o.burst >= 0) this._sound('tyreBurst', {})
   }
 
@@ -125,8 +122,7 @@ export class Damage {
     if (d.glass) { const i = GLASS.indexOf(d.glass); if (this.glass[i] < 2) { this._glass(i, this.glass[i] + (R() < 0.6 * power ? 1 : this.glass[i] ? 0 : 1)); news = true } } else if (!d.lamp) {
       const part = this.inj.shot(local.x, local.y, local.z, power)
       if (part) news = true
-      if (part === 'tank' && !this.fire && this.inj.tank > 0.5 && R() < 0.05 * power) this.ignite()
-      if (this.inj.dead) this._die(0)
+      if (part === 'tank' && !this.fire && v.hp < DARK && R() < 0.05 * power) this.ignite()
     }
     if (news) this.changed()
     return d
@@ -142,20 +138,19 @@ export class Damage {
     if (amount > 600) return true
     v.hp = 1
     this.over += amount
-    this._die(0)
+    this._die()
     // riddled: every further hit may set it alight, in the end one does
     if (R() < 0.3 + this.over / 260) this.ignite(20 + R() * 12)
     return false
   }
 
   // the engine has had it
-  _die(hard) {
+  _die() {
     const v = this.v, was = this.inj.dead && this.told
     this.inj.engine = 1; this.told = true
     v.hp = Math.min(v.hp, 120)
     this.changed()
     if (was) return
-    if (hard > 12 && R() < 0.12) this.spark = 3 + R() * 10
     this.game.events.emit('engineDead', { vehicle: v, by: v.lastHitBy || null })
     if (v.driver && v.driver === this.game.player) this.game.ui?.hud?.notify(t('veh.dead'), 'warn')
   }
@@ -163,7 +158,7 @@ export class Damage {
   blast(amount) {
     const I = this.inj
     for (let i = 0; i < 5; i++) this.z[i] = clamp(this.z[i] + amount * (0.35 + R() * 0.5))
-    for (const p of ['radiator', 'steering', 'brakes']) I[p] = clamp(I[p] + amount * R() * 0.5)
+    for (const p of ['radiator', 'steering', 'brakes']) I[p] = Math.max(I[p], Math.min(0.5, I[p] + amount * R() * 0.4))
     if (amount > 0.35) for (let i = 0; i < 4; i++) this._glass(i, amount > 0.6 ? 2 : 1)
     this.changed()
   }
@@ -189,8 +184,8 @@ export class Damage {
   get power() {
     const hp = this.v.hp, I = this.inj
     if (I.dead) return 0
-    const worn = Math.min(1 - 0.72 * Math.pow(I.engine, 1.3), hp > SMOKE ? 1 : clamp(0.42 + 0.58 * hp / SMOKE))
-    return (this.fire ? 0.3 : 1) * worn * (worn < 0.72 && Math.sin(this.game.time * 23) > 0.75 ? 0.15 : 1)
+    const worn = Math.min(1 - 0.72 * Math.pow(I.engine, 1.3), hp > DARK ? 1 : 0.5 + 0.45 * hp / DARK)
+    return (this.fire ? 0.3 : 1) * worn * (hp < KNOCKING && Math.sin(this.game.time * 23) > 0.75 ? 0.15 : 1)
   }
 
   // sets it alight. Without a number: 20 to 60 seconds, and not every burning car explodes
@@ -199,7 +194,6 @@ export class Damage {
     if (this.fire || v.wrecked || v.sunk) return
     this.fire = this.fireAll = seconds || 20 + R() * 40
     this.boom = !!seconds || R() < 0.35 + 0.5 * Math.min(1, v.fuel * 1.4)
-    this.spark = 0
     this.seq++
     this.game.vehicles.onFire(v)
   }
@@ -207,7 +201,7 @@ export class Damage {
   // on the simulating machine
   engine(dt, throttle) {
     const v = this.v, I = this.inj
-    if (v.wrecked || v.sunk) { this.fire = this.spark = 0; return }
+    if (v.wrecked || v.sunk) { this.fire = 0; return }
     if (this.fire > 0) {
       if (this.fire > this.fireAll) { this.fireAll = this.fire; this.boom = true }      // lit by somebody else (jobs, missions)
       const was = this.fire
@@ -218,17 +212,15 @@ export class Damage {
       return
     }
     if (this.fireAll) { this.fireAll = 0; this.boom = false }      // put out
-    if (this.spark > 0 && (this.spark -= dt) <= 0) { this.ignite(); return }
-    // leaks: water gone in two minutes from a torn radiator, fuel slower
+    // whatever condition a weapon or an accident left it in, the engine follows
+    if (v.hp < DARK && !I.dead && 1 - v.hp / DARK > I.engine / 0.7 + 0.05) { I.tire(v.hp / 1000); this.changed() }
+    // leaks, only from a car that is nearly finished: water gone in two minutes from a torn radiator, fuel slower
+    if (v.hp >= DARK) return
     if (I.radiator > 0.12 && this.coolant > 0) this.coolant = Math.max(0, this.coolant - dt * I.radiator / 110)
     if (I.tank > 0.25 && v.fuel > 0) v.fuel = Math.max(0, v.fuel - dt * I.tank * 0.004)
   }
-  // the engine boiled over: it is never quite the same, and one day it seizes
-  boiled() {
-    const I = this.inj
-    I.engine = clamp(I.engine + 0.12 + (1 - this.coolant) * 0.14)
-    if (I.dead) { this._die(0); if (R() < 0.15) this.spark = 2 + R() * 6 } else this.changed()
-  }
+  // 0 none, 1 light, 2 dark
+  get smoky() { const hp = this.v.hp; return this.fire > 0 || this.v.wrecked || hp < DARK ? 2 : hp < LIGHT ? 1 : 0 }
 
   // ---- showing it ---------------------------------------------------------------------
   // rebuilding a dented body costs milliseconds: Vehicles spreads these calls over frames
@@ -305,15 +297,17 @@ export class Damage {
     const S = [this.gone, this.loose]
     this.inj.mend(what)
     if (what === 'radiator') { this.coolant = 1; v.boiled = false; v.temp = Math.min(v.temp, 0.4) }
-    if (what === 'engine') { this.told = false; this.over = 0; v.hp = Math.max(v.hp, 420) }
+    if (what === 'engine') { this.told = false; this.over = 0; v.hp = Math.max(v.hp, LIGHT + 50) }
     if (what === 'body') { this.gone = this.loose = 0; this.holes?.clear() }
-    v.hp = Object.keys(this.worn).length ? Math.max(v.hp, Math.min(1000, v.hp + (1000 - v.hp) * share)) : Math.max(1000, v.hp)
+    const more = Object.keys(this.worn).length
+    if (!more) this.inj.reset()      // wear too small to be listed goes with the last job
+    v.hp = more ? Math.max(v.hp, Math.min(1000, v.hp + (1000 - v.hp) * share)) : Math.max(1000, v.hp)
     if ((what === 'body' && S[0]) || (what === 'wheels' && this.offW)) { repairCar(v.vis); this.off = this.offW = 0 }
     this.changed()
   }
 
   // whatever has to go on needs a car that drives: an engine that turns, four wheels
-  limp() { const I = this.inj; if (I.engine > 0.6) I.engine = 0.6; I.off.fill(0); this.told = false; this.spark = 0; this.v.hp = Math.max(this.v.hp, 260); this.changed() }
+  limp() { const I = this.inj; if (I.engine > 0.3) I.engine = 0.3; I.off.fill(0); this.told = false; this.v.hp = Math.max(this.v.hp, DARK + 50); this.changed() }
   // wear that goes away by itself, for drivers of the game who must stay in it; k: share of a part
   ease(k) { const I = this.inj; for (const p of ['engine', 'radiator', 'tank', 'gearbox', 'steering', 'brakes']) I[p] = Math.max(0, I[p] - k); for (let i = 0; i < 4; i++) { I.susp[i] = Math.max(0, I.susp[i] - k); I.bent[i] *= 1 - k; if (I.tyre[i] && R() < k) I.tyre[i] = 0 } this._tyres() }
 
@@ -344,11 +338,11 @@ export function listen(game) {
     if (!v?.dmg || v.wrecked || v.sunk || dv < 0.4 || !game.vehicles.isMine(v)) return
     // a person or a light thing cannot dent it; how much it weighs is in dv already
     push.set(e.normal.x * sign, e.normal.y * sign, e.normal.z * sign); at.set(e.pos.x, e.pos.y, e.pos.z)
-    const by = other?.car?.driver || other?.prop?.by || null, was = v.dmg.sum
+    const by = other?.car?.driver || other?.prop?.by || null, C = v.dmg.crash, was = v.game.time - C.t > 0.12 ? 0 : C.sum
     const hurt = v.dmg.impact(at, dv, push, by)
     // a landing on both wheels is what a rider's knees are for
     const most = push.y > 0.75 && v.rb.R[4] > 0.6 ? 12 : 6.5
-    if (v.kind === 'bike' && v.dmg.sum > most && was <= most) game.vehicles.throwRiders(v, v.dmg.sum)
+    if (v.kind === 'bike' && C.sum > most && was <= most) game.vehicles.throwRiders(v, C.sum)
     return hurt
   }
   return contacts.on((e) => {

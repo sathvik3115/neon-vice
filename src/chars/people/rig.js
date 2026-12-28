@@ -60,6 +60,7 @@ const FIST_OWN = [0, 0, 0]
 const TWIST_MID = -65 * Math.PI / 180 // half way between a palm turned up and one turned out
 const sq = (x) => x * x, wrapA = (a) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a)
 const _un = new Float32Array(4)
+const HELD = 0.11 // m a standing foot may be away from where the recording has it
 const STEP = NAMES.map((n, i) => (/^(Hips|Spine|Left(Up)?Leg|Right(Up)?Leg|(Left|Right)(Foot|ToeBase))/.test(n) ? i : -1)).filter((i) => i >= 0)
 const TILT = 0.36 // a grip leans back: the hand points a little higher than the barrel
 const hd = new Float32Array(3), _b0 = new Float32Array(3), _b1 = new Float32Array(3), _b2 = new Float32Array(3), _hx = new Float32Array(3), _hy = new Float32Array(3), _hz = new Float32Array(3)
@@ -151,7 +152,8 @@ export class Rig {
     if (wl) for (let k = 0; k < 3; k++) p[k] += (_hip[k] * m.hip - p[k]) * wl
     this._solve()
     if (wl) { // soles on the ground
-      const low = Math.min(this._low(0), this._low(1)), run = smooth(2.2, 3.2, this.v || 0), want = -(run > 0 ? low * (1 - run) + Math.min(0, low) * run : low) * wl
+      // the foot that stands carries the height, not the one that swings past it
+      const l0 = this._low(0), l1 = this._low(1), a0 = this.held[0].on, a1 = this.held[1].on, low = a0 && !a1 ? Math.max(l0 - 0.03, Math.min(l0, l1 + 0.05)) : a1 && !a0 ? Math.max(l1 - 0.03, Math.min(l1, l0 + 0.05)) : a0 && a1 ? Math.min(Math.max(l0, l1), Math.min(l0, l1) + 0.06) : Math.min(l0, l1), run = smooth(2.2, 3.2, this.v || 0), want = -(run > 0 ? low * (1 - run) + Math.min(0, low) * run : low) * wl
       this.off += (want - this.off) * (jump ? 1 : 1 - Math.exp(-30 * dt))
       lift = this.off + h.land.x * f * wl
     } else this.off = 0
@@ -160,6 +162,7 @@ export class Rig {
       for (let i = 1; i < p.length; i += 3) p[i] += lift
       if (feet) LEG.forEach((a, s) => this._reach(a[5], a[6], a[7], feet[s][0], feet[s][1] + this.off, feet[s][2], 1))
     }
+    this._hold(h, wl, jump ? 0 : dt)
     // a foot points and turns no further than an ankle lets it
     LEG.forEach(([, , , , , , k, ft, to]) => { mulInv(_t, 0, q, k * 4, q, ft * 4); place(_b0, 0, _t, 0, 0, 0, 1, ZERO, 0); const an = Math.atan2(_b0[1], _b0[2]), si = Math.asin(clamp(_b0[0], -1, 1)), a2 = clamp(an, -1.05, 0.7), s2 = clamp(si, -0.5, 0.5); if (a2 === an && s2 === si) return
       const c = Math.cos(s2); place(_b1, 0, q, k * 4, Math.sin(s2), Math.sin(a2) * c, Math.cos(a2) * c, ZERO, 0); place(_b2, 0, q, k * 4, _b0[0], _b0[1], _b0[2], ZERO, 0); this._swing(ft, _b2[0], _b2[1], _b2[2], _b1[0], _b1[1], _b1[2]); mul(q, to * 4, q, ft * 4, l, to * 4); place(p, to * 3, q, ft * 4, m.rest[to * 3], m.rest[to * 3 + 1], m.rest[to * 3 + 2], p, ft * 3) })
@@ -278,6 +281,24 @@ export class Rig {
       const c = Math.cos(hy), s = Math.sin(hy), hx = _hip[0], hz = _hip[2]; _hip[0] = hx * c + hz * s; _hip[2] = hz * c - hx * s
       for (const j of [J.Spine, J.Spine1, J.Spine2]) { const r = -hy * 0.25 / 2; _e[1] = Math.sin(r); _e[3] = Math.cos(r); mul(_t, 0, _e, 0, _clip, j * 4); for (let k = 0; k < 4; k++) _clip[j * 4 + k] = _t[k] }
     }
+  }
+
+  // A foot stands when it is low and goes back under the body about as fast as the body goes on: a swinging foot passes low as well.
+  // a foot that stands stays where it came down while the body goes on over it; once lifted it finds back into the recording
+  _hold(h, wl, dt) {
+    const { p } = this, st = h.state, g = this.f, dx = (st.strafe || 0) * g * dt, dz = (st.speed || 0) * g * dt, way = Math.hypot(dx, dz)
+    LEG.forEach((a, i) => {
+      const o = this.held[i], t = a[8] * 3, f = a[7] * 3, off = dt > 0 ? Math.hypot(p[t] - o.px + dx, p[t + 2] - o.pz + dz) : 9, on = way > 0.004 * dt * 60 && wl > 0.5 && h.b.air < 0.2 && this._low(i) < (o.on ? 0.05 : 0.03) && off < way * (o.on ? 0.7 : 0.5)
+      o.px = p[t]; o.pz = p[t + 2]
+      if (on) {
+        if (!o.on) { o.on = true; o.x = p[t] + o.dx; o.z = p[t + 2] + o.dz } else { o.x -= dx; o.z -= dz }
+        o.dx = o.x - p[t]; o.dz = o.z - p[t + 2]; const d = Math.hypot(o.dx, o.dz)
+        if (d > HELD) { o.dx *= HELD / d; o.dz *= HELD / d; o.x = p[t] + o.dx; o.z = p[t + 2] + o.dz }
+      } else { o.on = false; const k = dt && wl > 0.5 ? Math.exp(-(wl > 0.95 ? 13 : 45) * dt) : 0; o.dx *= k; o.dz *= k }
+      // the one that swings clears the ground
+      const up = way > 0.004 * dt * 60 && wl > 0.5 && h.b.air < 0.2 ? clamp((on ? 0 : 0.016) - this._low(i), 0, 0.07) : 0; o.up += (up - o.up) * (dt ? 1 - Math.exp(-(up > o.up ? 40 : 22) * dt) : 1)
+      if (wl > 0.5 && Math.abs(o.dx) + Math.abs(o.dz) + o.up > 0.001) this._reach(a[5], a[6], a[7], p[f] + o.dx, p[f + 1] + o.up, p[f + 2] + o.dz, wl)
+    })
   }
 
   // places and turns from the turns against each other
@@ -426,7 +447,7 @@ export class Rig {
     this.back += (back - this.back) * (dt > 1 ? 1 : 1 - Math.exp(-12 * dt)); const k = this.far - this.back
     return [o[0] * this.far, o[1] * this.far, o[2] * this.far, o[0] * k, o[1] * k, o[2] * k]
   }
-  push = [0, 0, 1]; far = 0; back = 0; tilt = 0; side = 0; aside = 0; sidePhase = 0; lowPhase = 0
+  push = [0, 0, 1]; far = 0; back = 0; tilt = 0; side = 0; aside = 0; sidePhase = 0; lowPhase = 0; held = [0, 1].map(() => ({ on: false, x: 0, z: 0, dx: 0, dz: 0, px: 0, pz: 0, up: 0 }))
   give = [0, 0]; elbow = [new Float32Array(4), new Float32Array(4)]
   dq = new Float32Array(4)
   miss = new Float32Array(2) // how far each hand fell short of what it reaches for, for tools/people/check.mjs

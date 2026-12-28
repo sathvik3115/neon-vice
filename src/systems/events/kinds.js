@@ -90,7 +90,7 @@ class Crash extends Scene {
     const gap = a.halfLen + b.halfLen + 0.12, s = Math.sin(k.yaw), c = Math.cos(k.yaw)
     b.place(k.x - s * gap, k.y, k.z - c * gap, k.yaw + 0.05)
     const hit = { x: k.x - s * a.halfLen, y: k.y + 0.6, z: k.z - c * a.halfLen }
-    a.dmg.impact(hit, 9); b.dmg.impact({ x: hit.x + s * 0.3, y: hit.y, z: hit.z + c * 0.3 }, 11)
+    a.dmg.impact(hit, 15); b.dmg.impact({ x: hit.x + s * 0.3, y: hit.y, z: hit.z + c * 0.3 }, 19)
     a.signal = b.signal = 3
     const side = this._side(k, 2.3)
     this.men = [this.person(pick(['office', 'local']), side.x + s * 0.7 - s * gap / 2, side.z + c * 0.7 - c * gap / 2, k.yaw), this.person(pick(['labourer', 'shopper']), side.x - s * 0.7 - s * gap / 2, side.z - c * 0.7 - c * gap / 2, k.yaw)]

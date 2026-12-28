@@ -2,7 +2,7 @@
 import { serviceOf } from '../../audio/engine.js'
 
 const R = Math.random, clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
-const SMOKE = 400, HOT = 260, LOOPS = ['tyreFlap', 'engineKnock', 'scrape']
+const SMOKE = 250, HOT = 150, LOOPS = ['tyreFlap', 'engineKnock', 'scrape']
 const hash = (id) => { let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) }
 
 export class Cars {

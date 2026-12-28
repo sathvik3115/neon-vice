@@ -9,6 +9,7 @@ import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { MeshoptSimplifier } from 'meshoptimizer'
 import { pack } from './nvp.mjs'
+import { steady } from './motion.mjs'
 
 await MeshoptSimplifier.ready
 
@@ -98,8 +99,9 @@ if (what.includes('clips')) {
       const c = all[k], hip = new Float32Array(ab, c.at, c.n * 3), q = new Int16Array(ab.slice(c.at + c.n * 12, c.at + c.n * 12 + c.bones.length * c.n * 8)), rows = new Int16Array(q.length)
       // frame by frame, the same sign all through so that steps stay small
       for (let b = 0; b < c.bones.length; b++) for (let i = 0; i < c.n; i++) { let s = 1; if (i) { let d = 0; for (let e = 0; e < 4; e++) d += rows[((i - 1) * c.bones.length + b) * 4 + e] * q[(b * c.n + i) * 4 + e]; if (d < 0) s = -1 } for (let e = 0; e < 4; e++) rows[(i * c.bones.length + b) * 4 + e] = s * q[(b * c.n + i) * 4 + e] }
-      meta.clips[k] = { n: c.n, fps: c.fps, speed: +c.speed.toFixed(3), loop: !!c.loop, bones: c.bones, still: Object.fromEntries(Object.entries(c.still).map(([b, v]) => [b, v.map((x) => +x.toFixed(4))])) }
-      A['p_' + k] = [hip, 3, 'f16']; A['q_' + k] = [rows.map((v) => v >> 3), c.bones.length * 4, 'i16'] // 12 bits are plenty
+      const m = steady(k, c, hip, rows); if (m.note) console.log(k + ': ' + m.note)
+      meta.clips[k] = { n: c.n, fps: c.fps, speed: +(m.speed || c.speed).toFixed(3), loop: !!c.loop, bones: m.bones, still: Object.fromEntries(Object.entries(m.still || c.still).map(([b, v]) => [b, v.map((x) => +x.toFixed(4))])) }
+      A['p_' + k] = [m.hip, 3, 'f16']; A['q_' + k] = [m.rows.map((v) => v >> 3), m.bones.length * 4, 'i16'] // 12 bits are plenty
     }
     put(name, pack(meta, A))
   }
