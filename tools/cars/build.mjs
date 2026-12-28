@@ -60,7 +60,7 @@ async function save(cfg, tris, parts, nodes, def, stats, livery) {
   tris = assignLamps(tris, cfg.lamps)
   glassZones(tris)
   const lods = lodMeshes(cfg, tris, nodes, def)
-  const list = [...bodyMeshes(tris.filter(t => t.group !== 'decal'), cfg.budget, cfg.prune), ...decalMeshes(tris), ...lods.list], color = tris.some(t => t.color)
+  const list = [...bodyMeshes(tris.filter(t => t.group !== 'decal'), cfg.budget, cfg.prune, !!(cfg.auto || cfg.neat)), ...decalMeshes(tris), ...lods.list], color = tris.some(t => t.color)
   for (let i = list.length; i--;) if (!list[i].mesh.idx.length) list.splice(i, 1)
   // measured on what is really drawn: thinning can take a tail pipe or an aerial away
   if ((cfg.class === 'classic' || cfg.auto)) { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const { group, mesh } of list) if (!group.startsWith('lod')) for (let i = 0; i < mesh.pos.length; i++) { lo[i % 3] = Math.min(lo[i % 3], mesh.pos[i]); hi[i % 3] = Math.max(hi[i % 3], mesh.pos[i]) } Object.assign(def, { length: r3(hi[2] - lo[2]), width: r3(hi[0] - lo[0]), height: r3(hi[1]) }) }
@@ -71,6 +71,7 @@ async function save(cfg, tris, parts, nodes, def, stats, livery) {
   for (const nd of nodes) for (const it of nd.items) n += T(it.mesh)
   if (Object.keys(parts).length) def.parts = Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, { pivot: R3(p.pivot), axis: p.axis, angle: r3(p.angle), ...(p.scale ? { scale: p.scale } : {}), ...(p.pair ? { pair: p.pair } : {}) }]))
   const xs = tris.filter(t => t.group === 'paint' || t.role === 'body').flatMap(t => t.v.map(v => Math.abs(v.p[0]))).sort((a, b) => a - b)
+  if (cfg.width) def.width = cfg.width // the tyres stand out
   def.bodyWidth ??= cfg.kind === 'bike' ? def.width : r3(Math.min(def.width, 2 * (cfg.make && cfg.kind !== 'heli' ? Math.max(...tris.filter(t => t.role === 'body').map(t => Math.abs(G.centroid(t)[0]))) : xs[Math.floor(xs.length * 0.97)])))
   fs.writeFileSync(DEFS + cfg.id + '.json', JSON.stringify({ def, stats: { id: cfg.id, kB: Math.round(bytes / 1024), tris: n, ...by, ...stats } }))
 }

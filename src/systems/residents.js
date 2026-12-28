@@ -4,6 +4,7 @@
 import { Vector3 } from 'three'
 import { G, districtAt } from './peds/grid.js'
 import { floorAt } from './peds/move.js'
+import { DAILY, SHOP } from './routines/places.js'
 import { ARCHETYPES, dress } from './peds/archetypes.js'
 import { haunts, looks, planned, roll } from './residents/roll.js'
 
@@ -191,7 +192,7 @@ export default class Residents {
     if (room.people !== P || !g.interiors.rooms.has(room.place.id) || P.list.length > 18 || (q.name && (q.actor || q.dead))) return
     const id = `in:${room.place.id}:${900 + i}`
     if (g.npcs.byId.has(id)) return
-    const T = room.place.type, d = { role: 'patron', at: [0, 0, 1.4], yaw: 0, does: T === 'supermarket' || T === 'clothes' ? 'browse' : 'wander' }
+    const T = room.place.type, d = { role: 'patron', at: [0, 0, 1.4], yaw: 0, does: SHOP.includes(T) || DAILY.includes(T) ? 'browse' : 'wander' }
     const s = { d, i, stay: 0, mode: d.does, t: 0, wait: R() * 3, path: null, at: 0, seat: null, speed: 1.05 + R() * 0.3, said: -99, phase: R() * 6, y: 0, home: null, out: false, yaw: 0 }
     const spot = P._spot(s)
     if (!spot) return

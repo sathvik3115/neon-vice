@@ -27,7 +27,10 @@ export default (v = 0) => {
     c.picture(5.6, 2.85, 3.8, -Math.PI / 2, 2.4, 0.9, 'memphis', { frame: 0xffffff })
   } else {
     for (const [i, [x, z]] of [[-3.4, 2.9], [-3.4, 5.6], [3.2, 2.7], [3.2, 5.1]].entries()) c.item(['shp_clothes_a', 'shp_clothes_b', 'shp_clothes_c'][i % 3], x, z, Math.PI / 2, { s: 1.05 })
-    c.item('shp_busts', 0, 4.1, 0, { s: 0.86 }); c.down(0, 4.1, H, { power: 4, cone: 2 })
+    // three dressed mannequins on a low wooden stage
+    c.box(-1.05, 0, 3.7, 1.05, 0.16, 4.55, wood(0x5a3a22), { col: true })
+    for (const [n, x, z, yaw, tint] of [['u_cl_man_a', -0.62, 4.1, -0.35, 0xffffff], ['u_cl_man_dress', 0.04, 4.2, 0.15, 0xf0c060], ['u_cl_man_b', 0.66, 4.05, 0.4, 0xffffff]]) c.item(n, x, z, yaw, { y: 0.16, col: false, tint })
+    c.col(-0.9, 0.16, 3.9, 0.9, 1.8, 4.4); c.down(0, 4.1, H, { power: 4, cone: 2 })
     for (const [i, z] of [2.2, 3.6, 5.0].entries()) c.item('u_cl_wall', 5.3, z, -Math.PI / 2, { tint: cols[i] })
     c.item('u_cl_trousers', 5.35, 6.3, -Math.PI / 2, { tint: 0x8aa0d0, y: 0.2 })
     c.item('shp_sign_clothing', 5.56, 3.6, -Math.PI / 2, { y: 2.45, col: false })

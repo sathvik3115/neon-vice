@@ -127,12 +127,13 @@ const LAND = [
     wheels: [{ k: 'r', z: -0.5, r: 0.39, x: [0.6, 0.94], rim: 0.6 }], tracks: [['f', 1.6]], track: [0.05, 0.3, 0.004],
     add: () => [...both(box([0.85, 0.85, -1.74], [0.14, 0.09, 0.04], L(CH.tl, 'taillamp'))), ...cyl([0, 0, 1.95], [0, 0.6, 1.95], 0.03, 0.03, 6, detail('iron'))],
     def: { bodyWidth: 2.0, seats: seat(0, 1.4, 0), doorSide: [1.5, 0], engine: [0, 0.8, 1.2], bed: [[-0.9, 1.05, -1.6], [0.9, 1.5, 1.8]] } } },
-  { id: 'tuktuk', name: 'Ricksha Piccolo', ...D, kind: 'car', class: 'compact', mix: 0.3, budget: { paint: 6000, trim: 11000, glass: 200, lights: 500 }, lodTris: { lod1: { paint: 1700, trim: 2300, glass: 60 }, lod2: { paint: 300, trim: 330, glass: 30 } }, mass: 420, topSpeed: 17, accel: 3.4, grip: 0.66, price: 2600, colors: ['#f2b51c', '#23a06a', '#e8433f', '#2b7fc3'], src: {  at: [0, 0, -0.1], speck: 0.03,
+  { id: 'tuktuk', name: 'Ricksha Piccolo', ...D, kind: 'car', class: 'compact', mix: 0.3, budget: { paint: 6000, trim: 11000, glass: 200, lights: 500 }, lodTris: { lod1: { paint: 1700, trim: 2300, glass: 60 }, lod2: { paint: 300, trim: 330, glass: 30 } }, mass: 420, topSpeed: 17, accel: 3.4, grip: 0.66, price: 2600, colors: ['#f2b51c', '#23a06a', '#e8433f', '#2b7fc3'], src: { at: [0, 0, -0.1], speck: 0.03, cuts: [[p => p[1] - 0.87, c => c[2] < -0.5], [p => p[2] + 1.2, c => c[1] < 0.9], [p => p[2] + 0.55, c => c[1] < 0.9 && Math.abs(c[0]) > 0.5]],
     look(t, [x, y, z]) {
       if (t.obj === 3) return glassMat(0)
       const [r, g, b] = t.c, l = lum(t.c), n = G.norm(G.areaVec(t)), inn = n[0] * x < -0.05
       if (t.obj === 2 && z < 0.5) return near(t.c, ['leather', 'burgundy', 'brown', 'dark'])
-      if (t.obj === 0 && (y > 1.5 || y > 0.86 && z < -0.55)) return 'cream'
+      if (t.obj === 0 && (y > 1.5 || y > 0.87 && z < -0.55)) return 'cream'
+      if ((z < -1.2 || z < -0.55 && Math.abs(x) > 0.5) && y > 0.3 && y < 0.87) return 'dark'
       if (l > 140 && y > 1.45) return 'cream'
       if (orange(t) || t.obj === 2) return 0
       if (z > 0.55 && y > 0.3 && y < 0.95 && !inn || z < -0.45 && y > 0.3 && y < 0.8 && Math.abs(x) > 0.5 || y > 0.35 && z < -1.25 && y < 0.85) return 'dark'
@@ -140,7 +141,7 @@ const LAND = [
     },
     rim: (t, d) => (d > 0.5 ? 'silver' : 'grey'),
     wheels: [{ k: 'f', z: 1.04, r: 0.21, x: [-0.12, 0.12], one: 0.12, w: 0.06, rim: 0.62 }, { k: 'r', z: -1.04, r: 0.21, x: [0.5, 0.75], w: 0.06, rim: 0.62 }],
-    add: () => [...both(cyl([0.36, 0.76, 0.93], [0.36, 0.76, 0.97], 0.06, 0.06, 12, L(CH.hl, 'headlamp'))), ...both(box([0.52, 0.76, 0.9], [0.06, 0.06, 0.05], L(CH.ifl, 'amber'))), ...both(box([0.5, 0.6, -1.4], [0.1, 0.07, 0.03], L(CH.tl, 'taillamp'))), ...both(box([0.36, 0.6, -1.4], [0.08, 0.07, 0.03], L(CH.irl, 'amber'))), ...rbox([0, 1.855, -0.15], [0.42, 0.11, 0.1], 0.03, L(CH.sign, 'sign'))],
+    add: () => [...both(cyl([0.36, 0.76, 0.93], [0.36, 0.76, 0.97], 0.06, 0.06, 12, L(CH.hl, 'headlamp'))), ...both(box([0.52, 0.76, 0.9], [0.06, 0.06, 0.05], L(CH.ifl, 'amber'))), ...both(box([0.5, 0.6, -1.405], [0.1, 0.07, 0.06], L(CH.tl, 'taillamp'))), ...both(box([0.36, 0.6, -1.4], [0.08, 0.07, 0.03], L(CH.irl, 'amber'))), ...rbox([0, 1.855, -0.15], [0.42, 0.11, 0.1], 0.03, L(CH.sign, 'sign'))],
     def: { bodyWidth: 1.3, track: 1.2, seats: [[0, 0.74, 0.18], [0.3, 0.68, -0.68], [-0.3, 0.68, -0.68]], doorSide: [1.05, 0.2], engine: [0, 0.4, -1.1] } } },
   { id: 'flatbed', name: 'Longhaul Carrier', ...works, budget: { paint: 6000, trim: 13000, glass: 300, lights: 500 }, mass: 17500, topSpeed: 27, accel: 1.6, grip: 0.58, price: 96000, colors: ['#f1efe8', '#c4321f', '#2b59a3', '#1d5c4a'], src: { sides: [['LONGHAUL', 0.72, 4.6, 0.16, 'coal']], speck: 0.04,
     look(t, [x, y, z], w) { if (t.obj === 3) return glassMat(z > 6.8 ? 0 : undefined); if (w === 'trailer') return t.c[0] - t.c[2] > 70 ? (t.c[1] > 90 ? 'yellow' : 'red') : near(t.c, ['coal', 'dark', 'iron', 'grey']); if (t.obj === 33) return near(t.c, ['coal', 'cabin', 'iron', 'grey']); return lum(t.c) > 105 && z > 1.8 ? 0 : near(t.c, ['coal', 'dark', 'iron', 'grey']) },

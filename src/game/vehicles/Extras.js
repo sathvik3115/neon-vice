@@ -22,7 +22,7 @@ export class Extras {
       I.add({ pos: () => this.raft && g.player.pos, radius: 6, label: () => t('veh.board'), canUse: () => !!this.raft, onUse: () => { g.local.entry.start(this.raft) } }),
     ]
     addEventListener('keydown', this.onKey)
-    this.offs = [g.events.on('vehicleEnter', ({ vehicle: v }) => { this.low = false; const tip = v.kind === 'heli' ? 'veh.heli' : v.kind === 'plane' ? 'veh.plane' : v.def.arms ? 'veh.arms' : null; if (tip && !(this.told ||= new Set()).has(tip)) { this.told.add(tip); g.ui.hud.notify(t(tip)) } })]
+    this.offs = [g.events.on('vehicleEnter', ({ vehicle: v }) => { this.low = false; const tip = v.kind === 'heli' ? 'veh.heli' : v.kind === 'plane' ? 'veh.plane' : v.def.arms ? 'veh.arms' : null; if (tip && !(this.told ||= new Set()).has(tip)) { this.told.add(tip); g.ui.hud.notify(t(tip + (g.ui.touch?.active ? '.touch' : ''))) } /* ui: buttons that are on the screen */ })]
   }
 
   stop() { removeEventListener('keydown', this.onKey); for (const f of this.offs || []) f(); this.offs = null; for (const i of this.items) i.remove(); this.items = []; this.lid = this.raft = null }

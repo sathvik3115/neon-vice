@@ -38,7 +38,7 @@ export class Doors {
     const g = this.game, [x, y, z] = p.at
     let best = null, bd = 24
     for (const a of g.npcs.list) {
-      if (a.kind !== 'ped' || !a.alive || a.brain || a.group || a.scene || a.gang || a.vehicle || a.driver || a.sit || a.downT || a.fixed || !a.ped || a.ped.mode !== 'calm' || a.ai.fleeT > 0) continue
+      if (a.kind !== 'ped' || !a.alive || a.brain || a.group || a.scene || a.gang || a.vehicle || a.driver || a.sit || a.downT || a.fixed || !a.ped || a.ped.mode !== 'calm' || a.ai.fleeT > 0 || a.goal || a.ped.task?.id === 'errand' /* peds: on their way already */) continue
       const d = Math.hypot(a.pos.x - x, a.pos.z - z)
       if (d < bd && d > 2 && Math.abs(a.pos.y - y) < 1.6) { bd = d; best = a }
     }

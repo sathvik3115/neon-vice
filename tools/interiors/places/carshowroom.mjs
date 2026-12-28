@@ -15,7 +15,7 @@ export default () => {
     c.lathe(x, 0.02, z, [[2.47, 0], [2.47, 0.025]], glow(0xfff0d0, 2), { seg: 32, dens: 0.3 })
     c.anchor('showCar', x, z, yaw, 0.07)
     c.down(x - 1.1, z - 1.1, H, { power: 8, color: 0xfff6ea }); c.down(x + 1.1, z + 1.1, H, { power: 8, color: 0xfff6ea })
-    const px = x + (x > 0 ? -2.6 : 2.6); if (x) { c.bar([px, 0, z - 1.9], [px, 1.05, z - 1.9], 0.02, st); c.box(px - 0.25, 1.05, z - 1.92, px + 0.25, 1.35, z - 1.89, wh); c.lathe(px, 0, z - 1.9, [[0.2, 0], [0.2, 0.02], [0.02, 0.05]], st) }
+    const px = x + (x > 0 ? -2.6 : 2.6); if (x) { c.bar([px, 0, z - 1.9], [px, 1.05, z - 1.9], 0.02, st); c.box(px - 0.25, 1.05, z - 1.92, px + 0.25, 1.35, z - 1.89, wh); for (const [y, w, col] of [[1.27, 0.4, 0xb01e32], [1.27 - 0.08, 0.3, 0x2a2a30], [1.27 - 0.13, 0.34, 0x2a2a30], [1.27 - 0.18, 0.22, 0x2a2a30]]) c.box(px - w / 2, y, z - 1.925, px + w / 2, y + (y === 1.27 ? 0.06 : 0.02), z - 1.92, m('white', col)); c.lathe(px, 0, z - 1.9, [[0.2, 0], [0.2, 0.02], [0.02, 0.05]], st) }
   }
   // sales desks in the far corners
   for (const s of [-1, 1]) {

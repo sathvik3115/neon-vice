@@ -64,6 +64,7 @@ export class MapState {
 
   // ---- switches
   setKind(kind, on) { on ? this.hidden.delete(kind) : this.hidden.add(kind); this._switched() }
+  setKinds(list, on) { for (const k of list) on ? this.hidden.delete(k) : this.hidden.add(k); this._switched() }
   setLayer(id, on) { this.setKind('+' + id, on) }
   setGroup(id, on) { for (const k of FILTERS[id] || []) on ? this.hidden.delete(k) : this.hidden.add(k); this._switched() }
   _switched() { this.landV++; this._keep(); this.touch() }

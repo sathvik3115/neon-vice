@@ -3,6 +3,10 @@ import { t, getLang, hasKey } from '../i18n.js'
 import { fmtTime } from '../dom.js'
 import { FACTIONS } from '../../systems/gangs/factions.js'
 import { plan } from './way.js'
+import { PLACE } from './blips.js'
+
+// signs that say less than the place itself
+const ROOM = new Set(['food', 'cafe', 'bar', 'grocery', 'shop', 'clothes', 'jeweller', 'barber', 'pharmacy', 'fun', 'dealer', 'hotel', 'flat', 'civic', 'office', 'property'])
 
 const loc = () => (getLang() === 'nl' ? 'nl-NL' : 'en-GB')
 export const metres = (m) => (m < 995 ? (m < 100 ? Math.max(5, Math.round(m / 5) * 5) : Math.round(m / 10) * 10) + ' m' : (m / 1000).toLocaleString(loc(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km')
@@ -29,7 +33,7 @@ export class Info {
     if (this.from !== I.list) { this.from = I.list; this.byAt = new Map(I.list.map((p) => [Math.round(p.at[0]) + ',' + Math.round(p.at[2]), p])) }
     return this.byAt.get(Math.round(b.x) + ',' + Math.round(b.z)) || null
   }
-  owned(b) { const p = b.kind === 'property' || b.kind === 'safehouse' || b.kind === 'garage' || b.kind === 'food' || b.kind === 'shop' || b.kind === 'clothes' ? this.place(b) : null; return !!p && !!this.state.game.economy?.property?.own?.has(p.id) }
+  owned(b) { const p = PLACE.has(b.kind) ? this.place(b) : null; return !!p && !!this.state.game.economy?.property?.own?.has(p.id) }
 
   // by road from the player: { m, s }, kept for a few seconds; straight metres when there is no road
   leg(x, z) {
@@ -46,7 +50,12 @@ export class Info {
   }
   away(x, z) { const q = this.leg(x, z); return q.straight < 12 ? t('map.i.here') : q.s !== null ? t('map.i.away', { d: metres(q.m), t: minutes(q.s) }) : t('map.i.straight', { d: metres(q.straight) }) }
 
-  kindName(b) { return b.sort ? t('map.sort.' + b.sort) : t('map.kind.' + b.kind) }
+  // the kind of room when there is a name for it (a bookshop), else the kind of sign (a shop)
+  kindName(b) {
+    if (b.sort) return t('map.sort.' + b.sort)
+    const type = ROOM.has(b.kind) && this.place(b)?.type
+    return t(type && hasKey('in.type.' + type) ? 'in.type.' + type : 'map.kind.' + b.kind)
+  }
 
   // b: a sign on the map, or { sort, x, z, label } for a street, district, landmark or bare spot.
   // Returns { title, kind, where, lines: [{ icon, text, tone }] }
@@ -116,7 +125,7 @@ export class Info {
     const best = new Map()
     for (const l of A?.lines || []) { const o = best.get(l.name); if (!o || l.p.length > o.p.length) best.set(l.name, l) }
     for (const [n, l] of best) { const i = (l.p.length >> 2) * 2; if (A.names[n]) put({ sort: 'street', x: l.p[i], z: l.p[i + 1], zoom: 1.4, street: n }, A.names[n]) }
-    for (const b of blips) if (b.label && b.kind !== 'player') put(b, this.place(b)?.name || b.label, t('map.kind.' + b.kind))
+    for (const b of blips) if (b.label && b.kind !== 'player') put(b, this.place(b)?.name || b.label, this.kindName(b) + ' ' + t('map.kind.' + b.kind))
     return out.sort((a, b) => a.s - b.s).slice(0, 24)
   }
 }

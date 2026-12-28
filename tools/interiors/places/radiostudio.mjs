@@ -10,6 +10,7 @@ export default () => {
   c.suite(H, [[-4.6, 0, 4.6, 4.8, { floor: m('carpet', 0x8a4a3a), ceil: m('ceiltile'), wall: W, skirt: sk }], [-4.6, 5.0, 4.6, 10.6, { floor: m('carpet', 0x3a3a4a), ceil: m('ceiltile', 0x8a8a90), wall: foam, skirt: sk }]],
     [[0, -0.05, 1.5, { h: 2.4, frame: null }], [3.3, 4.9, 1.0, { frame: sk }], [-0.9, 4.9, 4.4, { h: 1.3, y: 1.05, frame: m('metal', 0x8a9098) }]])
   F.entrance(c, { w: 1.5, h: 2.4, frame: 0x8a9098 }); c.anchor('entry', 0, 1.3)
+  c.col(-3.1, 1.05, 4.86, 1.3, 2.35, 4.94)   // the pane of the studio window: the camera does not pass through it
   for (const x of [-2.8, 2.8]) c.window(x, 0, 0, 2.0, 1.4, 1.0, { frame: 0x3a2418, blinds: 0.45, power: 6 })
   // reception
   desk(c, -4.6, -2.4, 2.9, { front: m('panel', 0x5a3420) }); F.phone(c, -3.6, 1.05, 2.9, 0); F.computer(c, -4.0, 1.05, 2.95, 0)

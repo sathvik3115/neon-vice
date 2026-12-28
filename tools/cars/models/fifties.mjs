@@ -9,7 +9,7 @@ const TONE = { 0: 'iron', 1: 'chrome', 3: 'chrome', 4: 'chrome', 5: 'chrome', 6:
 const SEAT = new Set([18, 25, 33, 34, 68, 72, 79]), CABIN = new Set([32, 52, 62, 66, 24, 74, 78, 80])
 
 export function fifties(cfg) {
-  const S = cfg.src, raw = read(cfg.id).filter(t => !S.drop?.includes(t.obj))
+  const S = cfg.src, raw = read(cfg.id).filter(t => !S.drop?.includes(t.obj) && !S.cut?.(G.centroid(t), t.obj))
   for (const t of raw) t.v = t.v.map(v => G.vert(v.p, v.n))
   const byObj = new Map()
   for (const t of raw) byObj.has(t.obj) ? byObj.get(t.obj).push(t) : byObj.set(t.obj, [t])
@@ -56,7 +56,7 @@ export function fifties(cfg) {
   }
   const all = pieces.flatMap(p => { for (const t of p.tris) if (p.part) t.part = p.part; return p.tris })
   // gone for good: what cannot be seen even with everything open and through the windows
-  const both = t => t.obj === 84 || !!S.second?.[t.obj] // glass and wood are wound either way in the source, the rest is right
+  const both = t => t.obj === 84 || !!S.second?.[t.obj] || !!S.lens?.includes(t.obj) // glass and wood are wound either way in the source, the rest is right
   const loose = { loose: true, trust: both, eps: 0.002 }
   inside(all.filter(t => t.obj === 84), loose)
   const open = all.filter(t => !t.part && t.obj !== 84); inside(open, loose)

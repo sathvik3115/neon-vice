@@ -6,11 +6,13 @@ export const PART = { sign: [0, 0.75, 1, 1], board: [0, 0.25, 1, 0.75], strip: [
 export const st = m('metal', 0xd8dce0, { gloss: 0.8 })
 
 // a part of the kind's own picture on a wall facing yaw
+// parts with a pale ground: the lamps light them enough; with a full glow the lettering washes out
+const PALE = { food_florist: ['sign'], food_pharmacy: ['sign', 'board'], food_icecream: ['sign', 'board'], food_burger: ['board'], food_butcher: ['board'], food_cornershop: ['board'], food_furniture: ['board'], food_laundrette: ['board'], food_seafood: ['board'], food_toys: ['board'], food_bakery: ['strip'], food_books: ['strip'], food_jeweller: ['strip'] }
 export function board(c, tex, x, y, z, yaw, w, part = 'sign', { e = 0.55, frame = 0x2a2a2a } = {}) {
-  const h = w * (part === 'board' ? 0.5 : 0.25)
+  const h = w * (part === 'board' ? 0.5 : 0.25), pale = PALE[tex]?.includes(part)
   c.at(x, z, yaw, () => {
     if (frame !== null) { const f = m('wood', frame); c.box(-w / 2 - 0.05, y - h / 2 - 0.05, 0, w / 2 + 0.05, y + h / 2 + 0.05, 0.035, { side: f, top: f, bot: f, z: null }, { dens: 0.3 }) }
-    c.quad([-w / 2, y - h / 2, 0.042], [w, 0, 0], [0, h, 0], c.pm(tex, 0xffffff, { fit: PART[part], e, gloss: 0 }), { dens: 0.3 })
+    c.quad([-w / 2, y - h / 2, 0.042], [w, 0, 0], [0, h, 0], c.pm(tex, pale ? 0x8e8e8e : 0xffffff, { fit: PART[part], e: e * (pale ? 0.25 : 1), gloss: 0 }), { dens: 0.3 })
   })
 }
 

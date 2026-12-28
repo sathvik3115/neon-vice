@@ -133,7 +133,7 @@ export class Link {
     }
     const id = l.inv.current
     const away = !!l.gun?.away
-    const kind = away ? 'melee' : KIND[id] || 'gun'
+    const kind = away ? 'melee' : kindOf(id)
     s.hand = busy ? 'full' : kind
     s.reload = !busy && kind === 'gun' && !!l.inv.canReload?.()
     s.holster = !busy && id !== 'fist' && (away ? 'draw' : kind === 'gun' && (l.gun?.quietT ?? 0) > 4 && !a.aiming ? 'away' : null)

@@ -149,17 +149,24 @@ export class Cell {
       it.groups.forEach((g, k) => {
         const spec = mats[k] ?? it.mats[k], shade = hex(spec.tint ?? 0xffffff).map((v, i) => v * hex(tint)[i])
         let mat, U = g.U
-        if (spec.tex) {
-          let i = this.tex.indexOf(spec.tex); if (i < 0) i = this.tex.push(spec.tex) - 1
-          const t = PACK.textures[spec.tex]
-          mat = { layer: 128 + i, tint: shade, gloss: spec.gloss ?? gloss, cut: t.cut, avg: t.avg.map((v, c) => v * shade[c] ** 2.2), e: spec.e || 0, eg: 'main', uvk: 4096 }
-        } else {
-          mat = { ...m(spec.kit, shade, { gloss: spec.gloss ?? gloss }), e: spec.e || 0, uvk: 512 }
-          U = new Float32Array(g.U.length) // laid on from the side each corner faces
+        // laid on from the side each corner faces, one repeat every `size` metres
+        const boxed = (size) => {
+          const U = new Float32Array(g.U.length)
           for (let v = 0; v < g.P.length / 3; v++) {
             const nx = Math.abs(g.N[v * 3]), ny = Math.abs(g.N[v * 3 + 1]), nz = Math.abs(g.N[v * 3 + 2]), px = g.P[v * 3] * s, py = g.P[v * 3 + 1] * s, pz = g.P[v * 3 + 2] * s
-            U[v * 2] = (nx > ny && nx > nz ? pz : px) / mat.size; U[v * 2 + 1] = (ny > nx && ny > nz ? pz : py) / mat.size
+            U[v * 2] = (nx > ny && nx > nz ? pz : px) / size; U[v * 2 + 1] = (ny > nx && ny > nz ? pz : py) / size
           }
+          return U
+        }
+        const picture = spec.tex || spec.pic // pic: one of our own pictures, laid on by `box` metres
+        if (picture) {
+          let i = this.tex.indexOf(picture); if (i < 0) i = this.tex.push(picture) - 1
+          const t = PACK.textures[picture]
+          mat = { layer: 128 + i, tint: shade, gloss: spec.gloss ?? gloss, cut: t.cut, avg: t.avg.map((v, c) => v * shade[c] ** 2.2), e: spec.e || 0, eg: 'main', uvk: 4096 }
+          if (spec.box) U = boxed(spec.box)
+        } else {
+          mat = { ...m(spec.kit, shade, { gloss: spec.gloss ?? gloss }), e: spec.e || 0, uvk: 512 }
+          U = boxed(mat.size)
         }
         const n = g.P.length / 3, P = new Float32Array(n * 3), N = new Float32Array(n * 3)
         for (let v = 0; v < n; v++) {
@@ -302,7 +309,11 @@ export class Cell {
       this.light(0, y0 + h * (1 - blinds) / 2, 0.14, { size: [w * 0.9, h * (1 - blinds * 0.7) * 0.9], color: 0xffffff, power: power * w * h * (1 - blinds * 0.6) / 3, group: 'day', dir: [0, -0.25, 0.97], range: 18 })
     })
   }
-  curtain(x, y, z, w, h, c, along = 0) { this.at(x, z, along, () => this.patch(Math.max(8, Math.round(w * 14)), 1, (s, t) => [(s - 0.5) * w, y + t * h, Math.sin(s * w * 26) * 0.045], w * 1.4, h, m('fabric', c), { two: true, dens: 0.7 })) }
+  // gathered cloth: real waves, and folds painted into the picture so that they read under any light
+  curtain(x, y, z, w, h, c, along = 0) {
+    const k = 2 * Math.PI * 4   // four folds a metre, as in cloth_fold
+    this.at(x, z, along, () => this.patch(Math.max(8, Math.round(w * 32)), 2, (s, t) => [(s - 0.5) * w, y + t * h, Math.sin(s * w * k) * 0.06 * (1.15 - 0.3 * t)], w, h, this.pm('cloth_fold', c, { size: 1, sizeV: h }), { two: true, dens: 1.3 }))
+  }
 
   // ---- moving parts, uses and people ----
   // def: { kind, label, pivot: [x, y, z], turn: angle about y | tip: angle about local x | slide: [x, y, z], at, auto }

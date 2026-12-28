@@ -17,8 +17,10 @@ MATS = {
          34: {'kit': 'white', 'tint': 0xd8d0c0}, 17: {'kit': 'metal', 'tint': 0xd8dce0}, 18: {'kit': 'wood', 'tint': 0x9a6a40}, 25: {'kit': 'metal', 'tint': 0x5a5a60},
          27: {'kit': 'fabric', 'tint': 0xc85a50}, 28: {'kit': 'fabric', 'tint': 0xc85a50}},
 }
-_f = {'kit': 'fabric', 'tint': 0xf0f0f0}; _m = {'kit': 'metal', 'tint': 0xb8bcc4}; _w = {'kit': 'wood', 'tint': 0xb08050}; _sk = {'kit': 'white', 'tint': 0xd8c8b4, 'gloss': 0.45}
-_rail = {0: _f, 1: _f, 2: _m, 3: _f, 4: _m, 5: _w}
+_f = {'pic': 'cloth_dress', 'box': 0.6, 'tint': 0xf0eee8}; _m = {'kit': 'metal', 'tint': 0xb8bcc4}; _w = {'kit': 'wood', 'tint': 0xb08050}; _sk = {'kit': 'white', 'tint': 0xd8c8b4, 'gloss': 0.45}
+_r = {'pic': 'cloth_rack', 'box': 1.0}
+_rail = {0: _r, 1: _r, 2: _m, 3: _r, 4: _m, 5: _w}
+def _dress(c): return {'pic': 'cloth_dress', 'box': 0.7, 'tint': c}
 ITEMS = {
     'u_bar_back': (B, 2, {'tris': 1200, 'scale': 0.0072}),
     'u_bar_table': (B, 25, {'tris': 500}), 'u_bar_chair': (B, 35, {'rot': 135, 'tris': 420}), 'u_bar_stool': (B, 47, {'tris': 300}),
@@ -33,10 +35,10 @@ ITEMS = {
     'u_cf_booth': (CF, 17, {'tris': 900}), 'u_cf_stool': (CF, 56, {'tris': 400}), 'u_cf_fan': (CF, 46, {'tris': 600, 'col': False}),
     'u_cf_curtain': (CF, 24, {'tris': 800, 'col': False}),
     'u_cl_rail': (CL, 0, {'rot': 90, 'tris': 2400, 'mats': _rail}), 'u_cl_wall': (CL, 1, {'rot': -90, 'tris': 1500, 'mats': _rail}), 'u_cl_tier': (CL, 3, {'rot': -90, 'tris': 1500, 'mats': _rail}),
-    'u_cl_dresses': (CL, 9, {'rot': 90, 'tris': 1500, 'mats': {0: _f, 4: _f, 5: _w}}), 'u_cl_trousers': (CL, 12, {'tris': 1200, 'mats': {0: _f, 2: _w, 4: _m}}),
-    'u_cl_shirts': (CL, 14, {'rot': -90, 'tris': 900, 'mats': {1: _f, 4: _m}}),
+    'u_cl_dresses': (CL, 9, {'rot': 90, 'tris': 1500, 'mats': {0: _r, 4: _r, 5: _w}}), 'u_cl_trousers': (CL, 12, {'tris': 1200, 'mats': {0: _dress(0x4a5a80), 2: _w, 4: _m}}),
+    'u_cl_shirts': (CL, 14, {'rot': -90, 'tris': 900, 'mats': {1: _r, 4: _m}}),
     'u_cl_man_a': (CL, 6, {'rot': 90, 'tris': 900, 'mats': {2: _sk}}), 'u_cl_man_b': (CL, 8, {'rot': 90, 'tris': 700, 'mats': {2: _sk}}), 'u_cl_man_c': (CL, 10, {'tris': 700, 'mats': {2: _sk}}),
-    'u_cl_man_dress': (CL, 7, {'tris': 900, 'mats': {2: _sk, 5: _f}}), 'u_cl_torso': (CL, 24, {'tris': 700, 'mats': {4: _sk, 5: _f}, 'col': False}),
+    'u_cl_man_dress': (CL, 7, {'tris': 900, 'mats': {2: _sk, 5: _dress(0xd8486a)}}), 'u_cl_torso': (CL, 24, {'tris': 700, 'mats': {4: _sk, 5: _dress(0x3a9a98)}, 'col': False}),
     'u_cl_folded': (CL, 54, {'tris': 120, 'mats': {5: _f}, 'col': False}), 'u_cl_heel': (CL, 69, {'tris': 150, 'mats': {5: _f}, 'col': False}),
     'u_cl_shoe': (CL, 83, {'tris': 150, 'mats': {3: {'kit': 'vinyl', 'tint': 0xf0f0f0}}, 'col': False}),
 }
@@ -60,8 +62,8 @@ ITEMS.update({
 
 # lighter copies for the malls
 ITEMS.update({
-    'u_l_tier': (CL, 3, {'rot': -90, 'tris': 500, 'mats': _rail}), 'u_l_shirts': (CL, 14, {'rot': -90, 'tris': 350, 'mats': {1: _f, 4: _m}}),
-    'u_l_man_a': (CL, 6, {'rot': 90, 'tris': 400, 'mats': {2: _sk}}), 'u_l_man_dress': (CL, 7, {'tris': 450, 'mats': {2: _sk, 5: _f}}),
+    'u_l_tier': (CL, 3, {'rot': -90, 'tris': 500, 'mats': _rail}), 'u_l_shirts': (CL, 14, {'rot': -90, 'tris': 350, 'mats': {1: _r, 4: _m}}),
+    'u_l_man_a': (CL, 6, {'rot': 90, 'tris': 400, 'mats': {2: _sk}}), 'u_l_man_dress': (CL, 7, {'tris': 450, 'mats': {2: _sk, 5: _dress(0x6a7ac8)}}),
     'u_l_heel': (CL, 69, {'tris': 60, 'mats': {5: _f}, 'col': False}), 'u_l_shoe': (CL, 83, {'tris': 60, 'mats': {3: {'kit': 'vinyl', 'tint': 0xf0f0f0}}, 'col': False}),
     'u_l_claw': (S, 106, {'tris': 700}), 'u_l_claw_b': (S, 107, {'tris': 700}),
 })

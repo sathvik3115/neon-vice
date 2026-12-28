@@ -7,7 +7,7 @@ const lantern = (c, x, z, H) => { c.bar([x, H - 0.45, z], [x, H, z], 0.005, m('m
 function tank(c, x, z, yaw) {
   c.at(x, z, yaw, () => {
     const fr = m('metal', 0x26262a), w = 2.2
-    c.box(-w / 2, 0, -0.3, w / 2, 0.75, 0.2, wood(0x3a2418), { col: true })
+    c.box(-w / 2, 0, -0.3, w / 2, 0.75, 0.2, wood(0x3a2418), { col: true }); c.col(-w / 2, 0.75, -0.18, w / 2, 1.82, 0.18)
     c.quad([-w / 2, 0.8, -0.14], [w, 0, 0], [0, 0.9, 0], m('white', 0x1a6ab0, { e: 0.55 }), { dens: 0.4 })
     for (const [a, b] of [[-w / 2, -w / 2 + 0.05], [w / 2 - 0.05, w / 2]]) c.box(a, 0.75, -0.18, b, 1.75, 0.18, fr)
     c.box(-w / 2, 1.7, -0.18, w / 2, 1.82, 0.18, fr, { bot: true }); c.box(-w / 2, 0.75, -0.18, w / 2, 0.82, 0.18, fr)

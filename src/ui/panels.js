@@ -1,3 +1,4 @@
+import { PAD_HELP } from './help.js'
 import { h, clear } from './dom.js'
 import { LANGS } from './i18n.js'
 import { icon } from './icons.js'
@@ -126,6 +127,8 @@ export const KEYBOARD_HELP = [
     ['controls.hotwire', ['~hold', 'E']],
     ['controls.lids', ['E']],
     ['controls.cannon', ['~hold', '@lmb']],
+    ['controls.arms', ['~hold', '@space']],
+    ['controls.flip', ['~hold', 'E']],
   ]],
   ['controls.heli', [
     ['controls.climb', ['@space']],
@@ -133,6 +136,12 @@ export const KEYBOARD_HELP = [
     ['controls.tilt', ['W', 'S']],
     ['controls.turn', ['A', 'D']],
     ['controls.hover', ['~release']],
+  ]],
+  ['controls.plane', [
+    ['controls.planeGas', ['W', 'S']],
+    ['controls.noseUp', ['@space']],
+    ['controls.noseDown', ['C', '@ctrl']],
+    ['controls.bank', ['A', 'D']],
   ]],
   ['controls.boat', [
     ['controls.throttle', ['W', 'S']],
@@ -183,8 +192,10 @@ const TOUCH_HELP = [
     ['controls.enterExit', 'door', 'tap'], ['controls.steer', null, 'steer'], ['controls.pedals', 'gas', 'pedals'], ['controls.handbrake', 'handbrake', 'hold'],
     ['controls.horn', 'horn', 'tap'], ['controls.radio', 'radio', 'dial'], ['controls.lookBack', 'lookback', 'hold'], ['controls.blinkers', 'left', 'blink'],
     ['controls.siren', 'siren', 'tap'], ['controls.hotwire', 'hand', 'hold'],
+    ['controls.arms', 'handbrake', 'hold'], ['controls.flip', 'hand', 'hold'],
   ]],
   ['controls.heli', [['controls.climb', 'up', 'hold'], ['controls.descend', 'down', 'hold'], ['controls.tilt', 'gas', 'pedals']]],
+  ['controls.plane', [['controls.planeGas', 'gas', 'pedals'], ['controls.noseUp', 'up', 'hold'], ['controls.noseDown', 'down', 'hold'], ['controls.bank', null, 'steer']]],
   ['controls.phoneMap', [['controls.phone', 'brick', 'tap'], ['controls.bag', 'bag', 'tap'], ['controls.map', 'map', 'map'], ['controls.waypoint', 'pin', 'waypoint']]],
   ['controls.jobs', [['controls.job', 'job', 'tap']]],
   ['controls.general', [['controls.chat', 'chat', 'tap'], ['voice.micKey', 'mic', 'tap'], ['voice.hearKey', 'ear', 'tap'], ['voice.muteKey', 'earOff', 'scoreMute'], /* voice: */ ['controls.pause', 'pause', 'tap']]],
@@ -193,20 +204,21 @@ const TOUCH_HELP = [
 const cap = (k) => (k[0] === '@' ? h('kbd', { t: 'controls.key.' + k.slice(1) }) : k[0] === '~' ? h('em', { t: 'controls.word.' + k.slice(1) }) : h('kbd', null, k))
 
 export function controlsPanel(ui) {
-  const kb = h('div.ctlcols', null, KEYBOARD_HELP.map(([title, rows]) =>
+  const list = (rows) => h('div.ctlcols', null, rows.map(([title, rows]) =>
     h('section.ctlgrp', null, h('h3', { t: title }), rows.map(([label, keys]) =>
       h('div.ctlrow', null, h('span', { t: label }), h('span.keys', null, keys.map(cap)))))))
+  const kb = list(KEYBOARD_HELP), pd = h('div', null, h('p.ctlnote', { t: 'controls.pad.note' }), list(PAD_HELP))
   const tc = h('div.ctlcols', null, TOUCH_HELP.map(([title, rows]) =>
     h('section.ctlgrp', null, h('h3', { t: title }), rows.map(([label, ic, how]) =>
       h('div.ctltouch', null, h('i', null, ic && icon(ic)), h('div', null, h('b', { t: label }), h('span', { t: 'controls.touch.' + how })))))))
-  const body = h('div.ctlbody')
-  const tabs = segmented([{ id: 'kb', key: 'controls.keyboard' }, { id: 'touch', key: 'controls.touch' }],
-    ui.touch.active ? 'touch' : 'kb', (id) => show(id), 'controls.title')
-  const show = (id) => { clear(body); body.append(id === 'kb' ? kb : tc) }
-  show(ui.touch.active ? 'touch' : 'kb')
+  const body = h('div.ctlbody'), first = ui.touch.active ? 'touch' : ui.link?.game?.input?.pad?.used ? 'pad' : 'kb'
+  const tabs = segmented([{ id: 'kb', key: 'controls.keyboard' }, { id: 'pad', key: 'controls.pad' }, { id: 'touch', key: 'controls.touch' }],
+    first, (id) => show(id), 'controls.title')
+  const show = (id) => { clear(body); body.append({ kb, pad: pd, touch: tc }[id]) }
+  show(first)
   const el = h('div.controls', null, tabs, body)
-  // Both variants stay translated even while one is detached.
-  return { el, parts: [kb, tc] }
+  // All of them stay translated even while detached.
+  return { el, parts: [kb, pd, tc] }
 }
 
 // s comes from Link.stats().

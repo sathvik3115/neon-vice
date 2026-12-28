@@ -91,8 +91,15 @@ function engine(c, s, extra) {
     ...T([0.37, 0.05, -0.18], [0.16, 0.42, 0.3], 'plastic'), ...T([-0.37, 0.1, 0.12], [0.17, 0.34, 0.24], 'chrome'), ...T([0, 0.05, 0.42], [0.72, 0.6, 0.08], 'plastic')]
 }
 
-export function cutParts(tris, defs) {
+export function cutParts(tris, defs, { narrow = false, least = 0.55 } = {}) {
   const info = {}
+  // narrow: a box inside is nowhere wider than the skin around it
+  const room = (most, y0, y1, z0, z1) => {
+    if (!narrow) return most
+    const bins = new Map()
+    for (const t of tris) if ((t.group === 'paint' || t.group.startsWith('lights') || t.group === 'glass') && !t.fixed) { const y = t.v.map(v => v.p[1]); if (Math.min(...y) > y1 || Math.max(...y) < y0) continue; for (const v of [G.centroid(t), ...t.v.map(v => v.p)]) if (v[2] > z0 - 0.02 && v[2] < z1 && v[1] > y0 && v[1] < y1) { const k = Math.round(v[2] / 0.12) + ',' + Math.round(v[1] / 0.15); bins.set(k, Math.max(bins.get(k) || 0, Math.abs(v[0]))) } }
+    return Math.max(most * least, Math.min(most, ...[...bins.values()].map(x => x - 0.035)))
+  }
   const partOf = []
   for (const [key, def] of Object.entries(defs)) for (const side of def.kind === 'door' ? def.sides || [1, -1] : [0]) {
     const name = side ? key + (side > 0 ? 'l' : 'r') : key
@@ -144,7 +151,7 @@ export function cutParts(tris, defs) {
         const inset = p => [p[0] * 0.97, p[1] - 0.012, C[2] + (p[2] - C[2]) * 0.97], ring = R.map((p, i) => p || (() => { const o = outline(poly, 0.14)[i]; return [o[0], B.mn[1], o[1]] })()).map(inset)
         tris.push(...rimWalls(ring, p => [p[0], floor, p[2]], C, F({ group: 'trim', tone, bay: 1 }), true))
         const small = poly.map(([x, z]) => [x * 0.93, C[2] + (z - C[2]) * 0.93])
-        tris = tris.filter(t => { if (t.part || t.fixed || t.group.startsWith('lights') || t.group === 'glass') return true; const c = G.centroid(t); return !(c[1] > floor + 0.01 && inPoly(small, c[0], c[2]) && t.v.every(v => Math.abs(v.p[0]) < B.s[0] * 0.6)) })
+        tris = tris.filter(t => { if (t.part || t.fixed || t.group.startsWith('lights') || t.group === 'glass' || (narrow && t.role === 'body' && t.ext > 0.06)) return true; const c = G.centroid(t); return !(c[1] > floor + 0.01 && inPoly(small, c[0], c[2]) && t.v.every(v => Math.abs(v.p[0]) < B.s[0] * 0.6)) })
         const cz = [0, floor, C[2]]
         ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; tris.push(...quad([p[0], floor, p[2]], [q[0], floor, q[2]], cz, cz, [0, 1, 0], F({ group: 'trim', tone, bay: 1 })).filter(t => G.len(G.areaVec(t)) > 1e-6)) })
         tris.push(...rimWalls(R, p => [p[0], p[1] - 0.03, p[2]], C, P({ group: 'paint', jamb: 1 }), false))
@@ -157,12 +164,12 @@ export function cutParts(tris, defs) {
       } else {
         pivot = def.pivot; axis = [1, 0, 0]
         if (def.hatch && !def.bare) {
-          const w = B.s[0] / 2 + 0.12, y = B.mn[1] - 0.015, z0 = B.mn[2] + 0.1, z1 = def.z[1] + 0.35
+          const y = B.mn[1] - 0.015, z0 = B.mn[2] + 0.1, z1 = def.z[1] + 0.35, w = room(B.s[0] / 2 + 0.12, y - 0.04, y + 0.36, z0, z1)
           for (const [a, b, c, d, n] of [[[-w, y, z0], [w, y, z0], [w, y - 0.02, z1], [-w, y - 0.02, z1], [0, 1, 0]], [[-w, y, z1], [w, y, z1], [w * 0.92, y + 0.36, z1 + 0.1], [-w * 0.92, y + 0.36, z1 + 0.1], [0, 0, -1]]]) tris.push(...quad(a, b, c, d, n, F({ group: 'trim', tone: 'cabin', bay: 1 })))
         }
         if (!def.hatch) {
-          tris = tris.filter(t => { if (t.part || t.fixed || t.group.startsWith('lights') || t.group === 'glass') return true; const c = G.centroid(t); return !(Math.abs(c[0]) < B.s[0] * 0.42 && c[1] > B.mn[1] - 0.1 && c[2] > B.mn[2] + 0.1 && c[2] < def.z[1] - 0.03) })
-          const isEngine = def.bay === 'engine', tone = isEngine ? 'plastic' : 'cabin', w = B.s[0] / 2 * 0.86, z0 = B.mn[2] + 0.1, z1 = def.z[1] - 0.02, y0 = B.mn[1] - 0.12, y1 = pivot[1] - 0.05, yr = B.mn[1] - 0.01
+          tris = tris.filter(t => { if (t.part || t.fixed || t.group.startsWith('lights') || t.group === 'glass' || (narrow && t.role === 'body' && t.ext > 0.06)) return true; const c = G.centroid(t); return !(Math.abs(c[0]) < B.s[0] * 0.42 && c[1] > B.mn[1] - 0.1 && c[2] > B.mn[2] + 0.1 && c[2] < def.z[1] - 0.03) })
+          const isEngine = def.bay === 'engine', tone = isEngine ? 'plastic' : 'cabin', w = room(B.s[0] / 2 * 0.86, B.mn[1] - 0.12, pivot[1], B.mn[2] + 0.1, def.z[1]), z0 = B.mn[2] + 0.1, z1 = def.z[1] - 0.02, y0 = B.mn[1] - 0.12, y1 = pivot[1] - 0.05, yr = B.mn[1] - 0.01
           const q = (p, face) => tris.push(...quad(...p, face, F({ group: 'trim', tone, bay: 1 })))
           q([[-w, y0, z0], [w, y0, z0], [w, y0, z1], [-w, y0, z1]], [0, 1, 0])
           q([[-w, y0, z1], [w, y0, z1], [w, y1, z1], [-w, y1, z1]], [0, 0, -1])
@@ -177,7 +184,13 @@ export function cutParts(tris, defs) {
   const doors = partOf.filter(([, d, side]) => d.kind === 'door' && side > 0)
   if (doors.length) {
     const pts = doors.flatMap(([, d]) => d.poly), y = Math.min(...pts.map(p => p[1])) + 0.02, low = pts.filter(p => p[1] < y + 0.35)
-    const z1 = Math.max(...low.map(p => p[0])) + 0.12, z0 = Math.min(...low.map(p => p[0])) - 0.12, w = Math.abs(info[doors[0][0]].pivot[0]) - 0.02
+    const z1 = Math.max(...low.map(p => p[0])) + 0.12, z0 = Math.min(...low.map(p => p[0])) - 0.12, outer = Math.abs(info[doors[0][0]].pivot[0]) - 0.02
+    let w = outer
+    if (narrow) { // no wider than the sill at any place along the doors
+      const bins = new Map()
+      for (const t of tris) if (t.group === 'paint' && !t.fixed) { const c = G.centroid(t), lo = Math.min(...t.v.map(v => v.p[1])), hi = Math.max(...t.v.map(v => v.p[1])); if (lo > y + 0.1 || hi < y - 0.02) continue; for (const v of [c, ...t.v.map(v => v.p)]) if (v[2] > z0 && v[2] < z1) { const k = Math.round(v[2] / 0.2); bins.set(k, Math.max(bins.get(k) || 0, Math.abs(v[0]))) } }
+      w = Math.max(0.5, Math.min(outer, ...[...bins.values()].map(x => x - 0.03)))
+    }
     const T = o => F2({ group: 'trim', tone: 'cabin', bay: 1, ...o })
     tris.push(...quad([-w, y, z0], [w, y, z0], [w, y, z1], [-w, y, z1], [0, 1, 0], T()), ...quad([-w, y, z1], [w, y, z1], [w, y + 0.42, z1 + 0.06], [-w, y + 0.42, z1 + 0.06], [0, 0, -1], T()), ...quad([-w, y, z0], [w, y, z0], [w, y + 0.3, z0 - 0.05], [-w, y + 0.3, z0 - 0.05], [0, 0, 1], T()), ...G.box([0, y + 0.07, (z0 + z1) / 2], [0.2, 0.14, z1 - z0 - 0.1], T({ tone: 'dark' })))
   }
@@ -185,7 +198,8 @@ export function cutParts(tris, defs) {
   const drop = new Set()
   for (const name of [undefined, ...Object.keys(info)]) for (const c of G.split(tris.filter(t => t.part === name && !t.fixed && t.group !== 'glass' && !t.group.startsWith('lights')))) {
     if (c[0].comp && c.length === c[0].compTris) continue
-    if (c.reduce((s, t) => s + G.len(G.areaVec(t)) / 2, 0) < (name ? 0.014 : 0.0035)) for (const t of c) drop.add(t)
+    const area = c.reduce((s, t) => s + G.len(G.areaVec(t)) / 2, 0), long = narrow ? Math.hypot(...G.bounds(c).s) : 0
+    if (area < (name ? 0.014 : 0.0035) && (!narrow || area / long < 0.006)) for (const t of c) drop.add(t) // narrow: only what is a splinter
   }
   return { tris: tris.filter(t => !drop.has(t)), info }
 }

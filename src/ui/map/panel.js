@@ -2,8 +2,9 @@
 import { h, clear, tx } from '../dom.js'
 import { t } from '../i18n.js'
 import { icon } from '../icons.js'
-import { KINDS, MINOR, PIN_COLOURS, drawBlip } from './blips.js'
+import { KINDS, PIN_COLOURS, drawBlip } from './blips.js'
 import { LAYERS } from './state.js'
+import { LEGEND, showsFrom } from './signs.js'
 
 export const NEAR = ['hospital', 'ammo', 'garage', 'safehouse', 'food', 'clothes']
 const LAYER_ICON = { turf: 'crown', police: 'policeStation', roads: 'roadworks', happen: 'event', found: 'collectible', own: 'key', players: 'person' }
@@ -62,19 +63,23 @@ export class Panel {
     const n = {}
     for (const b of items) if (!b.done) n[b.kind] = (n[b.kind] || 0) + 1
     const S = this.state
-    const kinds = KINDS.filter((k) => n[k] && !FIXED.has(k)).sort((a, b) => MINOR.has(a) - MINOR.has(b))
+    const here = (k) => n[k] && !FIXED.has(k), known = new Set(LEGEND.flatMap(([, l]) => l))
+    const groups = LEGEND.map(([id, l]) => [id, l.filter(here)]).filter(([, l]) => l.length), rest = KINDS.filter((k) => here(k) && !known.has(k))
+    if (rest.length) groups.push(['street', rest])
+    const kinds = groups.flatMap(([, l]) => l)
     const at = this.map.at, say = (k) => (at?.kind === k ? at.i + 1 + ' / ' + n[k] : String(n[k]))
     const sig = kinds.map((k) => k + say(k) + S.hidden.has(k)).join()
     if (sig !== this.sig) {
       this.sig = sig
       const had = this.kinds.contains(document.activeElement) ? [...this.kinds.querySelectorAll('button')].indexOf(document.activeElement) : -1
       clear(this.kinds)
-      for (const k of kinds) {
-        const name = t('map.kind.' + k)
-        this.kinds.append(h('li', { class: S.hidden.has(k) ? 'nv-off' : '' },
-          h('button.mapkind', { type: 'button', title: t('map.next', { name }), on: { click: () => this.map.stepKind(k) } }, badge(k), h('span', null, name), h('b', null, say(k))),
-          toggle(t('map.show', { name }), !S.hidden.has(k), (v) => S.setKind(k, v))))
+      this.later = []
+      for (const [id, l] of groups) {
+        const all = t('map.group.' + id), on = l.some((k) => !S.hidden.has(k))
+        this.kinds.append(h('li.maphead2', null, h('h4', null, all), toggle(t('map.show', { name: all }), on, (v) => S.setKinds(l, v))))
+        for (const k of l) this.kinds.append(this._kind(k, say(k)))
       }
+      this.scale(this.k || 1)
       if (had >= 0) this.kinds.querySelectorAll('button')[had]?.focus()
     }
     this._layers(items)
@@ -82,6 +87,17 @@ export class Panel {
     const share = Math.round(S.seen.share * 100)
     if (share !== this.share) { this.share = share; this.known.textContent = share + '%'; this.bar.style.width = share + '%' }
   }
+
+  _kind(k, n) {
+    const S = this.state, name = t('map.kind.' + k), off = S.hidden.has(k), li = h('li', { class: off ? 'nv-off' : '' })
+    const far = !off && showsFrom(k) ? h('em', { hidden: true }, t('map.closer')) : null
+    if (far) this.later.push([showsFrom(k), far])
+    li.append(h('button.mapkind', { type: 'button', title: t('map.next', { name }), on: { click: () => this.map.stepKind(k) } }, badge(k), h('span', null, name), far, h('b', null, n)),
+      toggle(t('map.show', { name }), !off, (v) => S.setKind(k, v)))
+    return li
+  }
+  // says which kinds wait for a closer look
+  scale(k) { this.k = k; for (const [from, el] of this.later || []) { const v = k >= from; if (el.hidden !== v) el.hidden = v } }
 
   _layers(items) {
     const S = this.state, hold = S.holders(), done = items.filter((b) => b.done).length, own = items.filter((b) => b.own).length, mates = items.filter((b) => b.kind === 'mate' || b.kind === 'enemy').length

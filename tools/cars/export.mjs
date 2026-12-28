@@ -23,7 +23,8 @@ function material(doc, name, tex) {
 }
 
 // body triangles to simplified meshes, keyed by part ('' for the shell) and material
-export function bodyMeshes(tris, budget = {}, prune = false) {
+export function bodyMeshes(tris, budget = {}, prune = false, joined = false) {
+  if (joined) return joinedMeshes(tris, budget)
   const sets = new Map(), total = {}
   for (const t of tris) { const k = (t.part || '') + '|' + t.group; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(t); total[t.group] = (total[t.group] || 0) + 1 }
   const owner = new Map(), locked = new Set()
@@ -35,6 +36,31 @@ export function bodyMeshes(tris, budget = {}, prune = false) {
   }
   return out
 }
+
+// Paint and the trim cut out of the same skin are thinned as one sheet, so their common border moves on both sides at once.
+function joinedMeshes(tris, budget) {
+  const skin = t => t.group === 'paint' || (t.group === 'trim' && t.role === 'body'), sets = new Map(), total = { paint: 0, trim: 0 }, owner = new Map(), locked = new Set(), out = []
+  for (const t of tris) { const k = (t.part || '') + '|' + (skin(t) ? 'skin' : t.group); if (!sets.has(k)) sets.set(k, []); sets.get(k).push(t); total[t.group] = (total[t.group] || 0) + 1 }
+  for (const [k, l] of sets) for (const t of l) for (const v of t.v) { const p = G.posKey(v.p), o = owner.get(p); if (o === undefined) owner.set(p, k); else if (o !== k) locked.add(p) }
+  const share = (g, n) => (budget[g] ?? BUDGET[g]) * n / (total[g] || 1)
+  for (const [k, l] of [...sets].sort((a, b) => a[0] < b[0] ? -1 : 1)) {
+    const [part, group] = k.split('|'), n = l.filter(t => t.group === 'paint').length, target = Math.max(24, Math.round(group === 'skin' ? share('paint', n) + share('trim', l.length - n) : share(group, l.length)))
+    if (group !== 'skin') { out.push({ part, group, mesh: toMesh(l, locked, target, { maxError: group === 'trim' ? 0.05 : 0.02 }) }); continue }
+    const m = toMesh(l.map(t => (t.group === 'paint' ? { ...t, tone: undefined, zone: undefined } : t)), locked, target, { maxError: 0.012 })
+    for (const [g, on] of [['paint', true], ['trim', false]]) {
+      const re = new Map(), o = { pos: [], nor: [], uv: [], col: [], idx: [], hasColor: m.hasColor }
+      for (let i = 0; i < m.idx.length; i += 3) if ((m.uv[2 * m.idx[i]] === 0) === on) for (let j = 0; j < 3; j++) { const x = m.idx[i + j]; if (!re.has(x)) { re.set(x, re.size); for (let c = 0; c < 3; c++) { o.pos.push(m.pos[3 * x + c]); o.nor.push(m.nor[3 * x + c]); o.col.push(m.col[3 * x + c]) } o.uv.push(m.uv[2 * x], m.uv[2 * x + 1]) } o.idx.push(re.get(x)) }
+      if (!o.idx.length) continue
+      const had = g === 'trim' && out.find(q => q.part === part && q.group === 'trim')
+      if (had) append(had.mesh, o); else out.push({ part, group: g, mesh: o })
+    }
+  }
+  // one mesh of trim a part
+  const one = []
+  for (const m of out) { const h = one.find(q => q.part === m.part && q.group === m.group); if (h) append(h.mesh, m.mesh); else one.push(m) }
+  return one.sort((a, b) => (a.part + '|' + a.group < b.part + '|' + b.group ? -1 : 1))
+}
+function append(a, b) { const n = a.pos.length / 3; for (const k of ['pos', 'nor', 'uv', 'col']) for (const x of b[k]) a[k].push(x); for (const i of b.idx) a.idx.push(i + n) }
 
 // lettering and badges: flat pieces with their own picture, never thinned
 export function decalMeshes(tris) {

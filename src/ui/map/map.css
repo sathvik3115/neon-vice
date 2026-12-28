@@ -76,6 +76,8 @@
 .nv-mapnear kbd, .nv-mapkeys kbd { font: 700 .92em/1.5 Rajdhani, sans-serif; min-width: 1.5em; padding: 0 .35em; text-align: center; background: rgba(8, 6, 28, .85); color: var(--soft); }
 .nv-touchmode .nv-mapnear kbd { display: none; }
 .nv-mapkinds li, .nv-mappins li { display: flex; align-items: center; gap: .3em; }
+.nv-maphead2:not(:first-child) { margin-top: .55em; }
+.nv-root .nv-maphead2 h4 { flex: 1; font-size: 1.08em; font-weight: 700; color: var(--cyan); }
 .nv-mapkind { flex: 1; min-width: 0; display: flex; align-items: center; gap: .55em; min-height: 2.35em; padding: 0 .5em 0 .2em !important; text-align: left; }
 .nv-mapkind > i { width: 2em; height: 2em; flex: none; display: grid; place-items: center; color: var(--cyan); }
 .nv-mapkind span { flex: 1; min-width: 0; font-size: 1.08em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
