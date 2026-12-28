@@ -169,7 +169,7 @@ export function findCar(game, x, y, z, dx, dz, reach = 1) {
     _q.copy(v.quat).invert()
     _l.set(ox, 0, oz).applyQuaternion(_q)
     _d.set(dx, 0, dz).applyQuaternion(_q)
-    const hw = v.def.width / 2, hl = v.halfLen
+    const hw = (v.def.bodyWidth || v.def.width) / 2, hl = v.halfLen
     const px = _l.x + _d.x * reach, pz = _l.z + _d.z * reach
     if (Math.abs(px) > hw || Math.abs(pz) > hl || (Math.abs(_l.x) < hw && Math.abs(_l.z) < hl)) continue
     const side = Math.abs(_l.x) >= hw - 0.05
@@ -182,20 +182,6 @@ export function findCar(game, x, y, z, dx, dz, reach = 1) {
     _l.applyQuaternion(v.quat).add(v.pos)
     _car.x = _l.x; _car.y = _l.y; _car.z = _l.z
     return _car
-  }
-  return null
-}
-
-// Roof of a car under a point, for standing on it; null when there is none between yTop and yBottom.
-export function carRoof(game, x, z, yTop, yBottom) {
-  for (const v of game.vehicles.list) {
-    const ox = x - v.pos.x, oz = z - v.pos.z
-    if (ox * ox + oz * oz > 16) continue
-    const y = v.pos.y + v.def.height
-    if (y > yTop || y < yBottom) continue
-    _q.copy(v.quat).invert()
-    _l.set(ox, 0, oz).applyQuaternion(_q)
-    if (Math.abs(_l.x) < v.def.width * 0.42 && _l.z > -v.halfLen * 0.55 && _l.z < v.halfLen * 0.3) return y
   }
   return null
 }

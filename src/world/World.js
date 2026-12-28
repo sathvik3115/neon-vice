@@ -265,7 +265,8 @@ if ( nvWet * nvRise > 0.01 || nvGlass > 0.0 ) {
 export function makeWorldMaterial(arrayTex, cutout, as = SURFACE) {
   const dummy = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
   dummy.needsUpdate = true
-  const mat = new THREE.MeshLambertMaterial({ map: dummy })
+  // sheds, fences and awnings of the city are single sheets: seen from behind they have to be there, or one walks into nothing
+  const mat = new THREE.MeshLambertMaterial({ map: dummy, side: THREE.DoubleSide, shadowSide: cutout ? null : THREE.BackSide })
   if (cutout) {
     mat.alphaTest = 0.45
     mat.side = THREE.DoubleSide

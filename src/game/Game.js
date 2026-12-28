@@ -23,6 +23,7 @@ import { WEAPONS, rayCapsule, rayBox } from './Weapons.js'
 import { createMission, MISSIONS, MODES } from './Missions.js'
 import { hashSeed } from '../chars/looks.js'
 import { struck, harm, girth, PERSON } from '../physics/people.js'
+import { pushOut, onTop } from './move/cars.js'
 import { contacts } from '../physics/contacts.js'
 import { ofSurface } from '../physics/materials.js'
 import { BASES, fetchAsset } from '../core/assets.js'
@@ -574,7 +575,7 @@ export class Game {
         const mine = v.owner === me || (v.owner === null && this.isHost), sp = v.vel.length()
         _a.set(t.pos.x, t.pos.y + 0.6, t.pos.z)
         const l = v.contains(_a, 0.32)
-        if (!l || Math.abs(l.x) > girth(v) / 2 + 0.32) continue
+        if (!l || Math.abs(l.x) > girth(v) / 2 + 0.32 || onTop(v, t.pos)) continue
         // whoever simulates the car takes the health, the host lets residents fall whoever drives
         const blow = (mine || this.isHost && !t.isPlayer) && sp > 1 && (t !== this.player || v.driver !== this.player) && !(t.hitByCarT > this.time) ? this._blow(v, t, l) : null
         if (blow?.degree) {
@@ -592,12 +593,8 @@ export class Game {
           this.events.emit('personHit', { actor: t, vehicle: v, speed: blow.dv }) // nv-audio: heard by who and how fast
         }
         if ((t === this.player || (this.isHost && !t.isPlayer)) && !t.vis.ragdollActive) {
-          // push out sideways
-          const side = l.x >= 0 ? 1 : -1
-          const out = (girth(v) / 2 + 0.34 - Math.abs(l.x)) * side
-          _b.set(out, 0, 0).applyQuaternion(v.quat)
-          const tgt = t === this.player ? this.local.body.pos : t.pos
-          tgt.x += _b.x; tgt.z += _b.z
+          // out of the bodywork the short way (move/cars.js)
+          if (t === this.player) pushOut(v, this.local.body.pos, this.local.body.vel); else pushOut(v, t.pos, null)
         }
       }
     }
@@ -612,9 +609,10 @@ export class Game {
     return true
   }
 
-  _frame() {
-    requestAnimationFrame(() => this._frame())
-    const now = this._begun = performance.now()
+  // `now` is the moment this picture is made for: steadier than the clock at the time the browser gets round to it
+  _frame(now = performance.now()) {
+    requestAnimationFrame((t) => this._frame(t))
+    this._begun = performance.now()
     const dt = Math.min(0.05, Math.max(0.001, (now - this._last) / 1000)) * (this.net ? 1 : this.timeScale || 1) // ui: the weapon wheel slows a solo game
     this._last = now
     this.time += dt
@@ -641,6 +639,7 @@ export class Game {
       if (!this.player.alive && this.time > this._respawnAt) this.respawn()
       this._carsVsActors()
       this.vehicles.update(dt)
+      this.local.follow(dt)     // the camera of a car: only now the car is where it will be drawn
       this.npcs.update(dt)
       for (const p of this.remotePlayers.values()) { p.interpolate(dt); p.updateVisual(dt, this.camera) }
       this.player.updateVisual(dt, null)
@@ -684,7 +683,7 @@ export class Game {
     this.fx.update(dt)
     this.surfaces.update(dt) // gfx: surfaces
     this.stage.update() // gfx: staged moments
-    const cpu = performance.now() - now
+    const cpu = performance.now() - this._begun
     this.renderer.cpuMs = this.renderer.cpuMs ? this.renderer.cpuMs * 0.9 + cpu * 0.1 : cpu
     if (!ui.bigMap?.covers) this.renderer.render(this.scene, this.camera, dt) // ui: nothing to see behind the full map
   }

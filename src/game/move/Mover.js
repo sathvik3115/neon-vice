@@ -4,7 +4,8 @@ import { SURF } from '../../world/World.js'
 import { capsuleFree } from '../../world/Collision.js'
 import { ragdollWorld } from '../../chars/Ragdoll.js'
 import { boxes } from '../../physics/people.js'
-import { findLedge, findBank, edgeAt, findLadder, findCar, carRoof } from './Probe.js'
+import { findLedge, findBank, edgeAt, findLadder, findCar } from './Probe.js'
+import { carFloor } from './cars.js'
 
 export const SPEED = { walk: 1.9, jog: 4.6, sprint: 7.4, crouch: 1.9, aim: 2.7, limp: 0.62 }
 const STAND = 1.94, CROUCH = 1.3, LOW = 1.0
@@ -31,7 +32,7 @@ export class Mover {
     this.pose = { ...NO_POSE }
     this.shot = { seq: 0, type: 0, arg: 0 }   // last one-shot, for other players
     ragdollWorld(this.game.world, (x, y, z, reach, out) => boxes(this.game.vehicles.list, x, y, z, reach, out))
-    this.body.extraGround = (x, z, top, bottom) => carRoof(this.game, x, z, top, bottom)
+    this.body.extraGround = (x, z, top, bottom) => carFloor(this.game.vehicles.list, x, z, top, bottom)   // bonnets and roofs carry somebody
     this.reset()
   }
 
