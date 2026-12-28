@@ -105,8 +105,8 @@ These numbers are a builder's report, taken while other sessions shared the mach
 At 05:32 the NVIDIA card's firmware stopped answering as the card powered down after the builders' last high-level
 test (kernel log: Xid 119, GSP timeout after UNLOADING_GUEST_DRIVER, then Xid 154, reset required). The display
 server then waited on the dead card and the screen went black until the owner power-cycled at 06:28. The Intel
-measurements were not the cause. `GPU=nvidia` is now refused by `tools/perf/lib.mjs` unless `OWNER_SAID_YES=1` is
-set. Do not start and stop headless tests on that card.
+measurements were not the cause. All tools now open their browser with `intel()` of `tools/cars/shot.mjs`, which cannot reach that card
+(29 December 2026, after a third fault). Do not start and stop headless tests on it.
 
 ## Regression checks on the released build
 
