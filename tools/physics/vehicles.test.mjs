@@ -24,9 +24,9 @@ for (const id of MIX) {
 for (const id of MIX) {
   const L = new Lab().floor(-300, -300, 300, 900), c = L.car(id), v = Math.min(27.78, c.def.topSpeed); L.run(0.5); go(c, v); const z = pos(c).z; c.ctl.throttle = -1
   const n = L.run(15, () => c.speed > 0.4), d = pos(c).z - z
-  test(`${id}: ${f(v * 3.6, 0)} to 0 km/h`, d < v * v / 2 / 5.2 && d > v * v / 2 / 13 && Math.abs(yawOf(c)) < 0.06, `${f(d, 1)} m in ${f(n / 60, 1)} s`)
+  test(`${id}: ${f(v * 3.6, 0)} to 0 km/h`, d < v * v / 2 / 9 && d > v * v / 2 / 24 && Math.abs(yawOf(c)) < 0.06, `${f(d, 1)} m in ${f(n / 60, 1)} s`)
 }
-{ const L = new Lab().floor(-300, -300, 300, 900), c = L.car('regent'); c.wet = 1; L.run(0.5); go(c, 27.78); const z = pos(c).z; c.ctl.throttle = -1; L.run(15, () => c.speed > 0.4); const d = pos(c).z - z; test('regent: 100 to 0 km/h in the wet', d > 44 && d < 75, `${f(d, 1)} m`) }
+{ const L = new Lab().floor(-300, -300, 300, 900), c = L.car('regent'); c.wet = 1; L.run(0.5); go(c, 27.78); const z = pos(c).z; c.ctl.throttle = -1; L.run(15, () => c.speed > 0.4); const d = pos(c).z - z; test('regent: 100 to 0 km/h in the wet', d > 17 && d < 45, `${f(d, 1)} m`) }
 
 { // nobody is held back: every car and lorry of the game
   const slow = []; for (const { id } of ALL) { const L = new Lab().floor(-300, -300, 300, 9000), c = L.car(id); L.run(0.5); go(c, c.def.topSpeed * 0.85); c.ctl.throttle = 1; L.run(60); if (Math.abs(c.speed / c.def.topSpeed - 1) > 0.06) slow.push(`${id} ${f(c.speed, 0)} of ${c.def.topSpeed}`) }
@@ -94,6 +94,7 @@ for (const id of ['regent', 'kestrel', 'stallion', 'palmetto', 'gravelback', 'ma
   test(`${id}: jump off a ramp of ${deg} degrees at ${f(v * 3.6, 0)} km/h`, air > 0.6 && upright(c) > 0.97 && c.on >= 2 && c.speed > 5, `${f(air, 1)} s in the air, tilts ${f(most, 0)} degrees, drives on at ${f(c.speed * 3.6, 0)} km/h`)
 }
 
+// arcade before realism (29 December 2026): bends at 2 to 3 g, brakes at 1.3 to 2.2 g, and nobody rolls over from steering
 at('Bends')
 for (const id of [...MIX, 'police']) {
   let note = '', fine = true
@@ -145,7 +146,8 @@ for (const id of CARS.filter(c => c.kind === 'bike').map(c => c.id)) {
   let L = new Lab().floor(-900, -900, 900, 6900), c = L.car(id); c.ridden = true; L.run(1); c.ctl.throttle = 1; let t = 0, up = 0; L.run(45, () => { if (!t && c.speed >= c.spec.wantTo) t = L.time - 1; up = Math.max(up, Math.asin(c.body.R[5]) / DEG) }); const top = c.speed, v0 = c.speed, z = pos(c).z; c.ctl.throttle = -1; let nose = 0; L.run(20, () => { nose = Math.min(nose, Math.asin(c.body.R[5]) / DEG); return c.speed > 0.5 })
   const d = pos(c).z - z; test(`${id}: sprint, top speed, brakes`, t > 0 && t < c.spec.want * 1.9 && top > c.def.topSpeed * 0.84 && up < 40 && nose > -25 && tilt(c) < 20 && d < v0 * v0 / 2 / 5, `${f(t, 1)} s to ${f(c.spec.wantTo * 3.6, 0)}, ${f(top * 3.6, 0)} km/h, front wheel up ${f(up, 0)} degrees, stops in ${f(d, 0)} m`)
   let note = '', fine = true
-  for (const v of [6, 14, 25]) { if (v > c.def.topSpeed) continue; L = new Lab().floor(-900, -900, 900, 900); c = L.car(id); c.ridden = true; L.run(0.5); go(c, v); c.ctl.steer = 1; let b = 0; L.run(6, () => { c.ctl.throttle = Math.max(-0.2, Math.min(1, (v - c.speed) * 0.5)); b = Math.max(b, Math.abs(c.beta) / DEG) }); note += `${f(v * 3.6, 0)}: leans ${f(Math.abs(c.lean) / DEG, 0)}, ${f(speedOf(c.body) * c.body.V[4] / 9.81)} g; `; if (b > 20 || c.speed < v * 0.75) fine = false }
+  // in the tightest circle the middle of the machine points 20 degrees off its way
+  for (const v of [6, 14, 25]) { if (v > c.def.topSpeed) continue; L = new Lab().floor(-900, -900, 900, 900); c = L.car(id); c.ridden = true; L.run(0.5); go(c, v); c.ctl.steer = 1; let b = 0; L.run(6, () => { c.ctl.throttle = Math.max(-0.2, Math.min(1, (v - c.speed) * 0.5)); b = Math.max(b, Math.abs(c.beta) / DEG) }); note += `${f(v * 3.6, 0)}: leans ${f(Math.abs(c.lean) / DEG, 0)}, ${f(speedOf(c.body) * c.body.V[4] / 9.81)} g; `; if (b > 26 || c.speed < v * 0.75) fine = false }
   test(`${id}: bends`, fine, note)
   L = new Lab().floor(-900, -900, 900, 900); c = L.car(id); c.ridden = true; L.run(0.5); go(c, 15); c.fallen = true; c.ridden = false; c.body.V[5] = 1; L.run(9); if (!c.spec.quad) test(`${id}: fallen, slides and lies`, tilt(c) > 50 && speedOf(c.body) < 0.05, `at ${f(tilt(c), 0)} degrees after ${f(pos(c).z, 0)} m`)
 }

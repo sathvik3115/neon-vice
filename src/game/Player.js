@@ -296,6 +296,16 @@ export class LocalPlayer {
       if (input.pressed.has('radio')) g.audio?.radio?.next()
     }
     for (let s = 1; s <= 5; s++) if (input.pressed.has('slot' + s)) this.inv.selectSlot(s - 1)
+    this._ridden = car; this._input = input
+    this.thrower.update(dt, input, false, false, false)
+    if (car.wrecked || car.sunk) { this.exitLock = 0; this._enterExit() }
+  }
+
+  // after the vehicles have moved: camera and gun go with the place the car is drawn in, not the one of the last picture
+  follow(dt) {
+    const g = this.game, a = this.actor, car = a.vehicle, input = this._input
+    if (!car || this._ridden !== car) return
+    this._ridden = null
     a.pos.copy(car.pos)
     a.vel.copy(car.vel)
     this.body.pos.copy(car.pos)
@@ -304,10 +314,9 @@ export class LocalPlayer {
     o.vel.copy(car.vel); o.speed = Math.abs(car.speed); o.yaw = car.rb.R[4] > 0.35 || car.speed ** 2 < 4 ? car.yaw : undefined; o.quat = car.quat; o.reverse = car.speed < -1
     o.length = car.def.length; o.height = car.def.height; o.lookBack = input.lookBack
     o.lens = g.cam.carView === 'bonnet' ? bonnetSpot(car) : null
-    this.thrower.update(dt, input, false, false, false)
+    o.turn = car.kind === 'boat' || !car.motion.car ? 0 : car.angVel.y; o.slide = car.motion.car?.beta || 0
     g.cam.update(dt, g.world, input, car.pos, 'car', o)
     this.gun.drive(dt, input)
-    if (car.wrecked || car.sunk) { this.exitLock = 0; this._enterExit() }
   }
 
   _pickups() {

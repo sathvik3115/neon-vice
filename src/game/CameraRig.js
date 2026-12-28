@@ -42,6 +42,7 @@ export class CameraRig {
     this.side = 0
     this.lead = new THREE.Vector3()
     this.sway = new THREE.Vector3(); this.swayTo = new THREE.Vector3()
+    this.carSp = this.pull = this.pull1 = this.carTurn = 0
     this.lastVel = new THREE.Vector3()
     this.lastTarget = new THREE.Vector3(1e9, 0, 0)
     this.followY = 0
@@ -153,8 +154,14 @@ export class CameraRig {
     if (vel) {
       _acc.subVectors(vel, this.lastVel)
       this.lastVel.copy(vel)
-      if (_acc.lengthSq() < 60) this.swayTo.addScaledVector(_acc.setY(0), car ? -0.055 : -0.075)
+      if (_acc.lengthSq() < 60 && !car) this.swayTo.addScaledVector(_acc.setY(0), -0.075)
     }
+    // in a car only a long pull or a long stop is felt: twice smoothed, so that a gear change or a bump never reaches the lens
+    if (car) {
+      const a = clamp((sp - this.carSp) / Math.max(dt, 0.004), -22, 16); this.carSp = sp
+      this.pull1 += (a - this.pull1) * damp(3, dt); this.pull += (this.pull1 - this.pull) * damp(3, dt)
+      this.swayTo.set(0, 0, 0)
+    } else { this.carSp = sp; this.pull = this.pull1 = 0 }
     this.swayTo.multiplyScalar(Math.exp(-dt * (car ? 1.9 : 3.2)))
     this.swayTo.clampLength(0, car ? 1.3 : 0.6)
     this.sway.lerp(this.swayTo, damp(car ? 6 : 9, dt))
@@ -168,9 +175,9 @@ export class CameraRig {
     const pose = opts.pose
     if (mode === 'aim') { dist = 2; side = 0.62; fov -= 9 } else if (car) {
       const len = opts.length || 5
-      dist = len * 0.82 + 2.4 + Math.min(2.6, sp * 0.05) + (view === 'far' ? len * 0.62 + 1.2 : 0)
+      dist = len * 0.82 + 2.3 + Math.min(1.2, sp * 0.022) + clamp(this.pull * 0.022, -0.3, 0.2) + (view === 'far' ? len * 0.62 + 1.2 : 0)
       height = 0.95 + (opts.height || 1.5) * 0.5 + (view === 'far' ? 0.35 : 0)
-      fov += Math.min(12, sp * 0.26)
+      fov += Math.min(13, sp * 0.27)
     } else {
       const run = clamp((sp - 4.6) / 2.8, 0, 1)
       dist += run * 0.45
@@ -196,7 +203,7 @@ export class CameraRig {
     if (opts.shoulder) side = opts.shoulder * (mode === 'aim' ? 0.75 : 0.45)
     if (fp) { fov = this.baseFov + (car ? Math.min(10, sp * 0.2) + 4 : 8 - (mode === 'aim' ? 16 : 0)) }
     if (mode === 'aim' && opts.zoom) fov = Math.max(14, fov - opts.zoom)
-    const quick = damp(mode === 'aim' ? 13 : 7, dt)
+    const quick = damp(mode === 'aim' ? 13 : car && !(this.blend > 0) ? 4 : 7, dt)
     this.dist += (dist - this.dist) * quick
     this.height += (height - this.height) * quick
     this.side += (side - this.side) * quick
@@ -210,8 +217,13 @@ export class CameraRig {
     if (car && opts.yaw !== undefined) {
       const bonnet = view === 'bonnet'
       if (this.idle > (bonnet ? 0.7 : 1.1) && (sp > 2 || bonnet)) {
-        const d = wrap(opts.yaw + Math.PI + (opts.reverse && !bonnet ? Math.PI : 0) - this.yaw)
-        this.yaw += d * damp(bonnet ? 6 : 2.4, dt)
+        const back = opts.reverse && !bonnet, go = clamp((opts.speed || 0) / 5, 0, 1)
+        // it turns along with the car, looks a little ahead into the bend, and in a slide half towards where the car is going
+        this.carTurn += ((opts.turn || 0) - this.carTurn) * damp(9, dt)
+        const ahead = bonnet || back ? 0 : clamp(this.carTurn * 0.075, -0.13, 0.13) * go + clamp(opts.slide || 0, -0.9, 0.9) * 0.45 * go
+        const d = wrap(opts.yaw + Math.PI + (back ? Math.PI : 0) + ahead - this.yaw), ease1 = clamp((this.idle - (bonnet ? 0.7 : 1.1)) * 1.2, 0, 1)
+        if (!back && !bonnet) this.yaw += this.carTurn * dt * ease1 * go * 0.86
+        this.yaw += d * damp((bonnet ? 9 : back ? 2.4 : 4.2) * ease1, dt)
         this.pitch += ((bonnet ? 0.03 : 0.13) - this.pitch) * damp(1.6, dt)
       }
       // in the car the view turns with it

@@ -6,7 +6,7 @@
 import { Body } from './body.js'
 import { GRAVITY } from './clock.js'
 import { ofSurface, tyreGrip, tyreRoll } from './materials.js'
-import { specOf, torqueAt } from './specs.js'
+import { LEANS, SHIFTING, specOf, torqueAt } from './specs.js'
 
 const UPPER = 0.45               // the ray of a wheel starts this far above its resting place
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
@@ -20,7 +20,7 @@ export function lockOf(s, v) { const q = Math.max(4, Math.abs(v)); return Math.m
 // the same for whoever only has the definition of a vehicle: a full turn of the wheel at this speed
 export const steerLock = (def, v) => lockOf(specOf(def), v)
 // how far to steer (-1 to 1) for a bend of 1 / k metres at speed v; a motorcycle leans for it instead of turning its wheel
-const LEAN = 0.74
+const LEAN = 0.8
 export function steerFor(def, v, k) {
   const s = specOf(def)
   if (!s.bike || Math.abs(v) < 5) return clamp(Math.atan(s.wheelBase * k) / lockOf(s, v), -1, 1)
@@ -51,9 +51,9 @@ export class Car {
     this.inner = 4
     this.steer = 0; this.gear = 1; this.rpm = spec.idle; this.shift = 0; this.hold = 0
     this.speed = 0; this.side = 0; this.beta = 0; this.on = 0; this.burn = 0; this.air = 0; this.brake = false; this.throttle = 0; this.load = 0; this.sink = 0
-    this.ax = this.ay = 0; this.still = 0; this.drift = 0
+    this.ax = this.ay = 0; this.still = 0; this.drift = 0; this.grip = 1; this.dazed = 0; this.was = [0, 0, 0]
     this.push = 0; this.pushWay = 0; this.hill = 0
-    this.lean = this.leanTo = 0; this.ridden = false; this.fallen = false; this.nose = this.tail = 1       // motorcycles
+    this.lean = this.leanTo = 0; this.ridden = false; this.fallen = false; this.nose = this.tail = 1; this.ask = 0       // motorcycles
     this.floor = -3; this.sea = 0
   }
 
@@ -64,13 +64,14 @@ export class Car {
     b.place(x + sn * s.comZ, y + s.com, z + c * s.comZ, yaw)
     b.cx0 = 1; b.cx1 = 0
     for (const w of this.wheels) { w.spin = 0; w.c = s.sag; w.contact = true }
-    this.steer = 0; this.gear = 1; this.shift = 0; this.speed = this.side = 0; this.still = 0; this.lean = 0
+    this.dazed = 0; this.was.fill(0); this.steer = this.drift = 0; this.gear = 1; this.shift = 0; this.speed = this.side = 0; this.still = 0; this.lean = 0
     return this
   }
 
   // comes off its rails at this speed: the wheels already turn, the right gear is in
   join(v) {
     const s = this.spec
+    const V = this.body.V; this.was[0] = V[0]; this.was[1] = V[2]; this.was[2] = V[4]; this.dazed = 0
     this.speed = v; this.gear = v < -0.5 ? -1 : 1; this.shift = 0; this.still = 0; this.hold = 0
     while (this.gear > 0 && this.gear < s.gears && v > s.top[this.gear - 1] * 0.7) this.gear++
     for (const w of this.wheels) { w.spin = v / s.r; if (!w.c) w.c = s.sag }
@@ -135,6 +136,9 @@ export class Car {
   step(H) {
     const b = this.body, s = this.spec, V = b.V, R = b.R, I = b.I, c = this.dead ? FREE : this.ctl, n = this.inner, h = H / n, m = s.mass
     const vx0 = V[0], vz0 = V[2], act = this.act
+    // what changed since our last step came from outside: after a hard knock the help lets go for a moment, so a crash still spins a car
+    const Z = this.was, blow = Math.abs(V[0] - Z[0]) + Math.abs(V[2] - Z[1]) + Math.abs(V[4] - Z[2]) * 1.5
+    if (blow > 2.2 && blow < 60) this.dazed = Math.max(this.dazed, Math.min(0.9, blow * 0.09)); else if (this.dazed > 0) this.dazed -= H
     this._probe(this.solver, H)
     const ux = R[1], uy = R[4], uz = R[7], fx = R[2], fy = R[5], fz = R[8]
     const vf = V[0] * fx + V[1] * fy + V[2] * fz, vs = V[0] * R[0] + V[1] * R[3] + V[2] * R[6]
@@ -145,10 +149,12 @@ export class Car {
     // steering: heavy cars answer more slowly; a sliding tail is caught a little
     let ask0 = c.steer || 0
     if (act.play) { const q = act.play * 0.22; ask0 = Math.abs(ask0) < q ? 0 : ask0 - Math.sign(ask0) * q }      // worn steering answers late
-    const want = clamp(ask0, -1, 1), light = clamp((2300 - m) / 1300, m > 3000 ? -0.5 : 0, 1)
-    this.steer += (want - this.steer) * Math.min(1, H * (Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0 ? 13 : 8 + light * 2.5))
+    // the wheel goes over at an even pace, a little slower at speed where a short tap should give a small correction, and back faster
+    const want = clamp(ask0, -1, 1), back0 = Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0, pace = (back0 ? s.rack * 1.6 : s.rack * (1.35 - 0.6 * clamp((fast - 9) / 35, 0, 1))) * H
+    this.steer += clamp(want - this.steer, -pace, pace)
     let angle = this.steer * lockOf(s, vf) * act.lock
-    if (!s.bike && vf > 5) angle = clamp(angle + this.beta * (c.handbrake ? 0.25 : 0.45) * Math.min(1, (vf - 5) / 6), -0.61, 0.61)
+    // the front wheels point where the car goes when the tail is out
+    if (!s.bike && vf > 4) angle = clamp(angle + this.beta * (0.35 + 0.5 * this.drift) * Math.min(1, (vf - 4) / 6), -0.61, 0.61)
     if (s.bike) angle = this._ride(H, vf, want); else angle += act.pull * 0.1 * Math.min(1, fast / 9)      // bent steering, flat tyre
     this.angle = angle
 
@@ -169,23 +175,25 @@ export class Car {
     const low = redW * (0.2 + 0.3 * gas)
     if (gas > 0 && rev < low && !s.electric) { slipClutch = 1; rev = low }
     let torque = 0
-    if (this.shift <= 0 && G) {
+    if (G) {
       const x = rev / redW, lim = g < 0 ? s.vmax * 0.3 : s.vmax
       const cut = clamp((lim * 1.02 - Math.abs(vf)) / (lim * 0.03), 0, 1)
-      torque = s.torque * (1 - act.gearLoss * 0.6) * torqueAt(x, s.electric) * this.throttle * G * dir * cut
+      torque = s.torque * (1 - act.gearLoss * 0.6) * torqueAt(x, s.electric) * this.throttle * G * dir * cut * (this.shift > 0 ? SHIFTING : 1)
       if (!slipClutch && Math.abs(spin) > 0.5) torque -= Math.sign(spin) * s.torque * 0.16 * x * G * (1 - gas) * (this.power > 0 || this.dead ? 1 : 0.6)
     }
     const revs = Math.max(s.idle, rev * 30 / Math.PI)
     this.rpm += ((this.shift > 0 ? Math.max(s.idle, this.rpm * 0.8) : this.on ? revs : Math.max(revs, s.idle + gas * (s.red - s.idle))) * (this.power > 0 ? 1 : 0) - this.rpm) * Math.min(1, H * 14)
 
     // brakes: all four about as strong as the tyres, harder in front; the handbrake holds the rear wheels
-    const stop = brake * s.mu * 1.25 * m * GRAVITY * s.r * s.stop
+    const stop = brake * s.brakes * m * GRAVITY * s.r
     const ix = I[0], ixy = I[1], ixz = I[2], iy = I[3], iyz = I[4], iz = I[5]
     // wide rear tyres help to pull away; in a bend they are worth no more than the others
-    const rearGrip = 1 + 0.06 * s.help + (s.rear - 1 - 0.06 * s.help) * (1 - Math.min(1, Math.abs(this.steer) * 1.6 + Math.abs(this.beta) * 6))
+    // the tail lets go with the handbrake, and comes back slowly while the throttle holds the slide
+    if (!s.bike) { if (hand && fast > 4) this.drift = Math.min(1, this.drift + H * 7); else this.drift = Math.max(0, this.drift - H * (gas > 0.3 && Math.abs(this.steer) > 0.2 && Math.abs(this.beta) > 0.12 ? 0.75 : 4.5)) }
+    const rearGrip = (1 + 0.06 * s.help + (s.rear - 1 - 0.06 * s.help) * (1 - Math.min(1, Math.abs(this.steer) * 1.6 + Math.abs(this.beta) * 6))) * (1 - (hand ? 0.68 : 0.56) * this.drift) * (1 - s.loose * this.throttle * Math.abs(this.steer) * Math.min(1, fast / 8))
     let burn = 0, weight = 0
     // a tyre that leans pushes to that side by itself: this is how a motorcycle turns
-    const camber = s.bike && !this.fallen && fast > 4 ? clamp(Math.tan(clamp(-this.lean, -1.1, 1.1)) / s.mu / 1.32, -1, 1) * Math.min(1, (fast - 4) / 3) : 0
+    const camber = s.bike && !this.fallen && fast > 4 ? clamp(this.ask / GRAVITY / s.mu / 1.32, -1, 1) * Math.min(1, (fast - 4) / 3) : 0
     const wheels = this.wheels, nw = wheels.length
     for (const w of wheels) { w.angle = (w.front ? angle : 0) + act.toe[w.d]; if (act.wobble[w.d]) { w.turn += w.spin * H; w.angle += act.wobble[w.d] * Math.sin(w.turn) } w.sl = 0; w.st = 0 }
 
@@ -240,7 +248,7 @@ export class Car {
         const vx = V0 + V4 * pz - V5 * py, vy = V1 + V5 * px - V3 * pz, vz = V2 + V3 * py - V4 * px
         const along = vx * tx + vy * ty + vz * tz, side = vx * lx + vy * ly + vz * lz
         // grip falls a little under a heavy load
-        const mu = s.mu * tyreGrip(w.surf, this.wet) * act.grip[wd] * (1.06 - 0.06 * Math.min(3, N / s.load[w.i])) * (w.front ? 1 - 0.05 * s.help : rearGrip), most = mu * N
+        const mu = s.mu * tyreGrip(w.surf, this.wet) * act.grip[wd] * (1.06 - 0.06 * Math.min(3, N / s.load[w.i])) * (w.front ? (1 - 0.02 * s.help) * (hand ? 1 - 0.28 * this.drift : 1) : rearGrip) * (this.parked && !gas ? 0.36 : 1), most = mu * N
         const mw = m * N / Math.max(N, weight)
         // the handbrake locks the rear wheels; standing still it holds like a car left in gear
         const hb = hand && (!w.front || Math.abs(along) < 0.8 && Math.abs(side) < 0.8)
@@ -281,11 +289,12 @@ export class Car {
           w.sl = (w.spin * r - along) / ref; w.st = side
         }
         // onto the body: springs along the ground's normal, the side force a little higher than the road (roll centre)
-        const jx = (w.nx * N + tx * Fx) * h, jy = (w.ny * N + ty * Fx) * h, jz = (w.nz * N + tz * Fx) * h
+        const jx = w.nx * N * h, jy = w.ny * N * h, jz = w.nz * N * h, ix1 = tx * Fx * h, iy1 = ty * Fx * h, iz1 = tz * Fx * h, dv = s.dive
         const kx = lx * Fy * h, ky = ly * Fy * h, kz = lz * Fy * h, rl = s.roll
         const qx = px + ux * rl, qy = py + uy * rl, qz = pz + uz * rl
-        a0 += jx + kx; a1 += jy + ky; a2 += jz + kz
-        const mx = py * jz - pz * jy + qy * kz - qz * ky, my = pz * jx - px * jz + qz * kx - qx * kz, mz = px * jy - py * jx + qx * ky - qy * kx
+        const ox = px + ux * dv, oy = py + uy * dv, oz = pz + uz * dv
+        a0 += jx + kx + ix1; a1 += jy + ky + iy1; a2 += jz + kz + iz1
+        const mx = py * jz - pz * jy + qy * kz - qz * ky + oy * iz1 - oz * iy1, my = pz * jx - px * jz + qz * kx - qx * kz + oz * ix1 - ox * iz1, mz = px * jy - py * jx + qx * ky - qy * kx + ox * iy1 - oy * ix1
         a3 += mx; a4 += my; a5 += mz
       }
       V[0] += a0 / m; V[1] += a1 / m; V[2] += a2 / m
@@ -304,18 +313,38 @@ export class Car {
       slide = Math.max(slide, Math.abs(w.slipLat))
     }
     this.burn += (burn - this.burn) * Math.min(1, H * 10); this.slide = slide
-    if (!s.bike && this.on >= 3 && up && !hand && s.help) {
-      // the helping hand: turning faster than the tyres can follow is slowed, never pushed. Weak in cars made for sliding
-      const q = Math.max(4, Math.abs(vf)), can = s.mu * GRAVITY * 0.95 / q, ask = clamp(vf / s.wheelBase * Math.tan(this.steer * lockOf(s, vf)), -can, can), yr = V[3] * ux + V[4] * uy + V[5] * uz
-      const slip = Math.abs(this.beta) - (0.05 + (1 - s.help) * 0.22)
-      if (slip > 0 && fast > 5 && yr * this.beta < 0) { const f = -(yr - (yr * ask > 0 ? ask * Math.max(0, 1 - slip * 3) : 0)) * Math.min(1, H * (2 + 9 * s.help) * Math.min(1, slip * 9)); V[3] += ux * f; V[4] += uy * f; V[5] += uz * f }
-    }
+    if (!s.bike && this.on >= 3 && up && fast > 0.5 && !this.parked) this._nose(H, vf, fast, hand, act)
+    // two wheels in line follow each other: the nose comes round with the bend and swings back into the way it goes
+    else if (s.bike && !this.fallen && this.on && fast > 1) V[4] += (this.roundTo - V[4]) * 0.6 * this.round
     this.air = this.on ? 0 : this.air + H
     if (!this.on) { const k = 1 - 0.25 * H; V[3] *= k; V[4] *= k; V[5] *= k }
     const kk = Math.min(1, H * 12)
     this.ax += (((V[0] - vx0) * fx + (V[2] - vz0) * fz) / H - this.ax) * kk; this.ay += (((V[0] - vx0) * R[0] + (V[2] - vz0) * R[6]) / H - this.ay) * kk
     if (this.push > 0) this.upright(H)
+    // speed is kept for whoever stays on the throttle: a bend costs little of it, and a slide that is caught goes on the new way
+    if (this.on > 1 && up && gas > 0.2 && this.throttle > 0.1 && !hand && vf > 3 && !(this.dazed > 0)) {
+      const s1 = Math.abs(V[0] * R[0] + V[1] * R[3] + V[2] * R[6]), bend = Math.min(25, Math.abs(V[4] * vf)) * Math.sin(Math.min(0.6, Math.abs(angle) + Math.abs(this.beta) * 0.5)) * 0.5
+      const give = (Math.min(bend * H, s.vmax * 1.02 - vf) + Math.max(0, Math.abs(vs) - s1) * 0.55 * Math.min(1, this.drift * 6)) * this.throttle
+      if (give > 0) { V[0] += fx * give; V[1] += fy * give; V[2] += fz * give }
+    }
     this._water(H)
+    this.was[0] = V[0]; this.was[1] = V[2]; this.was[2] = V[4]
+  }
+
+  // The help that makes it quick and calm: the nose is taken to the turn rate the steering asks for, as far as the ground allows.
+  // Sliding with the handbrake the steering asks for an angle to the road instead, so that a drift is held and not lost.
+  _nose(h, vf, fast, hand, act) {
+    const s = this.spec, V = this.body.V, R = this.body.R, ux = R[1], uy = R[4], uz = R[7], yr = V[3] * ux + V[4] * uy + V[5] * uz
+    let hold = 0, n = 0
+    for (const w of this.wheels) if (w.contact) { hold += tyreGrip(w.surf, this.wet) * act.grip[w.d]; n++ }
+    this.grip = hold / Math.max(1, n)
+    const st = this.steer * act.lock + act.pull * 0.08, most = Math.min(s.spin, s.mu * GRAVITY * 0.9 * this.grip / Math.max(3, fast)), d = this.drift
+    let to = clamp(vf / s.wheelBase * Math.tan(clamp(st, -1, 1) * lockOf(s, vf)), -most, most)
+    if (d > 0.02 && vf > 3) to = to * (1 - d * (hand ? 0.2 : 0.75)) + d * clamp((this.beta + this.steer * (hand ? 1.15 : 0.68)) * 6, -3.6, 3.6)
+    // a tail that came out by itself, or by a knock, is brought back
+    else if (Math.abs(this.beta) > 0.16 && vf > 4) to += clamp((this.beta - Math.sign(this.beta) * 0.16) * 3.2, -1.6, 1.6)
+    const k = 1 - Math.exp(-h * s.firm * (1.9 - 0.9 * clamp((fast - 8) / 12, 0, 1)) * (n / this.wheels.length) * Math.min(1, fast / 2.5) * (0.4 + 0.6 * this.grip) * (this.dazed > 0 ? 0.12 : 1)), f = (to - yr) * k
+    V[3] += ux * f; V[4] += uy * f; V[5] += uz * f
   }
 
   // automatic gearbox
@@ -337,18 +366,19 @@ export class Car {
     const s = this.spec, b = this.body, V = b.V, R = b.R, fx = R[2], fy = R[5], fz = R[8]
     this.lean = Math.asin(clamp(R[3], -1, 1))
     this.nose = this.tail = 1
+    this.ask = 0
     if (this.fallen) return 0
     const q = Math.max(3, Math.abs(vf)), low = clamp((Math.abs(vf) - 2.5) / 4, 0, 1), most = s.mu * GRAVITY * (LEAN - 0.25 * this.wet)
-    const ay = steer * Math.min(most, q * q * Math.tan(lockOf(s, vf)) / s.wheelBase) * low
-    const to = this.ridden || Math.abs(vf) > 1.5 ? -Math.atan(ay / GRAVITY) : -0.2
+    // the machine turns as the bars ask at once, and the lean follows as fast as a body can: the other way round it feels late
+    const ay = this.ask = this.steer * Math.min(most, s.spin * q, q * q * Math.tan(lockOf(s, vf)) / s.wheelBase) * low
+    const to = this.ridden || Math.abs(vf) > 1.5 ? -Math.atan(ay / GRAVITY / LEANS) : -0.2
     const wf = V[3] * fx + V[4] * fy + V[5] * fz, grip = this.on ? 1 : 0.35
-    const quick = (Math.abs(to) < Math.abs(this.leanTo) || to * this.leanTo < 0 ? 5.5 : 3) * h
+    const quick = (Math.abs(to) < Math.abs(this.leanTo) || to * this.leanTo < 0 ? 9 : 7.5) * h
     this.leanTo += clamp(to - this.leanTo, -quick, quick)
-    const f = ((this.leanTo - this.lean) * (low ? 95 : 190) - wf * (low ? 19 : 24) - (Math.abs(this.lean) > 0.92 ? (this.lean - Math.sign(this.lean) * 0.92) * 260 : 0)) * h * grip
+    const f = ((this.leanTo - this.lean) * 210 - wf * 25 - (Math.abs(this.lean) > 0.92 ? (this.lean - Math.sign(this.lean) * 0.92) * 260 : 0)) * h * grip
     V[3] += fx * f; V[4] += fy * f; V[5] += fz * f
-    // two wheels in line follow each other: the nose comes round with the lean and swings back into the way it goes
-    const tl = Math.tan(clamp(-this.lean, -1.1, 1.1)) * GRAVITY / q * low * (vf < 0 ? -1 : 1), yr = V[3] * R[1] + V[4] * R[4] + V[5] * R[7]
-    if (this.on) { const g = (tl + (this.beta - clamp(this.beta, -0.07, 0.07)) * 5 * low - yr) * Math.min(1, h * 9) * low; V[3] += R[1] * g; V[4] += R[4] * g; V[5] += R[7] * g }
+    const tl = ay / q * (vf < 0 ? -1 : 1)
+    this.round = low; this.roundTo = tl + (this.beta - clamp(this.beta, -0.1, 0.1)) * 3 * low
     // front wheel up or rear wheel up: the rider closes the throttle, lets the brake go, and leans against it
     const pitch = Math.asin(clamp(fy, -1, 1)) - this._hill()
     if (this.on) {
@@ -358,7 +388,7 @@ export class Car {
       const wp = V[3] * R[0] + V[4] * R[3] + V[5] * R[6], g = (Math.max(0, pitch - 0.3) * 40 + Math.min(0, pitch + 0.1) * 40 - wp * 2.5) * h
       V[3] += R[0] * g; V[4] += R[3] * g; V[5] += R[6] * g
     }
-    return steer * lockOf(s, vf) * (1 - low) + clamp(Math.atan(s.wheelBase * GRAVITY * Math.tan(-this.lean) / (q * q)), -0.5, 0.5) * low * (vf < 0 ? -1 : 1)
+    return this.steer * lockOf(s, vf) * (1 - low) + clamp(Math.atan(s.wheelBase * ay / (q * q)), -0.5, 0.5) * (vf < 0 ? -1 : 1)
   }
   // slope of the road under the wheels, along the way we point
   _hill() {
