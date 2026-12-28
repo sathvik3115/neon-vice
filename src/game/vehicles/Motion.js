@@ -8,7 +8,7 @@ import { Car } from '../../physics/car.js'
 import { Body } from '../../physics/body.js'
 import { specOf } from '../../physics/specs.js'
 
-const NEAR = 95, _s = {}, _p = { x: 0, y: 0, z: 0 }, _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0)
+const NEAR = 95, _hit = {}, _s = {}, _p = { x: 0, y: 0, z: 0 }, _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0)
 const OWN = { boat: 1, heli: 1, plane: 1 }
 const MAT = { bike: 'metal', boat: 'plastic' }
 
@@ -118,11 +118,22 @@ export class Motion {
     v.spin += f * dt; v.spinR += r * dt
     for (const w of c.wheels) if (w.contact) { v.surf = w.surf; break }
     this._write()
+    this.below = this._under() ? (this.below || 0) + dt : 0
+    if (this.below > 0.35) { this.below = 0; this._recover(); return }
     if (v.pos.y > -40) { if ((this.lost -= dt) <= 0) { this.lost = 1; const g = this.good ||= { x: 0, y: 0, z: 0, yaw: 0 }; if (c.on >= 3) { g.x = v.pos.x; g.y = v.pos.y; g.z = v.pos.z; g.yaw = v.yaw } } } else this._recover()
   }
 
+  // No wheel on anything, below a street it stood on or beside a moment ago, with that street over its head: it went through. (Off a quay or
+  // a bridge there is nothing overhead, or it soon stands on something.)
+  _under() {
+    const v = this.v, g = this.good
+    if (!g || v.pos.y > g.y - 1.7 || this.car.on || (v.pos.x - g.x) ** 2 + (v.pos.z - g.z) ** 2 > 1600) return false
+    const h = this.game.world.ground(v.pos.x, v.pos.z, g.y + 0.9, 1.8, _hit)
+    return !!h && v.pos.y < h.y - 1.2
+  }
+
   // fell out of the world, or its numbers broke: back to where it last stood
-  _recover() { const g = this.good, v = this.v; console.warn('[physics] put back', v.id, v.carId, v.pos.y < -40 ? 'fell' : 'numbers'); if (g) this.put(g.x, g.y + 0.3, g.z, g.yaw) }
+  _recover() { const g = this.good, v = this.v; console.warn('[physics] put back', v.id, v.carId, v.pos.y < -40 || v.pos.y < (g?.y ?? 0) - 1.7 ? 'fell' : 'numbers'); if (g) this.put(g.x, g.y + 0.3, g.z, g.yaw) }
 
   // revs and gear of a car that is not worked out here, for its sound
   guess(dt) {

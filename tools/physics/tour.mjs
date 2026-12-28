@@ -12,7 +12,7 @@ await p.evaluate(async ([kmh]) => {
   const v = window.V = g.vehicles.spawn('regent', q.x, q.y + 0.1, q.z, q.yaw); v.locked = v.hotwire = false; v.fuel = 1; v.mission = true; v.enter(me, 0); g.local.entry.phase = null
   let line = [], at = { x: q.x, z: q.z, yaw: q.yaw }
   for (const [x, z] of [[650, 480], [500, 215], [-100, 255], [-425, 330], [-300, -300], [-300, -900]]) { const r = g.roads.route(at, { x, z }); if (!r) continue; line.push(...g.roads.routePoints(r, 4)); const e = line[line.length - 1]; at = { x: e.x, z: e.z } }
-  const D = window.D = { n: 0, off: [], hp0: v.hp, dist: 0, top: 0, hits: 0, keys: 0, t: 0, i: 0, cam: [], sp: [], far: 0 }; g.events.on('vehicleImpact', (e) => { if (e.vehicle === v && e.impact > 2) D.hits++ })
+  const D = window.D = { n: 0, off: [], hp0: v.hp, dist: 0, top: 0, hits: 0, keys: 0, way: [], fell: null, t: 0, i: 0, cam: [], sp: [], far: 0 }; g.events.on('vehicleImpact', (e) => { if (e.vehicle === v && e.impact > 2) D.hits++ })
   const fire = (code, down) => { if (!!D[code] === down) return; D[code] = down; D.keys++; window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true })) }
   D.stop = () => { D.done = true; for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) fire(c, false) }
   let last = performance.now(), px = v.pos.x, pz = v.pos.z, stuck = 0
@@ -26,9 +26,12 @@ await p.evaluate(async ([kmh]) => {
     // held up for a while: back a little and round it on the left, as a person does; never put into place by hand
     stuck = s < 0.5 ? stuck + dt : 0; if (stuck > 4) { D.far++; stuck = 0; D.round = D.t + 4.5 }
     if (D.round > D.t) { const back = D.round - D.t > 3; fire('KeyW', !back); fire('KeyS', back); fire('KeyA', !back && D.round - D.t > 1.9); fire('KeyD', !back && D.round - D.t < 1.2) }
+    // under the city, or out of the car though nobody asked for it
+    D.way.push([+v.pos.x.toFixed(1), +v.pos.y.toFixed(1), +v.pos.z.toFixed(1), +(v.speed * 3.6).toFixed(0), +v.rb.R[4].toFixed(2), v.motion?.mode]); if (D.way.length > 90) D.way.shift()
+    if (!D.fell && (v.pos.y < 1.5 || g.player.pos.y < 1.5 || g.player.vehicle !== v)) D.fell = { t: +D.t.toFixed(1), out: g.player.vehicle !== v, sunk: v.sunk, wrecked: v.wrecked, me: g.player.pos.toArray().map((c) => +c.toFixed(1)), way: D.way.filter((w, i) => i % 9 === 0 || i > 84).map((w) => w.join(' ')) }
     const cam = g.camera.position, fx = Math.sin(v.yaw), fz = Math.cos(v.yaw); D.cam.push((v.pos.x - cam.x) * fx + (v.pos.z - cam.z) * fz); D.sp.push(v.speed) }
   requestAnimationFrame(tick)
 }, [+kmh])
 for (let i = 0; i < 4; i++) { await p.waitForTimeout(11000); await p.screenshot({ path: `${OUT}${name}-${i}.png` }) }
-const r = await p.evaluate(() => { const g = __nv.game; D.stop(); const o = [...D.off].sort((a, b) => a - b), q = (k) => +o[Math.floor(o.length * k)].toFixed(2), jerk = D.cam.slice(2).map((c, i) => Math.abs(c - 2 * D.cam[i + 1] + D.cam[i])).sort((a, b) => a - b); return { seconds: +D.t.toFixed(0), metres: Math.round(D.dist), top: Math.round(D.top * 3.6), offLine: { half: q(0.5), p90: q(0.9), worst: q(0.999) }, crashes: D.hits, stuck: D.far, hp: Math.round(V.hp), fire: +(V.dmg.fire || 0).toFixed(0), judderCm: { half: +(jerk[jerk.length >> 1] * 100).toFixed(2), p99: +(jerk[Math.floor(jerk.length * 0.99)] * 100).toFixed(2) }, keys: D.keys, fps: Math.round(D.n / D.t) } })
+const r = await p.evaluate(() => { const g = __nv.game; D.stop(); const o = [...D.off].sort((a, b) => a - b), q = (k) => +o[Math.floor(o.length * k)].toFixed(2), jerk = D.cam.slice(2).map((c, i) => Math.abs(c - 2 * D.cam[i + 1] + D.cam[i])).sort((a, b) => a - b); return { seconds: +D.t.toFixed(0), metres: Math.round(D.dist), top: Math.round(D.top * 3.6), offLine: { half: q(0.5), p90: q(0.9), worst: q(0.999) }, crashes: D.hits, stuck: D.far, hp: Math.round(V.hp), fire: +(V.dmg.fire || 0).toFixed(0), judderCm: { half: +(jerk[jerk.length >> 1] * 100).toFixed(2), p99: +(jerk[Math.floor(jerk.length * 0.99)] * 100).toFixed(2) }, keys: D.keys, fell: D.fell, fps: Math.round(D.n / D.t) } })
 console.log(name, kmh, JSON.stringify(r), errs.length ? 'ERRORS ' + [...new Set(errs)].slice(0, 3) : ''); await b.close()

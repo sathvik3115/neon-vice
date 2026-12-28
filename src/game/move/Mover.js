@@ -226,6 +226,7 @@ export class Mover {
     }
     const wasG = b.grounded
     const landed = b.step(w, dt)
+    if (!b.grounded && vel.y < -4 && this._under()) return
     if (landed) this._land(landed, cmd)
     if (this.state !== 'ground') return
 
@@ -266,6 +267,16 @@ export class Mover {
     const oneWay = Math.hypot(w.sx, w.sz) > w.t * 0.7
     w.t = w.sx = w.sz = 0
     if (!oneWay) this._backOut()
+  }
+
+  // falling with the street overhead that one walked on a moment ago: gone through a crack, back to where one stood
+  _under() {
+    const p = this.body.pos, w = this.wedge, c = w.trail[w.n]
+    if (!(c[1] > 1) || p.y > c[1] - 1.7 || (c[0] - p.x) ** 2 + (c[2] - p.z) ** 2 > 400) return false
+    const h = this.game.world.ground(p.x, p.z, c[1] + 0.9, 1.8, _hit)
+    if (!h || p.y > h.y - 2.1) return false
+    p.set(c[0], c[1] + 0.05, c[2]); this.body.vel.set(0, 0, 0); this.body.fell = p.y
+    return true
   }
 
   // to the last roomy spot; false when there is none near

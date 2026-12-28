@@ -7,7 +7,7 @@ import { contacts } from './contacts.js'
 import { Solver } from './solver.js'
 
 const _box = new THREE.Box3()
-const MOST = { car: 460, thing: 220 }
+const MOST = { car: 460, thing: 220 }, LIMIT = 6000       // to begin with; a list that is full grows: a piece left out could be the road itself
 
 export class Physics {
   constructor(game) {
@@ -41,17 +41,20 @@ export class Physics {
   // ---- what the solver asks ----
   // triangles of the city round a body, with the surface of each
   fetch(b, x0, y0, z0, x1, y1, z1) {
-    const kind = b.car ? 'car' : 'thing', most = MOST[kind]
-    if (!b.tri) { const s = this.free[kind].pop(); b.tri = s ? s[0] : new Float32Array(most * 12); b.ts = s ? s[1] : new Uint8Array(most) }
+    const kind = b.car ? 'car' : 'thing', first = MOST[kind]
+    if (!b.tri) { const s = this.free[kind].pop(); b.tri = s ? s[0] : new Float32Array(first * 12); b.ts = s ? s[1] : new Uint8Array(first) }
     _box.min.set(x0, y0, z0); _box.max.set(x1, y1, z1)
-    this._b = b; this._n = 0; this._most = most
+    this._b = b; this._n = 0; this._most = b.ts.length
     this.game.world.forEachCollider(_box, this._into)
     b.nt = this._n
-    if (this._n >= most) this.over++
+    if (this._n >= LIMIT) this.over++
   }
   _take(t, index) {
     let n = this._n
-    if (n >= this._most) return true
+    if (n >= this._most) {
+      if (n >= LIMIT) return true
+      const b = this._b, tri = new Float32Array(n * 24), ts = new Uint8Array(n * 2); tri.set(b.tri); ts.set(b.ts); b.tri = tri; b.ts = ts; this._most = n * 2
+    }
     const p = t.a, q = t.b, r = t.c, a = _box.min, b = _box.max
     if (p.y < a.y && q.y < a.y && r.y < a.y || p.y > b.y && q.y > b.y && r.y > b.y || p.x < a.x && q.x < a.x && r.x < a.x || p.x > b.x && q.x > b.x && r.x > b.x || p.z < a.z && q.z < a.z && r.z < a.z || p.z > b.z && q.z > b.z && r.z > b.z) return false
     const at = this._c.index[index * 3]
