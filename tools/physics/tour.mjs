@@ -23,7 +23,9 @@ await p.evaluate(async ([kmh]) => {
     // a car ahead in the way: brake, as anybody would
     let want = Math.min(kmh / 3.6, 7 + 12 / (0.12 + bend)); for (const o of g.vehicles.list) if (o !== v) { const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, f = dx * Math.sin(v.yaw) + dz * Math.cos(v.yaw), r = Math.abs(dx * Math.cos(v.yaw) - dz * Math.sin(v.yaw)); if (f > 0 && f < 6 + s * 0.9 && r < 1.9) want = Math.min(want, Math.max(0, o.vel.length() + (f - 6) * 0.6)) }
     fire('KeyA', e > 0.045); fire('KeyD', e < -0.045); fire('KeyW', s < want); fire('KeyS', s > want + 3)
-    stuck = s < 0.5 ? stuck + dt : 0; if (stuck > 5) { D.far++; stuck = 0; v.place(n.x, n.y ?? v.pos.y, n.z, n.yaw ?? v.yaw) }
+    // held up for a while: back a little and round it on the left, as a person does; never put into place by hand
+    stuck = s < 0.5 ? stuck + dt : 0; if (stuck > 4) { D.far++; stuck = 0; D.round = D.t + 4.5 }
+    if (D.round > D.t) { const back = D.round - D.t > 3; fire('KeyW', !back); fire('KeyS', back); fire('KeyA', !back && D.round - D.t > 1.9); fire('KeyD', !back && D.round - D.t < 1.2) }
     const cam = g.camera.position, fx = Math.sin(v.yaw), fz = Math.cos(v.yaw); D.cam.push((v.pos.x - cam.x) * fx + (v.pos.z - cam.z) * fz); D.sp.push(v.speed) }
   requestAnimationFrame(tick)
 }, [+kmh])
