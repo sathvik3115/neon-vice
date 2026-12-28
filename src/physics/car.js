@@ -150,7 +150,7 @@ export class Car {
     let ask0 = c.steer || 0
     if (act.play) { const q = act.play * 0.22; ask0 = Math.abs(ask0) < q ? 0 : ask0 - Math.sign(ask0) * q }      // worn steering answers late
     // the wheel goes over at an even pace, a little slower at speed where a short tap should give a small correction, and back faster
-    const want = clamp(ask0, -1, 1), back0 = Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0, pace = (back0 ? s.rack * 1.6 : s.rack * (1.35 - 0.6 * clamp((fast - 9) / 35, 0, 1))) * H
+    const want = clamp(ask0, -1, 1), back0 = Math.abs(want) < Math.abs(this.steer) || want * this.steer < 0, pace = (back0 ? s.rack * 1.6 : s.rack * (1.35 - 0.8 * clamp((fast - 9) / 20, 0, 1))) * H
     this.steer += clamp(want - this.steer, -pace, pace)
     let angle = this.steer * lockOf(s, vf) * act.lock
     // the front wheels point where the car goes when the tail is out
