@@ -4,26 +4,39 @@ import { girth } from '../../physics/people.js'
 // Vehicles as somebody on foot meets them: an outline with round corners, as wide as the bodywork (no mirrors), and a top one can
 // stand on, read once from the model itself along its length.
 const N = 40, RADIUS = 0.32, STEP = 0.42
-const tops = new Map(), ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _v = new THREE.Vector3(), _inv = new THREE.Matrix4(), _q = new THREE.Quaternion()
-const DOWN = new THREE.Vector3(0, -1, 0)
+const tops = new Map(), tried = new Map(), _o = new THREE.Vector3(), _v = new THREE.Vector3(), _inv = new THREE.Matrix4(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion()
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const STAND = { car: 1, truck: 1, bus: 1 }
 
-// height of the bodywork over its length, from the tail to the nose; null while the model is still on its way
+// height of the bodywork over its length, from the tail to the nose; null while the model is still on its way.
+// The model is cut lengthways beside its middle and the highest point of every cut triangle counts. (Rays took a tenth of a second.)
 function profile(v) {
   const known = tops.get(v.carId)
   if (known) return known
+  if (tried.get(v.carId) > v.game.time) return null
   const vis = v.vis, h = v.def.height, len = v.halfLen * 2
   if (!vis?.children.length || v.dmg?.any || vis.userData.waits) return null
+  tried.set(v.carId, v.game.time + 2)       // could not be read: not again at once
   vis.updateMatrixWorld(true); _inv.copy(vis.matrixWorld).invert()
-  const dir = _v.copy(DOWN).transformDirection(vis.matrixWorld).clone(), out = new Float32Array(N), x = v.def.bodyWidth * 0.22
+  const out = new Float32Array(N), cut = v.def.bodyWidth * 0.22, step = len / N, most = h + 0.3
+  const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0], py = [0, 0], pz = [0, 0]
+  vis.traverseVisible((o) => {
+    if (!o.isMesh || /wheel/.test(o.name)) return
+    const P = o.geometry.attributes.position, I = o.geometry.index, M = _m.multiplyMatrices(_inv, o.matrixWorld).elements, from = o.geometry.drawRange.start, to = Math.min((I || P).count, from + o.geometry.drawRange.count)
+    for (let i = from; i + 2 < to; i += 3) {
+      let over = 0
+      for (let k = 0; k < 3; k++) { const j = I ? I.getX(i + k) : i + k, x = P.getX(j), y = P.getY(j), z = P.getZ(j); X[k] = M[0] * x + M[4] * y + M[8] * z + M[12] - cut; Y[k] = M[1] * x + M[5] * y + M[9] * z + M[13]; Z[k] = M[2] * x + M[6] * y + M[10] * z + M[14]; if (X[k] > 0) over++ }
+      if (!over || over === 3) continue
+      let n = 0
+      for (let k = 0; k < 3 && n < 2; k++) { const q = (k + 1) % 3; if (X[k] > 0 !== X[q] > 0) { const t = X[k] / (X[k] - X[q]); py[n] = Y[k] + (Y[q] - Y[k]) * t; pz[n++] = Z[k] + (Z[q] - Z[k]) * t } }
+      if (n < 2) continue
+      // the piece of line in every stretch it crosses
+      const a = Math.min(pz[0], pz[1]), b = Math.max(pz[0], pz[1]), first = Math.max(0, Math.ceil((a + len / 2) / step - 0.5)), last = Math.min(N - 1, Math.floor((b + len / 2) / step - 0.5))
+      for (let c = first; c <= last; c++) { const z = (c + 0.5) * step - len / 2, t = b - a < 1e-6 ? 0 : (z - pz[0]) / (pz[1] - pz[0]), y = py[0] + (py[1] - py[0]) * t; if (y > out[c] && y <= most) out[c] = y }
+    }
+  })
   let good = 0
-  for (let i = 0; i < N; i++) {
-    ray.set(_o.set(x, h + 1.5, ((i + 0.5) / N - 0.5) * len).applyMatrix4(vis.matrixWorld), dir); ray.far = h + 1.5
-    const hit = ray.intersectObject(vis, true).find((q) => q.object.visible)
-    out[i] = hit ? clamp(_o.copy(hit.point).applyMatrix4(_inv).y, 0, h + 0.3) : 0
-    if (hit) good++
-  }
+  for (let i = 0; i < N; i++) if (out[i] > 0) good++
   if (good < N * 0.6) return null
   tops.set(v.carId, out)
   return out

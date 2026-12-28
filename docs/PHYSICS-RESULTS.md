@@ -664,3 +664,7 @@ Walking, `Mover._steer` in m/s2, before and now: setting off 17 and 13, stopping
 An aeroplane is its fuselage for people: wings neither strike nor push (tested in the lab with the measures of the kestrelair; in the game only after the merge).
 `people.gone.mjs`: residents removed while their shaders are still being built. Before: 59 errors `isReady` in 93 builds, and 59 waits without end; now none (`people/Person.js`: materials go when the build has ended).
 Left as it was: who is knocked over by blows, thrown things and explosions (combat, props), and the riders' own throw (`throwRiders`).
+
+## Speed after the driving and walking fixes (29 December 2026)
+Medium, 1920 x 1080, Intel card, old (61a53e5) and new by turns, mean of the rounds: fast driving 49.1 / 48.4 fps, wet Ocean Drive 47.3 / 44.6, Downtown 57.8 / 54.3.
+Reading the shape of a vehicle for people on foot (`src/game/move/cars.js`): rays took 100 to 150 ms once per model, cutting the triangles takes 1 to 11 ms (`tools/perf/carshape.mjs`).

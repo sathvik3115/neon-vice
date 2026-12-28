@@ -1,7 +1,7 @@
 // Opens the real game for the tests in this folder: on the Intel card, alone or in a room of two.
 //   PORT=3134 (default) of a dev server started with NO_HMR=1; run through tools/slot.sh
 import { intel } from '../cars/shot.mjs'
-export const URL0 = `http://localhost:${process.env.PORT || 3134}/`
+export const URL0 = process.env.NV_URL || `http://localhost:${process.env.PORT || 3134}/`      // NV_URL: the live site
 export const OUT = new URL('../preview/out/', import.meta.url).pathname
 export async function open({ pos = '676,1000', hour = 13, quality = 'low', mission = 'freeroam', size = [960, 540], solo = true, extra = '' } = {}) {
   const browser = await intel(), logs = []
