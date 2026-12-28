@@ -1,12 +1,12 @@
 // Checks everybody in every movement: node tools/people/check.mjs [ids|all|ten|other|retro] [--only=regexp] [--url=http://localhost:3112/] [--out=file.json]
 // Needs a running dev server. Prints the faults per person and a table per fault. What is measured and the limits: stage/check.js
-import { chromium } from 'playwright-core'
+import { intel } from '../cars/shot.mjs'
 import fs from 'node:fs'
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d, who = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'all'
 const TEN = ['04', '06', '07', '08', '09', '11', '13', '14', '15', '17'], OTHER = ['01', '02', '03', '05', '10', '12', '16', '18', '19', '20'], RETRO = fs.readdirSync(new URL('../../public/people', import.meta.url)).filter((f) => /^r\d+\.nvp/.test(f)).map((f) => f.slice(0, 4)).sort()
 const ids = who === 'all' ? [...TEN, ...OTHER, ...RETRO] : { ten: TEN, other: OTHER, retro: RETRO }[who] || who.split(',')
 const env = { ...process.env, __EGL_VENDOR_LIBRARY_FILENAMES: '/usr/share/glvnd/egl_vendor.d/50_mesa.json', __GLX_VENDOR_LIBRARY_NAME: 'mesa' }; delete env.DISPLAY; delete env.WAYLAND_DISPLAY
-const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, env, args: ['--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist'] })
+const b = await intel([])
 const all = {}
 try {
   const p = await b.newPage({ viewport: { width: 320, height: 200 } }), logs = new Set(); p.on('pageerror', (e) => logs.add('error ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) logs.add(m.text().slice(0, 200)) })

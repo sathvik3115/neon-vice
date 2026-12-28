@@ -1,9 +1,9 @@
 // A sheet of one person in chosen movements: node tools/people/pictures.mjs 09 out.jpg "stand|walk|rifle carried" [--views=front,side,hands,back,legs,right,left] [--cols=2] [--tier=full] [--url=...]
-import { chromium } from 'playwright-core'
+import { intel } from '../cars/shot.mjs'
 import fs from 'node:fs'
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d, [, , id, out, names] = process.argv
 const env = { ...process.env, __EGL_VENDOR_LIBRARY_FILENAMES: '/usr/share/glvnd/egl_vendor.d/50_mesa.json', __GLX_VENDOR_LIBRARY_NAME: 'mesa' }; delete env.DISPLAY; delete env.WAYLAND_DISPLAY
-const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, env, args: ['--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist'] })
+const b = await intel([])
 try {
   const p = await b.newPage({ viewport: { width: 400, height: 300 } }); p.on('pageerror', (e) => console.log('error', e.message)); if (process.env.HOOK) await (await import(process.env.HOOK)).default(p)
   await p.goto(arg('url', 'http://localhost:3112/') + 'tools/people/stage/?who=13'); await p.waitForFunction(() => window.stage?.ready(), null, { timeout: 40000 })

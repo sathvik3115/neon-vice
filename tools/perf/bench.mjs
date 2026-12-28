@@ -1,6 +1,6 @@
 // the benchmark by itself on an empty page, as it runs before the game starts
-import { chromium } from 'playwright-core'
-const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] })
+import { intel } from '../cars/shot.mjs'
+const b = await intel([])
 const p = await b.newPage()
 await p.route('**/blank.html', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
 await p.goto('http://localhost:3142/blank.html')

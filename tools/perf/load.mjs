@@ -1,6 +1,6 @@
 // What is fetched, and when: up to the menu, up to walking about. load.mjs [quality]
-import { chromium } from 'playwright-core'
-const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] })
+import { intel } from '../cars/shot.mjs'
+const b = await intel([])
 const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage()
 await p.addInitScript((q) => localStorage.setItem('nv.settings', JSON.stringify({ quality: q })), process.argv[2] || 'medium')
 const got = [], t0 = Date.now()

@@ -1,7 +1,7 @@
 // do the preview pages still open without errors
-import { chromium } from 'playwright-core'
+import { intel } from '../cars/shot.mjs'
 import fs from 'node:fs'
-const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] })
+const b = await intel([])
 for (const f of fs.readdirSync('tools/preview').filter(f => f.endsWith('.html'))) {
   const p = await b.newPage({ viewport: { width: 800, height: 500 } }), l = []
   p.on('pageerror', e => l.push(e.message.slice(0, 160))); p.on('console', m => { if (m.type() === 'error') l.push(m.text().slice(0, 160)) })

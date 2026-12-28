@@ -208,7 +208,7 @@ try {
 
 if (parts.includes('deny')) {
   // permission refused, no device, insecure page: each its own message, and listening works
-  const b2 = await chromium.launch({ executablePath: exe, headless: true, args: [...GL, '--use-fake-device-for-media-stream', '--deny-permission-prompts'] })
+  const b2 = await intel(['--use-fake-device-for-media-stream', '--deny-permission-prompts'])
   try {
     const T = await player(b2, 'talker', { permissions: ['microphone'] }), D = await player(b2, 'denied')
     const code = await host(T, 'Tess'); await join(D, 'Dirk', code)

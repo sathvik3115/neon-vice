@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core'
+import { intel } from '../cars/shot.mjs'
 export const OUT = 'tools/preview/out/'
 export const URL0 = process.env.URL0 || 'http://localhost:3142/'
 
@@ -24,17 +24,11 @@ function prepare(seed) {
   } })
 }
 
-// GPU=nvidia: the laptop's second card instead of the Intel one. The first page of a run says which card it really got.
-const CARD = { nvidia: { __NV_PRIME_RENDER_OFFLOAD: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', __EGL_VENDOR_LIBRARY_FILENAMES: '/usr/share/glvnd/egl_vendor.d/10_nvidia.json' } }
+// Always the Intel card, headless (intel() in ../cars/shot.mjs): the NVIDIA card has frozen this laptop.
 let told = false
 
 export async function open({ pos = '676,1000', hour = 16.5, quality = 'medium', w = 1280, h = 720, seed = 7, extra = '', solo = 'freeroam', touch = false, throttle = 0, settings = {}, dpr = 1, url = null } = {}) {
-  const want = process.env.GPU || ''
-  if (want && !CARD[want]) { console.log(`GPU=${want} is not known, only: ${Object.keys(CARD)}`); process.exit(2) }
-  // 27 December 2026: starting and stopping work on the NVIDIA card made its firmware hang when the card powered down
-  // (Xid 119, then 154), Xorg hung on it and the screen went black until a power cycle. Not without the owner's say-so.
-  if (want === 'nvidia' && process.env.OWNER_SAID_YES !== '1') { console.log('GPU=nvidia is blocked: it froze this laptop on 27 December 2026. See docs/RENDER-RESULTS.md.'); process.exit(7) }
-  const browser = await chromium.launch({ env: { ...process.env, ...CARD[want] }, executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome', headless: true, args: ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc', ...(process.env.FREE ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] })
+  const browser = await intel(['--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc', ...(process.env.FREE ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])])
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: dpr })
   const page = await ctx.newPage()
   await page.addInitScript((q) => localStorage.setItem('nv.settings', JSON.stringify(q)), { quality, ...settings })
@@ -49,7 +43,6 @@ export async function open({ pos = '676,1000', hour = 16.5, quality = 'medium', 
   if (!ok) { console.log('NEVER STARTED\n' + logs.join('\n')); await browser.close(); process.exit(2) }
   const card = await page.evaluate(() => { const gl = window.__nv.game.renderer.three.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) })
   if (!told) { told = true; console.log('card: ' + card) }
-  if (want && !card.toLowerCase().includes(want)) { console.log(`asked for ${want} but the page runs on: ${card}`); await browser.close(); process.exit(6) }
   return { browser, page, ctx, logs, card, sleep: (ms) => page.waitForTimeout(ms), ev: (f, a) => page.evaluate(f, a), shot: (n) => page.screenshot({ path: OUT + n, type: 'jpeg', quality: 82 }) }
 }
 
